@@ -25,7 +25,7 @@ const [OUT, VW = "1280", VH = "800"] = process.argv.slice(2);
   const r1 = await p.evaluate(() => ({ shown: !$("#result").hidden, title: $("#rTitle").textContent, score: $("#rScore").textContent + "/" + $("#rMax").textContent }));
   await p.screenshot({ path: `${OUT}/fill_sido_${VW}.png` });
   // 3단계 전국 시군구: 이름 겹침(중구 5곳), 줄임말
-  await p.click("#homeBtn"); await p.waitForTimeout(300); await p.click('.row-btn[data-g="fill"]'); await p.waitForTimeout(300); await p.click('.stage[data-lv="3"]'); await p.click("#goBtn");
+  await p.click("#homeBtn"); await p.waitForTimeout(300); await p.click('.card[data-g="fill"]'); await p.waitForTimeout(300); await p.click('.stage[data-lv="3"]'); await p.click("#goBtn");
   await type("중구", true); const z = await p.evaluate(() => F.found);
   await type("수원시", false); await type("고양", true); await type("영종구", false);
   await p.waitForTimeout(100);

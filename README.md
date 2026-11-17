@@ -8,9 +8,9 @@
 
 | 묶음 | 게임 | 지도 | 상태 |
 |---|---|---|---|
-| 지도 탐험 | 지명 찾기 `#find` | 우리나라(시도 16·시군구 230), 세계(대륙 6·나라 172) | 완성 |
-| 지도 탐험 | 빈 지도 `#fill` | 우리나라, 세계 | 완성 |
-| 지도 탐험 | 실루엣, 거리 단서, 이웃 잇기 | | 준비 중 |
+| 지도 탐험 | 이름 찾기 `#find` | 우리나라(시도 16·시군구 230), 세계(대륙 6·나라 172) | 완성 |
+| 지도 탐험 | 빈 지도 채우기 `#fill` | 우리나라, 세계 | 완성 |
+| 지도 탐험 | 모양 보고 맞히기, 숨은 고장 찾기, 이웃 따라 여행 | | 준비 중 |
 | 교과서 탐구 | 국토 지리 문제 `#quiz` (43문제) | 우리나라 | 완성 |
 | 교과서 탐구 | 특산물 고향 찾기, 우리 고장 | | 준비 중 |
 | 역사 탐방 | 역사의 현장 | | 준비 중 |
@@ -18,7 +18,7 @@
 새 게임은 `index.html`의 `GAMES` 목록에 한 줄을 더하면 목록에 나타나요. 디자인 원칙은 `DESIGN.md`.
 
 ## 지도집 구조
-우리나라와 세계 지도는 같은 꼴(`window.ATLAS.<이름>`)이에요: 묶음(`groups`: 시도·대륙) → 단위(`units`: 시군구·나라), 경위선(`grat`), 경계선(`uline`, `sline`).
+우리나라와 세계 지도는 같은 꼴(`window.ATLAS.<이름>`)이에요: 묶음(`groups`: 시도·대륙) → 단위(`units`: 시군구·나라), 경계선(`uline`, `sline`). 경위선(`grat`)도 들어 있지만 기본 지도에는 그리지 않아요(나중에 위도·경도 게임에서 씀).
 게임은 지도집 이름만 바꿔 끼우면 두 지도에서 똑같이 돌아가요. 세계 지도는 처음 쓸 때 불러와요.
 
 | 지도 | 만들기 | 기준 |
@@ -35,9 +35,9 @@
 | `tools/` | 지도집 만들기(`make_map.sh`, `make_world.sh`, `make_graticule.py` 등) |
 | `tests/check_questions.js` | 문제 은행 점검 |
 | `tests/play_test.js`, `quiz_test.js`, `fill_test.js`, `world_test.js` | 자동 플레이 점검 |
-| `DESIGN.md` | 디자인 시스템(색·글꼴·지도 표기 관례·금지 목록) |
+| `DESIGN.md` | 디자인 기준(색·글꼴·배치, 해 보고 버린 것) |
 
 ## 출처
 - 우리나라 경계: 통계청 SGIS 행정동 경계를 [vuski/admdongkor](https://github.com/vuski/admdongkor)(MIT)가 정리한 ver20260701 자료를 가공
 - 세계 경계: [Natural Earth](https://www.naturalearthdata.com/)(퍼블릭 도메인) 한국 시각판 `ne_10m_admin_0_countries_kor`
-- 글꼴: IBM Plex Sans KR, IBM Plex Mono(SIL OFL, Google Fonts)
+- 글꼴: Black Han Sans, Noto Sans KR(SIL OFL, Google Fonts)

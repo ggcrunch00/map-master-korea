@@ -46,11 +46,11 @@ const [OUT, VW = "1280", VH = "800"] = process.argv.slice(2);
     return { total, off, score: await p.evaluate(() => $("#rScore").textContent + "/" + $("#rMax").textContent) };
   };
   const r1 = await play(1);
-  await p.click("#homeBtn"); await p.waitForTimeout(400); await p.click('.row-btn[data-g="find"]'); await p.waitForTimeout(500);
+  await p.click("#homeBtn"); await p.waitForTimeout(400); await p.click('.card[data-g="find"]'); await p.waitForTimeout(500);
   const r3 = await play(3, "10");
   await p.screenshot({ path: `${OUT}/world_find_result_${VW}.png` });
   // 빈 지도: 대륙
-  await p.click("#homeBtn"); await p.waitForTimeout(400); await p.click('.row-btn[data-g="fill"]'); await p.waitForTimeout(500);
+  await p.click("#homeBtn"); await p.waitForTimeout(400); await p.click('.card[data-g="fill"]'); await p.waitForTimeout(500);
   await p.click('#atlasSeg [data-a="world"]'); await p.waitForTimeout(500);
   await p.click('.stage[data-lv="1"]'); await p.click("#goBtn");
   const type = async (t, enter) => { await p.fill("#fInput", t); if (enter) await p.press("#fInput", "Enter"); await p.waitForTimeout(40); };
@@ -59,7 +59,7 @@ const [OUT, VW = "1280", VH = "800"] = process.argv.slice(2);
   const f1 = await p.evaluate(() => $("#rTitle").textContent + " " + $("#rScore").textContent + "/" + $("#rMax").textContent);
   await p.screenshot({ path: `${OUT}/world_fill_cont_${VW}.png` });
   // 빈 지도: 나라(흔히 쓰는 이름·예전 이름)
-  await p.click("#homeBtn"); await p.waitForTimeout(400); await p.click('.row-btn[data-g="fill"]'); await p.waitForTimeout(500);
+  await p.click("#homeBtn"); await p.waitForTimeout(400); await p.click('.card[data-g="fill"]'); await p.waitForTimeout(500);
   await p.click('.stage[data-lv="3"]'); await p.click("#goBtn");
   for (const t of ["대한민국", "북한", "호주", "남아공", "대만", "브라질", "튀르키예", "미국"]) await type(t, true);
   const filled = await p.evaluate(() => F.found);
