@@ -1,12 +1,12 @@
 // 지리 문제 은행 점검: 저장소 폴더에서 node tests/check_questions.js
 // - 번호 겹침, 분야 이름, 정답 지역이 지도에 실제로 있는지, 이름이 겹치는 시군구를 시도 없이 쓰지 않았는지 확인
 global.window = {};
-require("../data/map.js");
+require("../data/korea.js");
 require("../data/geo.js");
-const M = window.MAP, Q = window.GEO_Q;
+const M = window.ATLAS.korea, Q = window.GEO_Q;
 const CATS = ["산·강·호수", "바다·섬·갯벌", "도시·행정", "가장 ~한 곳"];
-const sidoNames = new Set(M.sido.map((s) => s.n));
-const shortOf = Object.fromEntries(M.sido.map((s) => [s.c, s.short]));
+const sidoNames = new Set(M.groups.map((s) => s.n));
+const shortOf = Object.fromEntries(M.groups.map((s) => [s.c, s.short]));
 const byName = {};
 M.units.forEach((u) => (byName[u.n] = byName[u.n] || []).push(u));
 let bad = 0;
@@ -24,7 +24,7 @@ for (const q of Q) {
     if (q.lv === "sido") { if (!sidoNames.has(a)) err(q, "시도 이름이 지도에 없어요: " + a); continue; }
     const m = a.match(/^(\S+) (.+)$/);
     if (m) {
-      const hit = (byName[m[2]] || []).filter((u) => shortOf[u.s] === m[1]);
+      const hit = (byName[m[2]] || []).filter((u) => shortOf[u.g] === m[1]);
       if (hit.length !== 1) err(q, "시군구를 찾지 못했어요: " + a);
     } else {
       const hit = byName[a] || [];

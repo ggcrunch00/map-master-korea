@@ -1,5 +1,6 @@
-# 게임용 지도 파일(data/map.js) 만들기
-# 사용: python3 tools/build_map.py <작업폴더> <출력 map.js>
+# 우리나라 지도집 파일(data/korea.js) 만들기
+# 사용: python3 tools/build_map.py <작업폴더> <출력 korea.js>
+# 지도집(atlas) 형식은 세계 지도(tools/build_world.py)와 같음: 묶음(groups: 시도) → 단위(units: 시군구)
 #   작업폴더에는 mapshaper로 만든 full.json(단순화 전), units.json(단순화), uline.json(시군구 경계선), sline.json(시도 경계선)이 있어야 함
 #
 # 하는 일
@@ -120,6 +121,28 @@ def lines_path(fc):
             s += "M" + "L".join(fmt(x) + " " + fmt(y) for x, y in pts)
     return s
 
+# 경위선: 선 경로와 눈금 숫자용 점들
+def grat_out():
+    path = os.path.join(work, "grat.json")
+    if not os.path.exists(path): return {"d": "", "eq": "", "labels": []}
+    g = json.load(open(path, encoding="utf-8"))
+    d, eq, labels = "", "", []
+    for f in g["features"]:
+        geom = f["geometry"]
+        if not geom: continue
+        parts = geom["coordinates"] if geom["type"] == "MultiLineString" else [geom["coordinates"]]
+        k, lab = f["properties"]["k"], f["properties"]["lab"]
+        for line in parts:
+            pts = [T(*p) for p in line]
+            seg = "M" + "L".join(fmt(x) + " " + fmt(y) for x, y in pts)
+            if k == "eq": eq += seg
+            else: d += seg
+        # 화면에서 눈금 숫자를 가장자리에 붙이려고 선 위 점을 몇 개 남김(위선은 x순, 경선은 y순)
+        pts = sorted((T(*p) for line in parts for p in line), key=(lambda q: q[1]) if k == "lon" else (lambda q: q[0]))
+        step = max(1, len(pts) // 40)
+        labels.append({"t": lab, "k": "lon" if k == "lon" else "lat", "p": [list(q) for q in pts[::step]] + [list(pts[-1])]})
+    return {"d": d, "eq": eq, "labels": labels}
+
 # 이웃: 단순화된 경계의 꼭짓점 공유
 owner = {}
 for f in simp["features"]:
@@ -150,7 +173,7 @@ for f in sorted(simp["features"], key=lambda f: f["properties"]["unit"]):
     big = max((pl[0] for pl in polys), key=lambda r: abs(area(r)))
     cx, cy = T(*centroid(big))
     # 넓이(㎢) — 단순화 전 기준
-    units.append({"c": p["unit"], "n": p["unitnm"], "s": p["sido"], "d": geom_path(f["geometry"]),
+    units.append({"c": p["unit"], "n": p["unitnm"], "g": p["sido"], "d": geom_path(f["geometry"]),
                   "x": cx, "y": cy, "nb": sorted(nb.get(p["unit"], []))})
     sd = sidos.setdefault(p["sido"], {"c": p["sido"], "n": p["sidonm"], "short": SHORT[p["sido"]], "pts": []})
     sd["pts"].append((cx, cy, abs(area(big))))
@@ -164,13 +187,15 @@ sido_list.sort(key=lambda s: s["c"])
 
 # 지도 위 표시(작아서 안 보이는 섬에 이름표)
 marks = [{"n": n, "x": T(x, y)[0], "y": T(x, y)[1]} for n, (x, y) in MUST_KEEP.items() if n == "독도"]
-data = {"w": W, "h": H, "ver": "2026-07-01", "units": units, "sido": sido_list, "marks": marks,
+data = {"id": "korea", "name": "우리나라", "groupName": "시도", "unitName": "시군구", "ver": "2026-07-01",
+        "src": "통계청 SGIS 행정동 경계를 admdongkor(MIT)가 정리한 자료를 가공",
+        "w": W, "h": H, "grat": grat_out(), "units": units, "groups": sido_list, "marks": marks,
         "uline": lines_path(uline), "sline": lines_path(sline)}
 os.makedirs(os.path.dirname(out), exist_ok=True)
 with open(out, "w", encoding="utf-8") as fo:
     fo.write("// 자동 생성 파일(tools/build_map.py). 직접 고치지 마세요.\n")
     fo.write("// 경계 출처: 통계청 SGIS 행정동 경계 → vuski/admdongkor ver20260701(MIT) 가공\n")
-    fo.write("window.MAP = " + json.dumps(data, ensure_ascii=False, separators=(",", ":")) + ";\n")
+    fo.write("(window.ATLAS = window.ATLAS || {}).korea = " + json.dumps(data, ensure_ascii=False, separators=(",", ":")) + ";\n")
 print("되살린 섬:", sum(added.values()), "개", dict(sorted(added.items(), key=lambda x: -x[1])[:8]))
 print("단위", len(units), "시도", len(sido_list), "크기", os.path.getsize(out) // 1024, "KB", "화면", W, "x", H)
 print("이웃 없는 단위:", [u["n"] for u in units if not u["nb"]])
