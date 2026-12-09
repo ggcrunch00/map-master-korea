@@ -189,7 +189,10 @@ sido_list.sort(key=lambda s: s["c"])
 marks = [{"n": n, "x": T(x, y)[0], "y": T(x, y)[1]} for n, (x, y) in MUST_KEEP.items() if n == "독도"]
 data = {"id": "korea", "name": "우리나라", "groupName": "시도", "unitName": "시군구", "ver": "2026-07-01",
         "src": "통계청 SGIS 행정동 경계를 admdongkor(MIT)가 정리한 자료를 가공",
-        "w": W, "h": H, "grat": grat_out(), "units": units, "groups": sido_list, "marks": marks,
+        "w": W, "h": H,
+        # 거리 계산용: 화면 1단위가 몇 km인지(TM 좌표라 평면 거리로 충분)
+        "geo": {"proj": "tm", "km": round(1 / K / 1000, 6)},
+        "grat": grat_out(), "units": units, "groups": sido_list, "marks": marks,
         "uline": lines_path(uline), "sline": lines_path(sline)}
 os.makedirs(os.path.dirname(out), exist_ok=True)
 with open(out, "w", encoding="utf-8") as fo:

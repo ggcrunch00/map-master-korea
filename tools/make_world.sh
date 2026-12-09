@@ -12,10 +12,12 @@ P=${WORLD_PROJ:-'+proj=mill +lon_0=150'}
 OUT=${1:-data/world.js}
 MS=tools/node_modules/.bin/mapshaper
 # 남극은 빼고 남위 58°~북위 84°만 씀(직사각형 도법은 극지방이 끝없이 커짐)
-$MS -i "$W/in.geojson" name=units -filter 'c != "ATA"' -each 'km2=Math.round(this.area/1e6)' -clip bbox=-180,-58,180,84 -proj "$P" -simplify interval=6000 keep-shapes \
+$MS -i "$W/in.geojson" name=units -filter 'c != "ATA"' -each 'km2=Math.round(this.area/1e6)' -clip bbox=-180,-58,180,84 -proj "$P" -simplify interval=${WORLD_SIMPLIFY:-10000} keep-shapes \
   -o "$W/units.json" format=geojson precision=100 \
   -innerlines + name=uline -o "$W/uline.json" format=geojson precision=100 target=uline \
   -dissolve g target=units + name=cont -innerlines target=cont + name=sline -o "$W/sline.json" format=geojson precision=100 target=sline
+# 단순화하면 사라지는 우리 섬(울릉도·독도: 동경 130.5° 동쪽)은 원본 그대로 따로 투영해 두었다가 다시 넣음
+$MS -i "$W/in.geojson" -filter 'c == "KOR"' -explode -filter 'this.bounds[0] > 130.5' -proj "$P" -o "$W/kor_keep.json" format=geojson precision=100
 # 경위선: 같은 투영으로 바꿔 둠
 python3 tools/make_graticule.py -180 180 -58 84 30 "$W/grat_in.geojson"
 $MS -i "$W/grat_in.geojson" -proj "$P" -o "$W/grat.json" format=geojson precision=100

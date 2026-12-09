@@ -1,15 +1,16 @@
-// 지리 문제 자동 점검: 모든 문제를 (1) 한 번 틀리고 맞히기 (2) '모르겠어요'로 넘기기를 번갈아 하며 끝까지 풀어 봄
-// 사용: python3 -m http.server 8140 을 켠 뒤 node tests/quiz_test.js <사진 저장 폴더> [가로] [세로]
+// 문제 읽고 찾기 게임 자동 점검: 모든 문제를 (1) 한 번 틀리고 맞히기 (2) '모르겠어요'로 넘기기를 번갈아 하며 끝까지 풀어 봄
+// 사용: python3 -m http.server 8140 을 켠 뒤 node tests/quiz_test.js <사진 저장 폴더> [가로] [세로] [주제: quiz(국토 지리)|histmap|product|local]
 const { chromium } = require("playwright");
-const [OUT, VW = "1280", VH = "800"] = process.argv.slice(2);
+const [OUT, VW = "1280", VH = "800", GAME = "quiz"] = process.argv.slice(2);
 (async () => {
   const b = await chromium.launch();
   const p = await b.newPage({ viewport: { width: +VW, height: +VH } });
   const errs = [];
   p.on("pageerror", (e) => errs.push(e.message));
-  await p.goto("http://localhost:8140/index.html");
-  await p.waitForTimeout(600);
-  await p.click('.card[data-g="quiz"]'); await p.waitForTimeout(300);
+  // 문제로 찾기의 주제(예전 게임 이름도 받음): quiz → 국토 지리, histmap → 역사, product → 특산물, local → 우리 고장
+  const theme = { quiz: "geo", histmap: "hist", product: "product", local: "local" }[GAME] || GAME;
+  await p.goto(`http://localhost:8140/index.html#quiz?theme=${theme}`);
+  await p.waitForTimeout(900);
   await p.click('#countSeg [data-n="0"]');
   await p.click("#goBtn");
   const n = await p.evaluate(() => Q.length);
@@ -35,15 +36,15 @@ const [OUT, VW = "1280", VH = "800"] = process.argv.slice(2);
     await p.waitForTimeout(150);
     const st = await p.evaluate(() => ({ next: !$("#nextBtn").hidden, fb: $("#feedback").textContent }));
     if (!st.next) errs.push(`문제 ${i + 1} 끝났는데 다음 단추가 없음: ${q.title} / ${st.fb}`);
-    if (shots < 2 && q.all) { await p.screenshot({ path: `${OUT}/quiz_all_${VW}.png` }); shots++; }
-    if (i === 0) await p.screenshot({ path: `${OUT}/quiz_first_${VW}.png` });
+    if (shots < 2 && q.all) { await p.screenshot({ path: `${OUT}/${GAME}_all_${VW}.png` }); shots++; }
+    if (i === 0) await p.screenshot({ path: `${OUT}/${GAME}_first_${VW}.png` });
     await p.click("#nextBtn");
   }
   await p.waitForTimeout(300);
   const res = await p.evaluate(() => ({ shown: !$("#result").hidden, score: $("#rScore").textContent, ok: $("#rOk").textContent }));
   await p.click("#review button");
   await p.waitForTimeout(200);
-  await p.screenshot({ path: `${OUT}/quiz_result_${VW}.png` });
+  await p.screenshot({ path: `${OUT}/${GAME}_result_${VW}.png` });
   console.log(`문제 ${n}개 끝까지 풀기:`, res);
   console.log("오류:", errs.length ? errs : "없음");
   await b.close();

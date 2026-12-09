@@ -20,6 +20,25 @@ NOT_QUIZ = {
 }
 QUIZ_TYPES = {"Sovereign country", "Country", "Sovereignty", "Disputed"}
 
+# 함께 받아 줄 이름(빈 지도 채우기·이름 쓰기): 영어 이름·약칭·국가 코드 + 흔히 쓰는 다른 이름
+EN_EXTRA = {
+    "USA": ["America", "US", "United States"], "GBR": ["UK", "Britain", "Great Britain", "England"], "KOR": ["Korea", "South Korea"],
+    "PRK": ["North Korea"], "NLD": ["Holland"], "CZE": ["Czech Republic", "Czechia"], "CIV": ["Ivory Coast"], "MMR": ["Burma"],
+    "SWZ": ["Swaziland"], "TUR": ["Turkey", "Turkiye"], "ARE": ["UAE", "Emirates"], "COD": ["DR Congo", "DRC"], "VAT": ["Vatican"],
+    "RUS": ["Russia"], "CHN": ["China"], "TWN": ["Taiwan"], "MKD": ["Macedonia"], "CPV": ["Cape Verde"], "TLS": ["East Timor"],
+}
+KO_EXTRA = {"ARE": ["아랍에미리트연합", "아랍에미레이트", "UAE"], "USA": ["미합중국", "아메리카합중국"], "GBR": ["영국연방", "잉글랜드"]}
+KO_SKIP = {"TUR"}  # 옛 이름(터키)은 채우지 않고 '지금은 튀르키예'라고 알려 줌(index.html ATLAS_TEXT.world.old)
+def alt_names(p, a3, name):
+    out = []
+    if a3 not in KO_SKIP and p.get("NAME_KO") and p["NAME_KO"] != name: out.append(p["NAME_KO"])
+    out += KO_EXTRA.get(a3, [])
+    for k in ("NAME_EN", "NAME", "NAME_LONG", "FORMAL_EN", "ISO_A3", "ADM0_A3"):  # 약칭(ABBREV: "Mor." 등)은 나라끼리 겹칠 수 있어 뺌
+        v = p.get(k)
+        if v and v not in ("-99", "-099") and v not in out: out.append(v)
+    out += [v for v in EN_EXTRA.get(a3, []) if v not in out]
+    return out
+
 feats = []
 for f in d["features"]:
     p = f["properties"]
@@ -28,7 +47,7 @@ for f in d["features"]:
     if not cont:
         continue
     feats.append({"type": "Feature", "geometry": f["geometry"], "properties": {
-        "c": a3, "n": NAME_FIX.get(a3, p["NAME_KO"]), "g": cont,
+        "c": a3, "n": NAME_FIX.get(a3, p["NAME_KO"]), "g": cont, "alt": alt_names(p, a3, NAME_FIX.get(a3, p["NAME_KO"])), "a2": next((v for v in (p.get("ISO_A2_EH"), p.get("ISO_A2")) if v and v not in ("-99", "-1")), ""),
         "quiz": int(p["TYPE"] in QUIZ_TYPES and a3 not in NOT_QUIZ),
     }})
 json.dump({"type": "FeatureCollection", "features": feats}, open(out, "w", encoding="utf-8"), ensure_ascii=False)
