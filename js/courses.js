@@ -1,6 +1,6 @@
 // 교과서 탐구: 수업 코스 — 학년·단원에 맞춰 '게임 + 미리 고른 설정'을 차례로 묶음
 // 2022 개정 사회과 성취기준(3~4학년군 지역, 5~6학년군 국토·세계 지리, 5학년 역사)을 코스를 짜는 기준으로만 씀(화면에 코드는 안 보임)
-// 단계 꼴: { g: 게임 id, t: 단계 이름, p: 미리 고를 설정(주소 #게임?키=값 과 같음: atlas, lv, grp, theme, cat, ans, metric, pmode) }
+// 단계 꼴: { g: 게임 id, t: 단계 이름, p: 미리 고를 설정(주소 #게임?키=값 과 같음: atlas, lv, grp, theme, cat, ans, metric, pmode, dirs, scope, era, hide, hemi) }
 window.COURSES = [
   { id: "c34", grade: "3~4학년", title: "지도와 우리 고장", desc: "우리 시도와 시군구, 읍면동의 위치를 익히고 거리 감각을 길러요.", steps: [
     { g: "find", t: "우리 시도 안 시군구 찾기", p: { atlas: "korea", lv: 2 } },
@@ -8,15 +8,23 @@ window.COURSES = [
     { g: "quiz", t: "선생님이 만든 우리 고장 문제", p: { theme: "local" } },
     { g: "route", t: "이웃 시군구 따라 여행", p: { atlas: "korea", lv: 2 } },
     { g: "dist", t: "두 고장 사이 거리 어림하기", p: { atlas: "korea" } },
+    { g: "dir", t: "4방위로 방향 말하기", p: { atlas: "korea", dirs: 4, scope: "sido" } },
+    { g: "where", t: "칠한 시군구 이름 맞히기", p: { atlas: "korea", lv: 2, ans: "pick" } },
   ] },
   { id: "c51a", grade: "5학년", title: "국토의 위치와 영역", desc: "우리 국토의 위치와 시도, 바다와 섬을 지도에서 확인해요.", steps: [
     { g: "find", t: "16개 시도 찾기", p: { atlas: "korea", lv: 1 } },
+    { g: "belong", t: "시군구가 어느 시도인지 고르기", p: { atlas: "korea", hide: 0 } },
     { g: "fill", t: "빈 지도에 시도 이름 채우기", p: { atlas: "korea", lv: 1 } },
     { g: "quiz", t: "바다·섬·갯벌 문제", p: { theme: "geo", cat: "바다·섬·갯벌" } },
     { g: "latlon", t: "위도·경도로 우리 국토 위치 짚기", p: { atlas: "korea" } },
     { g: "shape", t: "모양 보고 시도 맞히기", p: { atlas: "korea", lv: 1, ans: "pick" } },
+    { g: "dir", t: "8방위로 시도 사이 방향 말하기", p: { atlas: "korea", dirs: 8, scope: "sido" } },
+    { g: "rush", t: "60초 동안 시도 빨리 찾기", p: { atlas: "korea", lv: 1 } },
   ] },
   { id: "c51b", grade: "5학년", title: "국토의 자연환경", desc: "산과 강, 기후, 지역마다 다른 특산물을 지도에서 찾아요.", steps: [
+    { g: "spot", t: "산과 산맥 찾기", p: { atlas: "korea", cat: "산맥" } },
+    { g: "spot", t: "큰 강 줄기 짚기", p: { atlas: "korea", cat: "강" } },
+    { g: "spot", t: "바다·섬·평야까지 모두 찾기", p: { atlas: "korea" } },
     { g: "quiz", t: "산·강·호수 문제", p: { theme: "geo", cat: "산·강·호수" } },
     { g: "climate", t: "기후 그래프로 우리나라 도시 찾기", p: { atlas: "korea" } },
     { g: "quiz", t: "가장 ~한 곳 문제", p: { theme: "geo", cat: "가장 ~한 곳" } },
@@ -24,6 +32,7 @@ window.COURSES = [
   ] },
   { id: "c51c", grade: "5학년", title: "인구와 도시, 교통", desc: "사람이 많이 사는 곳과 도시, 고장 사이의 거리를 견줘요.", steps: [
     { g: "bigger", t: "인구가 더 많은 시도 고르기", p: { atlas: "korea", metric: "pop" } },
+    { g: "order", t: "인구가 많은 차례로 시도 줄 세우기", p: { atlas: "korea", metric: "pop", scope: "sido" } },
     { g: "quiz", t: "도시·행정 문제", p: { theme: "geo", cat: "도시·행정" } },
     { g: "dist", t: "도시 사이 거리 어림하기", p: { atlas: "korea" } },
     { g: "route", t: "시군구 이어 여행하기", p: { atlas: "korea", lv: 3 } },
@@ -37,18 +46,27 @@ window.COURSES = [
     { g: "quiz", t: "조선", p: { theme: "hist", cat: "조선" } },
     { g: "quiz", t: "개항·일제 강점기", p: { theme: "hist", cat: "개항·일제 강점기" } },
     { g: "quiz", t: "광복 이후", p: { theme: "hist", cat: "광복 이후" } },
+    { g: "timeline", t: "연표 놓기로 시대 차례 정리하기", p: { era: "전체" } },
+    { g: "era", t: "유적·사건이 어느 시대인지 고르기", p: {} },
+    { g: "odd", t: "시대가 다른 하나 골라내기", p: {} },
   ] },
   { id: "c62a", grade: "6학년", title: "세계 여러 나라", desc: "대륙과 나라의 위치, 국기와 수도를 익혀요.", steps: [
     { g: "find", t: "6대륙 찾기", p: { atlas: "world", lv: 1 } },
     { g: "fill", t: "빈 지도에 대륙 이름 채우기", p: { atlas: "world", lv: 1 } },
+    { g: "cont", t: "나라가 어느 대륙에 있는지 고르기", p: { atlas: "world", hide: 0 } },
     { g: "find", t: "세계 나라 찾기", p: { atlas: "world", lv: 3 } },
     { g: "flag", t: "국기 보고 나라 맞히기", p: { atlas: "world", lv: 3, ans: "pick" } },
+    { g: "flagpick", t: "칠한 나라의 국기 고르기", p: { atlas: "world" } },
     { g: "capital", t: "수도 보고 나라 맞히기", p: { atlas: "world", lv: 3, ans: "pick" } },
+    { g: "hemi", t: "적도·본초 자오선으로 반구 가르기", p: { atlas: "world", hemi: 2 } },
     { g: "latlon", t: "위도·경도로 세계 위치 짚기", p: { atlas: "world" } },
   ] },
   { id: "c62b", grade: "6학년", title: "세계의 자연과 생활", desc: "세계 여러 곳의 기후와 땅의 크기, 거리를 견줘요.", steps: [
+    { g: "spot", t: "대양과 대륙 둘레 바다 찾기", p: { atlas: "world", cat: "대양" } },
+    { g: "spot", t: "세계의 큰 산맥·강·사막 찾기", p: { atlas: "world" } },
     { g: "climate", t: "기후 그래프로 세계 도시 찾기", p: { atlas: "world" } },
     { g: "bigger", t: "더 넓은 나라 고르기", p: { atlas: "world", metric: "area" } },
+    { g: "order", t: "넓은 차례로 나라 줄 세우기", p: { atlas: "world" } },
     { g: "dist", t: "나라 사이 거리 어림하기", p: { atlas: "world" } },
     { g: "shape", t: "모양 보고 나라 맞히기", p: { atlas: "world", lv: 3, ans: "pick" } },
   ] },
@@ -57,5 +75,6 @@ window.COURSES = [
     { g: "nbr", t: "이웃 나라 모두 찾기(아시아)", p: { atlas: "world", lv: 2, grp: "as" } },
     { g: "route", t: "아시아 나라 이어 여행하기", p: { atlas: "world", lv: 2, grp: "as" } },
     { g: "capital", t: "아시아 나라 수도", p: { atlas: "world", lv: 2, grp: "as", ans: "pick" } },
+    { g: "dir", t: "세계 나라 사이 방위", p: { atlas: "world", dirs: 8 } },
   ] },
 ];

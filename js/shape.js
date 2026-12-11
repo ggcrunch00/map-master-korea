@@ -5,8 +5,11 @@
 // 틀리면 고른 곳을 지도에 빨갛게 잠깐 보여 줌(모양과 이름을 함께 익히게). 본체의 answerHit·answerMiss로 점수를 매김
 const SH = { items: [], idx: null, ans: -1 };
 function shapeMenu(box) {
+  const noMap = gameBy[G.game].clue === "where"; // 칠한 곳 이름 맞히기: 지도에서 찾기는 없음
+  if (noMap && G.ans === "map") G.ans = "pick";
   box.innerHTML = `<div><p class="label">답하는 방법</p><div class="chips seg seg3" id="ansSeg">
     <button class="chip" data-a="map">지도에서 찾기</button><button class="chip" data-a="pick">보기에서 고르기</button><button class="chip" data-a="type">이름 쓰기</button></div></div>`;
+  if (noMap) { $('#ansSeg [data-a="map"]').remove(); $("#ansSeg").classList.remove("seg3"); }
   pressed($("#ansSeg"), "a", G.ans);
   $("#ansSeg").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; G.ans = b.dataset.a; store.set("shapeAns", G.ans); paintMenu(); };
 }
@@ -77,6 +80,7 @@ function clueHTML(q) {
   const u = unitBy[q.groups[0][0]];
   if (q.clue === "flag") return `<img class="flag" src="flags/${u.a2}.svg" alt="찾을 나라의 국기" width="200" height="150">`;
   if (q.clue === "capital") return `<span class="cap-name">${esc(CAP(u.c).cap)}</span>`;
+  if (q.clue === "where") return '<span class="cap-name where-q">지도에 칠한 곳은?</span>';
   return esc(q.title);
 }
 // 이 단서로 문제를 낼 수 있는 곳인지(국기 그림·수도 자료가 있는지)
@@ -87,11 +91,22 @@ function clueOk(clue, u) {
 }
 const clueReady = (clue) => (clue === "capital" ? !!window.CAPITALS && Object.keys(window.CAPITALS).length > 0 : true);
 function clueAsk(clue) {
-  const w = { shape: ["이 모양인 곳을", "이 모양인 곳의 이름을"], flag: ["이 국기를 쓰는 나라를", "이 국기를 쓰는 나라 이름을"], capital: ["이 도시가 수도인 나라를", "이 도시가 수도인 나라 이름을"] }[clue];
+  const w = { shape: ["이 모양인 곳을", "이 모양인 곳의 이름을"], flag: ["이 국기를 쓰는 나라를", "이 국기를 쓰는 나라 이름을"], capital: ["이 도시가 수도인 나라를", "이 도시가 수도인 나라 이름을"], where: ["주황으로 칠한 곳을", "주황으로 칠한 곳의 이름을"] }[clue];
   return G.ans === "pick" ? `${w[0]} 골라요.` : G.ans === "type" ? `${w[1]} 써요.` : `${w[0]} 지도에서 눌러요.`;
 }
 // 맞히거나 놓친 뒤 덧붙이는 말
 function clueAfter(q) {
   if (q.clue === "capital") { const k = CAP(q.groups[0][0]); return k ? ` · 수도 ${k.cap}` : ""; }
   return "";
+}
+
+// 칠한 곳 이름 맞히기: 문제마다 정답 곳을 주황으로 칠하고 둘레가 함께 보이게 옮긴 뒤, 보기 고르기·이름 쓰기는 모양 게임과 같음
+function whereAsk(q) {
+  if (G.ans === "map") G.ans = "pick";
+  M.units.forEach((u) => u.el.classList.remove("here")); gTags.querySelectorAll(".where-pin").forEach((e) => e.remove());
+  const els = elsOf(q.groups[0]); els.forEach((e) => e.classList.add("here"));
+  const [x, y] = groupCenter(q.groups[0]); gTags.append(el("circle", { cx: x, cy: y, class: "pin a where-pin", "data-r": 5 }));
+  const b = boxOf(els), side = Math.max(b.width, b.height, (G.lv === 1 ? 0.5 : M.id === "world" ? 0.3 : 0.18) * Math.max(M.w, M.h));
+  fitBox({ x: b.x + b.width / 2 - side, y: b.y + b.height / 2 - side * 0.75, width: side * 2, height: side * 1.5 }, 0);
+  shapeAsk(q);
 }
