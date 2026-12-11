@@ -44,7 +44,7 @@ const U = "http://localhost:8140/index.html";
     for (const a of ["korea", "world"]) {
       if (!spots[a === "korea" ? "k" : "w"]) continue;
       await go(`#spot?atlas=${a}`);
-      const pt = await p.evaluate(() => { const s = cur().spot, ll = (s.line || s.pts || [s.pt])[0], q = window.ENGINES.spot.project(ll[0], ll[1]); fitBox({ x: q[0] - 30, y: q[1] - 30, width: 60, height: 60 }, 0); const m = svg.getScreenCTM(); const P = svg.createSVGPoint(); P.x = q[0]; P.y = q[1]; const r = P.matrixTransform(gMain.getScreenCTM()); return [r.x, r.y, s.n]; });
+      const pt = await p.evaluate(() => { const s = cur().spot, ll = (s.line || s.pts || [s.pt])[0], q = window.ENGINES.spot.project(ll[0], ll[1]); fitBox({ x: q[0] - 30, y: q[1] - 30, width: 60, height: 60 }, 0); const m = svg.getScreenCTM(); let x = q[0]; if (WRAP) { while (x < vb.x) x += WRAP; while (x > vb.x + vb.w) x -= WRAP; } /* 세계 지도 이음매 근처(대서양 등)는 복사본 쪽이 화면에 보임 */ const P = svg.createSVGPoint(); P.x = x; P.y = q[1]; const r = P.matrixTransform(gMain.getScreenCTM()); return [r.x, r.y, s.n]; });
       await p.mouse.click(pt[0], pt[1]); await p.waitForTimeout(300); say(vw, "지형", a, pt[2], (await fb()).slice(0, 50));
       must(+(await p.textContent("#score")) >= 90, `지형 ${a} ${pt[2]} 점수`); await p.screenshot({ path: `${OUT}/spot_${a}_${vw}.png` });
     }

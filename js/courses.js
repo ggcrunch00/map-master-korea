@@ -1,80 +1,134 @@
-// 교과서 탐구: 수업 코스 — 학년·단원에 맞춰 '게임 + 미리 고른 설정'을 차례로 묶음
-// 2022 개정 사회과 성취기준(3~4학년군 지역, 5~6학년군 국토·세계 지리, 5학년 역사)을 코스를 짜는 기준으로만 씀(화면에 코드는 안 보임)
-// 단계 꼴: { g: 게임 id, t: 단계 이름, p: 미리 고를 설정(주소 #게임?키=값 과 같음: atlas, lv, grp, theme, cat, ans, metric, pmode, dirs, scope, era, hide, hemi) }
+// 교과서 탐구: 수업 코스 — 단원에 맞춰 '게임 + 미리 고른 설정'을 차례로 묶음
+//
+// 원칙(2026-12-11): 교과서 탐구는 2022 개정 사회과 교육과정(교육부 고시 제2022-33호 별책 7)의 성취기준에 근거해서만 짠다.
+//  1) 코스 하나는 교육과정의 단원(영역) 하나에 맞춘다. unit에 그 단원 이름을 그대로 적는다(교과서 단원 이름은 출판사마다 조금 다름).
+//  2) 단계(steps)에는 성취기준이 요구하는 활동만 넣는다. 성취기준에 없는 것(국기·수도, 도시별 기후 등)은 more(더 해 보기)로 뺀다.
+//  3) 교육과정이 '이름 외우기'를 피하라고 한 곳(산맥·하천 이름, 낯선 지명)은 지도에서 위치와 분포를 살피는 활동으로 짠다.
+//  4) 성취기준 코드는 여기(주석)에만 적고 화면에는 보이지 않는다.
+//  5) 지금 게임·자료로 다룰 수 없는 성취기준은 억지로 채우지 않는다(아래 '아직 없는 것').
+// 학기 배치: 5-1 (1)~(3), 5-2 (4)~(6), 6-1 (7)~(9), 6-2 (10)~(12) 단원. 초등 5~6학년은 2026학년도부터 2022 개정 교육과정을 씀.
+// 아직 없는 것: 6사02-01 계절별 기후·자연재해(자료 없음), 6사12-01 세계 인구(나라별 인구 자료 없음), 4사05-01 기호와 범례(게임 없음)
+//
+// 단계 꼴: { g: 게임 id, t: 단계 이름, p: 미리 고를 설정(주소 #게임?키=값 과 같음: atlas, lv, grp, theme, cat, tag, ans, metric, pmode, dirs, scope, era, hide, hemi, plain) }
+// more 꼴은 steps와 같음. 진행 표시(몇 단계 해 봤는지)에는 세지 않음.
 window.COURSES = [
-  { id: "c34", grade: "3~4학년", title: "지도와 우리 고장", desc: "우리 시도와 시군구, 읍면동의 위치를 익히고 거리 감각을 길러요.", steps: [
+  // ── 3~4학년군 ──
+  // (5) 지도로 만나는 우리 지역 · 4사05-01 지도의 요소(방위·축척·땅의 높낮이)
+  { id: "c4map", grade: "3~4학년", unit: "지도로 만나는 우리 지역", title: "지도와 친해지기", desc: "방위와 거리, 색으로 나타낸 땅의 높낮이처럼 지도를 읽는 약속을 익혀요.", steps: [
+    { g: "dir", t: "동서남북으로 방향 말하기", p: { atlas: "korea", dirs: 4, scope: "sido" } },
+    { g: "dir", t: "8방위로 더 자세히 말하기", p: { atlas: "korea", dirs: 8, scope: "sido" } },
+    { g: "dist", t: "지도에서 두 곳 사이 거리 어림하기", p: { atlas: "korea" } },
+    { g: "spot", t: "땅의 높낮이 색을 보고 산 찾기", p: { atlas: "korea", cat: "산" } },
+  ] },
+  // (5) 지도로 만나는 우리 지역 · 4사05-02 우리 지역의 위치와 지리 정보
+  { id: "c4home", grade: "3~4학년", unit: "지도로 만나는 우리 지역", title: "우리 지역은 어디에", desc: "우리 시도와 시군구, 읍면동이 지도에서 어디에 있는지 찾고 이웃 지역을 알아봐요.", steps: [
+    { g: "find", t: "16개 시도 찾기", p: { atlas: "korea", lv: 1 } },
     { g: "find", t: "우리 시도 안 시군구 찾기", p: { atlas: "korea", lv: 2 } },
     { g: "find", t: "우리 시군구 안 읍면동 찾기", p: { atlas: "dong", lv: 2 } },
-    { g: "quiz", t: "선생님이 만든 우리 고장 문제", p: { theme: "local" } },
-    { g: "route", t: "이웃 시군구 따라 여행", p: { atlas: "korea", lv: 2 } },
-    { g: "dist", t: "두 고장 사이 거리 어림하기", p: { atlas: "korea" } },
-    { g: "dir", t: "4방위로 방향 말하기", p: { atlas: "korea", dirs: 4, scope: "sido" } },
-    { g: "where", t: "칠한 시군구 이름 맞히기", p: { atlas: "korea", lv: 2, ans: "pick" } },
-  ] },
-  { id: "c51a", grade: "5학년", title: "국토의 위치와 영역", desc: "우리 국토의 위치와 시도, 바다와 섬을 지도에서 확인해요.", steps: [
-    { g: "find", t: "16개 시도 찾기", p: { atlas: "korea", lv: 1 } },
     { g: "belong", t: "시군구가 어느 시도인지 고르기", p: { atlas: "korea", hide: 0 } },
+    { g: "nbr", t: "우리 시도와 맞닿은 이웃 찾기", p: { atlas: "korea", lv: 1 } },
+    { g: "where", t: "칠한 시군구 이름 맞히기", p: { atlas: "korea", lv: 2, ans: "pick" } },
+    { g: "quiz", t: "선생님이 만든 우리 고장 문제", p: { theme: "local" } },
+  ], more: [
+    // 4사07-02 생산과 교류, 4사09-02 지역의 생산물 알리기와 이어짐
+    { g: "quiz", t: "지역의 특산물 고향 찾기", p: { theme: "product" } },
     { g: "fill", t: "빈 지도에 시도 이름 채우기", p: { atlas: "korea", lv: 1 } },
-    { g: "quiz", t: "바다·섬·갯벌 문제", p: { theme: "geo", cat: "바다·섬·갯벌" } },
+  ] },
+
+  // ── 5학년 1학기 ──
+  // (1) 우리나라 국토 여행 · 6사01-01 산지·하천·해안 지형의 위치와 분포, 6사01-02 독도
+  //   교육과정: "개별 산맥과 하천의 이름을 암기하는 등의 지필평가는 지양" → 지형 지도에서 위치·분포를 살피는 활동으로
+  { id: "c51a", grade: "5학년 1학기", unit: "우리나라 국토 여행", title: "우리 국토의 산과 강, 바다", desc: "이름을 외우기보다, 산과 강과 바다가 어디에 어떻게 퍼져 있는지 지형 지도에서 살펴요.", steps: [
+    { g: "spot", t: "산줄기는 어디로 뻗어 있을까", p: { atlas: "korea", cat: "산맥" } },
+    { g: "spot", t: "높은 산은 어디에 모여 있을까", p: { atlas: "korea", cat: "산" } },
+    { g: "spot", t: "큰 강은 어느 바다로 흘러갈까", p: { atlas: "korea", cat: "강" } },
+    { g: "spot", t: "넓은 들은 어디에 펼쳐져 있을까", p: { atlas: "korea", cat: "평야" } },
+    { g: "spot", t: "동해·서해·남해와 해안 살펴보기", p: { atlas: "korea", cat: "바다·해안" } },
+    { g: "spot", t: "독도와 울릉도, 우리나라의 섬 찾기", p: { atlas: "korea", cat: "섬" } },
+    { g: "quiz", t: "산·강·호수 문제 풀기", p: { theme: "geo", cat: "산·강·호수" } },
+    { g: "quiz", t: "바다·섬·갯벌 문제 풀기", p: { theme: "geo", cat: "바다·섬·갯벌" } },
+  ], more: [
+    { g: "spot", t: "백지도에서 지형 찾기(어려움)", p: { atlas: "korea", cat: "전체", plain: 1 } },
     { g: "latlon", t: "위도·경도로 우리 국토 위치 짚기", p: { atlas: "korea" } },
-    { g: "shape", t: "모양 보고 시도 맞히기", p: { atlas: "korea", lv: 1, ans: "pick" } },
-    { g: "dir", t: "8방위로 시도 사이 방향 말하기", p: { atlas: "korea", dirs: 8, scope: "sido" } },
-    { g: "rush", t: "60초 동안 시도 빨리 찾기", p: { atlas: "korea", lv: 1 } },
   ] },
-  { id: "c51b", grade: "5학년", title: "국토의 자연환경", desc: "산과 강, 기후, 지역마다 다른 특산물을 지도에서 찾아요.", steps: [
-    { g: "spot", t: "산과 산맥 찾기", p: { atlas: "korea", cat: "산맥" } },
-    { g: "spot", t: "큰 강 줄기 짚기", p: { atlas: "korea", cat: "강" } },
-    { g: "spot", t: "바다·섬·평야까지 모두 찾기", p: { atlas: "korea" } },
-    { g: "quiz", t: "산·강·호수 문제", p: { theme: "geo", cat: "산·강·호수" } },
-    { g: "climate", t: "기후 그래프로 우리나라 도시 찾기", p: { atlas: "korea" } },
-    { g: "quiz", t: "가장 ~한 곳 문제", p: { theme: "geo", cat: "가장 ~한 곳" } },
-    { g: "quiz", t: "특산물 고향 찾기(고장 이름 가리기)", p: { theme: "product", pmode: "hide" } },
-  ] },
-  { id: "c51c", grade: "5학년", title: "인구와 도시, 교통", desc: "사람이 많이 사는 곳과 도시, 고장 사이의 거리를 견줘요.", steps: [
+  // (2) 우리나라 지리 탐구 · 6사02-02 지역별 인구 분포
+  //   6사02-01(계절별 기후·자연재해)은 자료가 없어 아직 못 다룸. 도시별 기후 그래프는 "초등학교에서는 지역별 기후 특징으로까지 학습 범위를 확대하지 않는다"에 따라 더 해 보기로만
+  { id: "c51b", grade: "5학년 1학기", unit: "우리나라 지리 탐구", title: "사람들이 모여 사는 곳", desc: "사람이 많이 사는 곳과 적게 사는 곳을 견주어 보며 인구가 어떻게 퍼져 있는지 알아봐요.", steps: [
     { g: "bigger", t: "인구가 더 많은 시도 고르기", p: { atlas: "korea", metric: "pop" } },
     { g: "order", t: "인구가 많은 차례로 시도 줄 세우기", p: { atlas: "korea", metric: "pop", scope: "sido" } },
-    { g: "quiz", t: "도시·행정 문제", p: { theme: "geo", cat: "도시·행정" } },
-    { g: "dist", t: "도시 사이 거리 어림하기", p: { atlas: "korea" } },
-    { g: "route", t: "시군구 이어 여행하기", p: { atlas: "korea", lv: 3 } },
-    { g: "hot", t: "거리 단서로 숨은 고장 찾기", p: { atlas: "korea", lv: 3 } },
+    { g: "order", t: "넓이 차례로도 줄 세워 견주기", p: { atlas: "korea", metric: "area", scope: "sido" } },
+    { g: "quiz", t: "도시와 행정 구역 문제 풀기", p: { theme: "geo", cat: "도시·행정" } },
+  ], more: [
+    { g: "climate", t: "기후 그래프 보고 우리나라 도시 찾기", p: { atlas: "korea" } },
+    { g: "quiz", t: "가장 ~한 곳 문제", p: { theme: "geo", cat: "가장 ~한 곳" } },
   ] },
-  { id: "c52h", grade: "5학년", title: "우리 역사 여행", desc: "선사 시대부터 광복 이후까지 역사의 현장을 시대 차례로 찾아가요.", steps: [
-    { g: "quiz", t: "선사 시대", p: { theme: "hist", cat: "선사" } },
-    { g: "quiz", t: "삼국·가야", p: { theme: "hist", cat: "삼국·가야" } },
-    { g: "quiz", t: "남북국", p: { theme: "hist", cat: "남북국" } },
-    { g: "quiz", t: "고려", p: { theme: "hist", cat: "고려" } },
-    { g: "quiz", t: "조선", p: { theme: "hist", cat: "조선" } },
-    { g: "quiz", t: "개항·일제 강점기", p: { theme: "hist", cat: "개항·일제 강점기" } },
-    { g: "quiz", t: "광복 이후", p: { theme: "hist", cat: "광복 이후" } },
-    { g: "timeline", t: "연표 놓기로 시대 차례 정리하기", p: { era: "전체" } },
+
+  // ── 5학년 2학기 ──
+  // (4) 유적과 유물로 살펴본 옛 사람들의 생활 · 6사04-01 선사·고조선, 6사04-02 고대, 6사04-03 고려
+  { id: "c52a", grade: "5학년 2학기", unit: "유적과 유물로 살펴본 옛 사람들의 생활", title: "유적과 유물이 있는 곳", desc: "선사 시대부터 고려까지, 옛사람들의 생활을 보여 주는 유적과 유물이 어디에 있는지 찾아가요.", steps: [
+    { g: "quiz", t: "선사 시대의 유적", p: { theme: "hist", cat: "선사" } },
+    { g: "quiz", t: "삼국과 가야의 유적", p: { theme: "hist", cat: "삼국·가야" } },
+    { g: "quiz", t: "통일 신라와 발해 때의 유적", p: { theme: "hist", cat: "남북국" } },
+    { g: "quiz", t: "고려의 유적과 유물", p: { theme: "hist", cat: "고려" } },
+  ] },
+  // (5) 달라지는 시대, 변화하는 생활 모습 · 6사05-01 조선과 유교 문화, 6사05-02 조선 후기 변화와 개항기 근대 문물
+  { id: "c52b", grade: "5학년 2학기", unit: "달라지는 시대, 변화하는 생활 모습", title: "조선에서 개항까지", desc: "조선 시대 사람들의 생활이 담긴 곳과, 개항 뒤 새 문물이 들어온 곳을 찾아가요.", steps: [
+    { g: "quiz", t: "조선 시대의 현장", p: { theme: "hist", cat: "조선" } },
+    { g: "quiz", t: "개항기의 현장", p: { theme: "hist", tag: "개항기" } },
+  ] },
+  // (6) 식민 통치와 저항, 전쟁이 바꾼 사회와 생활 · 6사06-01 일제 식민 통치와 저항, 6사06-02 광복과 6·25 전쟁
+  { id: "c52c", grade: "5학년 2학기", unit: "식민 통치와 저항, 전쟁이 바꾼 사회와 생활", title: "나라를 되찾고 지킨 곳", desc: "일제에 맞서 싸운 곳, 광복과 6·25 전쟁의 현장을 찾아가요.", steps: [
+    { g: "quiz", t: "일제 강점기, 저항의 현장", p: { theme: "hist", tag: "일제 강점기" } },
+    { g: "quiz", t: "광복과 6·25 전쟁의 현장", p: { theme: "hist", tag: "광복·6·25 전쟁" } },
+  ], more: [
+    { g: "timeline", t: "연표 놓기로 일어난 차례 정리하기", p: { era: "전체" } },
     { g: "era", t: "유적·사건이 어느 시대인지 고르기", p: {} },
     { g: "odd", t: "시대가 다른 하나 골라내기", p: {} },
   ] },
-  { id: "c62a", grade: "6학년", title: "세계 여러 나라", desc: "대륙과 나라의 위치, 국기와 수도를 익혀요.", steps: [
+
+  // ── 6학년 1학기 ──
+  // (7) 평화 통일을 위한 노력, 민주화와 산업화 · 6사07-01 분단과 관련된 장소, 6사07-02 민주화와 산업화
+  { id: "c61a", grade: "6학년 1학기", unit: "평화 통일을 위한 노력, 민주화와 산업화", title: "평화와 민주주의, 산업화의 현장", desc: "분단을 보여 주는 곳, 민주주의를 지킨 곳, 산업이 자란 곳을 지도에서 찾아가요.", steps: [
+    { g: "quiz", t: "분단·민주화·산업화의 현장", p: { theme: "hist", tag: "분단·민주화·산업화" } },
+  ] },
+  // (9) 지구, 대륙 그리고 국가들 · 6사09-01 지구본과 세계 지도에서 위치 나타내기(위도·경도)
+  { id: "c61b", grade: "6학년 1학기", unit: "지구, 대륙 그리고 국가들", title: "지구본과 세계 지도", desc: "적도와 본초 자오선, 위도와 경도로 세계 여러 곳의 위치를 나타내요.", steps: [
+    { g: "hemi", t: "적도를 기준으로 북반구·남반구 가르기", p: { atlas: "world", hemi: 1 } },
+    { g: "hemi", t: "본초 자오선까지 더해 동반구·서반구 가르기", p: { atlas: "world", hemi: 2 } },
+    { g: "latlon", t: "위도·경도로 세계 위치 짚기", p: { atlas: "world" } },
+    { g: "latlon", t: "위도·경도로 우리나라 위치 짚기", p: { atlas: "korea" } },
+    { g: "dist", t: "세계 지도에서 거리 어림하기", p: { atlas: "world" } },
+  ] },
+  // (9) 지구, 대륙 그리고 국가들 · 6사09-02 대륙과 대양, 우리나라와 세계 여러 나라의 위치와 영토의 특징
+  //   국기·수도는 성취기준에 없어 더 해 보기로
+  { id: "c61c", grade: "6학년 1학기", unit: "지구, 대륙 그리고 국가들", title: "대륙과 대양, 세계 여러 나라", desc: "대륙과 대양의 자리를 익히고, 나라들의 위치와 땅 모양·넓이, 이웃 나라를 살펴요.", steps: [
     { g: "find", t: "6대륙 찾기", p: { atlas: "world", lv: 1 } },
+    { g: "spot", t: "5대양 찾기", p: { atlas: "world", cat: "대양" } },
     { g: "fill", t: "빈 지도에 대륙 이름 채우기", p: { atlas: "world", lv: 1 } },
     { g: "cont", t: "나라가 어느 대륙에 있는지 고르기", p: { atlas: "world", hide: 0 } },
-    { g: "find", t: "세계 나라 찾기", p: { atlas: "world", lv: 3 } },
+    { g: "find", t: "아시아의 나라 찾기", p: { atlas: "world", lv: 2, grp: "as" } },
+    { g: "nbr", t: "우리나라와 가까운 이웃 나라 찾기", p: { atlas: "world", lv: 2, grp: "as" } },
+    { g: "shape", t: "땅 모양 보고 나라 맞히기", p: { atlas: "world", lv: 3, ans: "pick" } },
+    { g: "bigger", t: "영토가 더 넓은 나라 고르기", p: { atlas: "world", metric: "area" } },
+    { g: "find", t: "세계 여러 나라 찾기", p: { atlas: "world", lv: 3 } },
+  ], more: [
     { g: "flag", t: "국기 보고 나라 맞히기", p: { atlas: "world", lv: 3, ans: "pick" } },
-    { g: "flagpick", t: "칠한 나라의 국기 고르기", p: { atlas: "world" } },
     { g: "capital", t: "수도 보고 나라 맞히기", p: { atlas: "world", lv: 3, ans: "pick" } },
-    { g: "hemi", t: "적도·본초 자오선으로 반구 가르기", p: { atlas: "world", hemi: 2 } },
-    { g: "latlon", t: "위도·경도로 세계 위치 짚기", p: { atlas: "world" } },
-  ] },
-  { id: "c62b", grade: "6학년", title: "세계의 자연과 생활", desc: "세계 여러 곳의 기후와 땅의 크기, 거리를 견줘요.", steps: [
-    { g: "spot", t: "대양과 대륙 둘레 바다 찾기", p: { atlas: "world", cat: "대양" } },
-    { g: "spot", t: "세계의 큰 산맥·강·사막 찾기", p: { atlas: "world" } },
-    { g: "climate", t: "기후 그래프로 세계 도시 찾기", p: { atlas: "world" } },
-    { g: "bigger", t: "더 넓은 나라 고르기", p: { atlas: "world", metric: "area" } },
     { g: "order", t: "넓은 차례로 나라 줄 세우기", p: { atlas: "world" } },
-    { g: "dist", t: "나라 사이 거리 어림하기", p: { atlas: "world" } },
-    { g: "shape", t: "모양 보고 나라 맞히기", p: { atlas: "world", lv: 3, ans: "pick" } },
   ] },
-  { id: "c62c", grade: "6학년", title: "이웃 나라와 아시아", desc: "우리나라와 가까운 나라들의 위치와 이웃 관계를 살펴요.", steps: [
-    { g: "find", t: "아시아 나라 찾기", p: { atlas: "world", lv: 2, grp: "as" } },
-    { g: "nbr", t: "이웃 나라 모두 찾기(아시아)", p: { atlas: "world", lv: 2, grp: "as" } },
-    { g: "route", t: "아시아 나라 이어 여행하기", p: { atlas: "world", lv: 2, grp: "as" } },
-    { g: "capital", t: "아시아 나라 수도", p: { atlas: "world", lv: 2, grp: "as", ans: "pick" } },
-    { g: "dir", t: "세계 나라 사이 방위", p: { atlas: "world", dirs: 8 } },
+
+  // ── 6학년 2학기 ──
+  // (10) 세계의 자연환경 · 6사10-01 세계 여러 지역의 지형 경관
+  //   교육과정: "생소한 지명들을 열거하고 이를 암기하기보다는" → 널리 알려진 곳을 지형 지도에서 찾아보는 활동으로
+  { id: "c62a", grade: "6학년 2학기", unit: "세계의 자연환경", title: "세계의 산과 강, 사막", desc: "세계의 높은 산맥과 큰 강, 넓은 사막이 어디에 있는지 지형 지도에서 찾아봐요.", steps: [
+    { g: "spot", t: "세계의 높은 산과 산맥", p: { atlas: "world", cat: "산·산맥" } },
+    { g: "spot", t: "세계의 큰 강", p: { atlas: "world", cat: "강" } },
+    { g: "spot", t: "세계의 넓은 사막", p: { atlas: "world", cat: "사막" } },
+    { g: "spot", t: "세계의 지형 모두 찾기", p: { atlas: "world", cat: "전체" } },
+  ] },
+  // (10) 세계의 자연환경 · 6사10-02 세계의 다양한 기후와 인간 생활
+  { id: "c62b", grade: "6학년 2학기", unit: "세계의 자연환경", title: "세계의 기후", desc: "기온과 강수량 그래프를 읽고, 더운 곳·추운 곳·비가 적은 곳이 어디인지 찾아봐요.", steps: [
+    { g: "climate", t: "기후 그래프 보고 세계 도시 찾기", p: { atlas: "world" } },
+    { g: "hemi", t: "북반구·남반구 가르기(두 곳은 계절이 서로 반대예요)", p: { atlas: "world", hemi: 1 } },
   ] },
 ];

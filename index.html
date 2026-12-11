@@ -7,513 +7,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
 <style>
-/* 배치: 왼쪽(휴대폰은 아래) 진행판 + 큰 지도. 사회과부도처럼 옅은 바다·흰 땅, 찾을 곳은 주홍
-   글자·색은 KRDS(디지털정부서비스 UI/UX 가이드라인) 기준을 따름: 글자 4.5:1, 그림·테두리 3:1 이상, 색만으로 구분하지 않음 */
-:root {
-  --sea: #d6e6ee;
-  --land: #f7f8f3;
-  --land-hover: #e4ecd9;
-  --land-off: #e9ece6;
-  --uline: #a3aeaa;
-  --sline: #3d4a52;
-  --ink: #1f2a30;
-  --muted: #5d6b72;
-  --panel: #ffffff;
-  --panel-line: #dde4e7;
-  --chip: #eef3f5;
-  --accent: #d4562a;
-  --accent-ink: #ffffff;
-  --ok: #2a7a52;        /* 글자용 초록 */
-  --ok-soft: #7cc19c;   /* 지도: 한 번에 */
-  --ok-bg: #e3efe8;
-  --mid: #e7c35a;       /* 지도: 두세 번 만에 */
-  --mid-ink: #7a5600;
-  --mid-bg: #fbf1d6;
-  --bad: #b8322a;       /* 글자용 빨강 */
-  --bad-soft: #fadcd8;  /* 지도: 놓침(빗금 바탕) */
-  --bad-hatch: #c8473d;
-  --display: "Black Han Sans", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
-  --body: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
-  --r: 10px;
-  --ui-zoom: 1;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --sea: #12232e; --land: #2b3a38; --land-hover: #3a4f47; --land-off: #222d2c;
-    --uline: #56696a; --sline: #c9d6d3; --ink: #e8efee; --muted: #a7b6b8; --panel: #182129; --panel-line: #2c3a43;
-    --chip: #233039; --accent: #f07a4c; --accent-ink: #1a0f0a; --ok: #6fd09c; --ok-soft: #3f7d5e; --ok-bg: #1f3a2d;
-    --mid: #b8952f; --mid-ink: #f0cf73; --mid-bg: #3a3020; --bad: #ff8a80; --bad-soft: #6b3532; --bad-hatch: #e0675d; color-scheme: dark;
-  }
-}
-:root[data-theme="dark"] {
-  --sea: #12232e; --land: #2b3a38; --land-hover: #3a4f47; --land-off: #222d2c;
-  --uline: #56696a; --sline: #c9d6d3; --ink: #e8efee; --muted: #a7b6b8; --panel: #182129; --panel-line: #2c3a43;
-  --chip: #233039; --accent: #f07a4c; --accent-ink: #1a0f0a; --ok: #6fd09c; --ok-soft: #3f7d5e; --ok-bg: #1f3a2d;
-  --mid: #b8952f; --mid-ink: #f0cf73; --mid-bg: #3a3020; --bad: #ff8a80; --bad-soft: #6b3532; --bad-hatch: #e0675d; color-scheme: dark;
-}
-/* 선명한 화면(대비 높임): 기기가 어두운 화면이어도 밝은 바탕으로 */
-:root[data-contrast="high"] {
-  --sea: #bcd4e0; --land: #ffffff; --land-hover: #dfead2; --land-off: #e4e8e2;
-  --uline: #5c6864; --sline: #000000; --ink: #000000; --muted: #2b3439; --panel: #ffffff; --panel-line: #4d5a60;
-  --chip: #e2e8eb; --accent: #b23f14; --accent-ink: #ffffff; --ok: #1d5e3d; --ok-soft: #6fb890; --ok-bg: #d6eadd;
-  --mid: #e0b53e; --mid-ink: #5e4200; --mid-bg: #f6e6b8; --bad: #9c2219; --bad-soft: #f6cbc5; --bad-hatch: #a8281f; color-scheme: light;
-}
-html, body { height: 100%; margin: 0; }
-body { background: var(--sea); color: var(--ink); font-family: var(--body); font-size: 16px; overflow: hidden; -webkit-text-size-adjust: 100%; }
-* { box-sizing: border-box; }
-[hidden] { display: none !important; }
-button { font: inherit; color: inherit; cursor: pointer; }
-button:focus-visible, [tabindex]:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-button:disabled { opacity: 0.45; cursor: default; }
-
-/* 글자 크기를 키우면 진행판도 그만큼 넓힘(제목이 줄바꿈되지 않게). 지도 쪽이 너무 좁아지지 않게 화면의 46%까지 */
-.app { display: grid; grid-template-columns: minmax(calc(300px * var(--ui-zoom)), min(calc(360px * var(--ui-zoom)), 46vw)) 1fr; height: 100%; height: 100dvh; }
-.panel {
-  zoom: var(--ui-zoom);
-  position: relative;
-  background: var(--panel); border-right: 1px solid var(--panel-line);
-  padding-block: 20px; padding-left: max(18px, env(safe-area-inset-left, 0px)); padding-right: 18px;
-  overflow-y: auto; display: flex; flex-direction: column; gap: 18px; min-width: 0;
-}
-/* 화면 묶음(section)은 display:contents라 그 안의 요소가 진행판의 직접 항목이 됨 → 줄어들어 겹치지 않게 */
-.panel > *, .panel > section > * { flex-shrink: 0; }
-.brand { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.brand h1 { font-family: var(--display); font-weight: 400; font-size: 1.75rem; letter-spacing: 0.01em; margin: 0; line-height: 1.1; }
-.brand h1 small { display: block; font-family: var(--body); font-size: 0.8125rem; color: var(--muted); font-weight: 500; letter-spacing: 0.02em; margin-top: 5px; }
-.brand-btns { display: flex; gap: 6px; flex: none; }
-.icon-btn { border: 1px solid var(--panel-line); background: var(--chip); border-radius: 8px; width: 40px; height: 40px; display: grid; place-items: center; flex: none; padding: 0; }
-.icon-btn svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.icon-btn.text { font-family: var(--display); font-size: 1.1rem; }
-.icon-btn[aria-expanded="true"] { border-color: var(--accent); }
-
-/* 글자·화면 설정 */
-.view-pop { position: absolute; z-index: 20; top: 66px; right: 18px; width: 248px; background: var(--panel); border: 1.5px solid var(--panel-line); border-radius: var(--r); box-shadow: 0 8px 24px rgb(0 0 0 / .14); padding: 14px; display: grid; gap: 14px; }
-.view-pop .label { margin: 0 0 6px; }
-.opts { display: grid; gap: 2px; }
-.radio { display: flex; align-items: center; gap: 10px; border: 0; background: none; padding: 7px 6px; border-radius: 6px; text-align: left; font-size: 0.95rem; min-height: 36px; }
-.radio:hover { background: var(--chip); }
-.radio::before { content: ""; width: 18px; height: 18px; flex: none; border-radius: 50%; border: 2px solid var(--muted); }
-.radio[aria-checked="true"] { font-weight: 700; }
-.radio[aria-checked="true"]::before { border: 6px solid var(--accent); }
-
-.label { font-size: 0.8125rem; font-weight: 700; color: var(--muted); letter-spacing: 0.04em; margin: 0 0 8px; }
-.note { font-size: 0.8125rem; color: var(--muted); line-height: 1.6; margin: auto 0 0; word-break: keep-all; }
-.best { font-size: 0.875rem; color: var(--muted); margin: 0; font-variant-numeric: tabular-nums; }
-
-/* 게임 목록: 묶음은 탭 */
-.tabs { display: flex; border-bottom: 2px solid var(--panel-line); gap: 2px; margin-bottom: -6px; }
-.tab { flex: 1; border: 0; background: none; padding: 10px 2px 9px; font-weight: 700; color: var(--muted); border-bottom: 3px solid transparent; margin-bottom: -2px; font-size: 0.95rem; white-space: nowrap; }
-.tab:hover { color: var(--ink); }
-.tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
-.tab small { display: inline-block; min-width: 20px; margin-left: 4px; padding: 0 6px; border-radius: 999px; background: var(--chip); color: var(--muted); font-size: 0.75rem; line-height: 1.6; }
-.tab[aria-selected="true"] small { background: var(--ink); color: var(--panel); }
-.tab-desc { margin: 0; font-size: 0.875rem; color: var(--muted); word-break: keep-all; }
-.cards { display: grid; gap: 8px; }
-/* 첫 화면: 놀이 묶음(지도 탐험) · 수업 코스(교과서 탐구) */
-.home-list { display: grid; gap: 22px; }
-.kind h3, .course h3 { font-family: var(--display); font-weight: 400; font-size: 1.2rem; margin: 0 0 8px; letter-spacing: 0.02em; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-.kind h3 small { font-family: var(--body); font-size: 0.875rem; color: var(--muted); font-weight: 500; letter-spacing: 0; }
-.course { border: 1.5px solid var(--panel-line); border-radius: var(--r); padding: 14px; }
-.course h3 { margin-bottom: 4px; }
-.course-grade { margin: 0 0 2px; font-size: 0.8125rem; font-weight: 700; color: var(--accent); }
-.course-desc { margin: 0 0 10px; font-size: 0.9375rem; color: var(--muted); line-height: 1.55; word-break: keep-all; }
-.course.teacher { border-style: dashed; }
-.course.teacher .hint { margin-top: 10px; }
-.steps { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
-.step { width: 100%; display: grid; grid-template-columns: auto 1fr; gap: 0 10px; align-items: center; text-align: left; border: 1.5px solid var(--panel-line); background: var(--panel); border-radius: 8px; padding: 8px 10px; }
-.step:hover:not(:disabled) { border-color: var(--accent); }
-.step .step-n { grid-row: span 2; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--chip); font-weight: 700; font-size: 0.875rem; }
-.step b { font-size: 0.9375rem; }
-.step > span:last-child { font-size: 0.8125rem; color: var(--muted); }
-.dong-pick { margin-top: 10px; }
-.dong-pick .hint { margin-bottom: 6px; }
-.card { display: grid; gap: 3px; text-align: left; border: 1.5px solid var(--panel-line); background: var(--panel); border-radius: var(--r); padding: 12px 14px; }
-.card b { font-size: 1.05rem; }
-.card > span { font-size: 0.875rem; color: var(--muted); line-height: 1.5; word-break: keep-all; }
-.card:not(:disabled):hover { border-color: var(--accent); }
-.card:not(:disabled):hover b { color: var(--accent); }
-/* 준비 중: 투명도로 흐리게 하면 글자 대비가 모자라서, 점선 + 대비가 맞는 회색 글자 */
-.card:disabled { opacity: 0.75; background: var(--chip); border-style: dashed; }
-.card:disabled b, .card:disabled > span { color: #4f5a60; }
-.badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
-.badge { font-size: 0.8125rem; font-weight: 700; padding: 1px 7px; border-radius: 4px; background: var(--chip); color: var(--ink); line-height: 1.6; white-space: nowrap; }
-.badge.ready { background: var(--ok-bg); color: var(--ok); }
-.badge.soon { background: transparent; border: 1px dashed currentColor; color: #4f5a60; }
-.badge.late { background: var(--mid-bg); color: var(--mid-ink); }
-.badge.miss { background: var(--bad-soft); color: var(--bad); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]):not([data-contrast="high"]) .card:disabled b, :root:not([data-theme="light"]):not([data-contrast="high"]) .card:disabled > span, :root:not([data-theme="light"]):not([data-contrast="high"]) .badge.soon { color: var(--muted); } }
-
-/* 게임 설정 */
-.crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 0 2px; font-size: 0.875rem; color: var(--muted); margin-bottom: -6px; }
-.crumbs button { border: 0; background: none; padding: 6px 2px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
-.crumbs button:hover { color: var(--ink); }
-.crumbs [aria-current] { color: var(--ink); font-weight: 700; }
-.crumbs i { font-style: normal; padding: 0 3px; }
-.setup-head h2 { font-family: var(--display); font-weight: 400; font-size: 1.6rem; margin: 0; line-height: 1.15; }
-.setup-head p { margin: 6px 0 0; font-size: 0.9375rem; color: var(--muted); line-height: 1.55; word-break: keep-all; }
-.stages { display: grid; gap: 8px; }
-.stage {
-  display: grid; grid-template-columns: auto 1fr auto; gap: 2px 12px; text-align: left; align-items: center;
-  border: 1.5px solid var(--panel-line); background: var(--panel); border-radius: var(--r); padding: 11px 12px;
-}
-.stage .lv { grid-row: span 2; font-family: var(--display); font-size: 1.5rem; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 8px; background: var(--chip); }
-.stage b { font-size: 1rem; }
-.stage > span:last-child { font-size: 0.875rem; color: var(--muted); }
-.stage::after { content: ""; grid-row: 1 / span 2; grid-column: 3; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--panel-line); }
-.stage:hover { border-color: var(--muted); }
-.stage[aria-pressed="true"] { border-color: var(--accent); }
-.stage[aria-pressed="true"] .lv { background: var(--accent); color: var(--accent-ink); }
-.stage[aria-pressed="true"]::after { border: 0; background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E") center / 14px no-repeat; }
-.chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.chip { border: 1.5px solid var(--panel-line); background: var(--chip); border-radius: 999px; padding: 6px 12px; font-size: 0.9375rem; min-height: 36px; }
-.chip:hover { border-color: var(--muted); }
-.chip[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
-.chip[aria-pressed="true"]::before { content: "✓ "; }
-.chip small { color: var(--muted); font-size: 0.8125rem; margin-left: 2px; }
-.chip[aria-pressed="true"] small { color: inherit; opacity: 0.8; }
-.seg { display: grid; grid-template-columns: 1fr 1fr; }
-.seg .chip { border-radius: 8px; padding: 9px; font-weight: 700; }
-.go { border: 0; background: var(--accent); color: var(--accent-ink); border-radius: var(--r); padding: 14px; font-family: var(--display); font-size: 1.35rem; letter-spacing: 0.04em; }
-.go:hover:not(:disabled) { filter: brightness(0.94); }
-.ghost { border: 1.5px solid var(--panel-line); background: var(--panel); border-radius: var(--r); padding: 11px; font-weight: 700; }
-.ghost:hover:not(:disabled) { border-color: var(--muted); }
-.help { border: 1.5px solid var(--panel-line); border-radius: var(--r); padding: 0 14px; }
-.help summary { cursor: pointer; padding: 11px 0; font-weight: 700; font-size: 0.9375rem; list-style: none; display: flex; justify-content: space-between; align-items: center; }
-.help summary::-webkit-details-marker { display: none; }
-.help summary::after { content: ""; width: 9px; height: 9px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-2px, -2px); }
-.help[open] summary::after { transform: rotate(-135deg) translate(-2px, -2px); }
-.help p { margin: 0 0 13px; font-size: 0.9375rem; line-height: 1.65; word-break: keep-all; }
-
-/* 문제 화면 */
-.hud { display: flex; gap: 8px; font-variant-numeric: tabular-nums; }
-.hud div { flex: 1; background: var(--chip); border-radius: 8px; padding: 7px 10px; }
-.hud small { display: block; font-size: 0.8125rem; color: var(--muted); font-weight: 700; }
-.hud strong { font-size: 1.15rem; }
-.bar { height: 6px; background: var(--chip); border-radius: 3px; overflow: hidden; margin-top: -8px; }
-.bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
-.prompt { border-radius: var(--r); background: var(--ink); color: var(--panel); padding: 16px; }
-.prompt .sub { font-size: 0.875rem; opacity: 0.8; margin: 0 0 4px; min-height: 1.2em; }
-.prompt .sub:empty { display: none; }
-.prompt .name { font-family: var(--display); font-size: clamp(1.8rem, 3.2vw, 2.4rem); line-height: 1.15; margin: 0; word-break: keep-all; }
-.prompt .name.long { font-family: var(--body); font-weight: 700; font-size: 1.15rem; line-height: 1.55; }
-.prompt .ask { display: block; font-size: 0.9375rem; margin: 6px 0 0; opacity: 0.88; }
-.tries { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
-.tries i { width: 26px; height: 6px; border-radius: 3px; background: var(--ok-soft); }
-.tries i.used { background: var(--bad-hatch); opacity: 0.55; }
-.tries span { font-size: 0.8125rem; opacity: 0.8; margin-left: 4px; }
-.feedback { min-height: 3.2em; margin: 0; font-size: 1rem; line-height: 1.55; word-break: keep-all; }
-.feedback.ok { color: var(--ok); font-weight: 700; }
-.feedback.no { color: var(--bad); font-weight: 700; }
-.feedback .ex { display: block; color: var(--ink); font-weight: 400; margin-top: 6px; }
-.row { display: flex; gap: 8px; }
-.row > * { flex: 1; }
-
-/* 빈 지도 채우기 */
-.fill-row { display: flex; gap: 8px; margin-top: 10px; }
-.fill-input { flex: 1; min-width: 0; border: 2px solid transparent; border-radius: 8px; padding: 11px 14px; font: inherit; font-size: 1.25rem; font-weight: 700; background: var(--panel); color: var(--ink); }
-.fill-input:focus { outline: none; border-color: var(--accent); }
-.fill-input.shake { animation: shake .3s; border-color: var(--bad); }
-.fill-ok { flex: none; padding: 0 18px; font-size: 1.15rem; }
-@keyframes shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
-.found-list { display: flex; flex-wrap: wrap; gap: 6px; }
-.found-list span { background: var(--ok-bg); color: var(--ok); font-weight: 700; border-radius: 999px; padding: 3px 10px; font-size: 0.875rem; }
-.found-list span::before { content: "○ "; }
-
-/* 결과 */
-.score-big { font-family: var(--display); font-size: 3.2rem; line-height: 1; margin: 0; font-variant-numeric: tabular-nums; }
-.score-big small { font-family: var(--body); font-size: 1rem; color: var(--muted); font-weight: 500; }
-.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-variant-numeric: tabular-nums; }
-.stats div { background: var(--chip); border-radius: 8px; padding: 9px 10px; }
-.stats small { display: block; font-size: 0.8125rem; color: var(--muted); font-weight: 700; }
-.stats strong { font-size: 1.2rem; }
-.rlist { display: flex; flex-direction: column; border-top: 1.5px solid var(--panel-line); }
-.rlist button { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; text-align: left; border: 0; border-bottom: 1px solid var(--panel-line); background: none; padding: 9px 4px; font-size: 0.9375rem; min-height: 44px; }
-.rlist button:hover, .rlist button[aria-current="true"] { background: var(--chip); }
-.rlist button[aria-current="true"] > span:first-child { font-weight: 700; }
-.rlist .to-map { color: var(--muted); font-size: 1.1rem; line-height: 1; }
-/* 빈 지도는 못 채운 곳이 수백 곳일 수 있어 두 줄로 촘촘하게 */
-.rlist.dense { display: grid; grid-template-columns: 1fr 1fr; column-gap: 10px; }
-.rlist.dense button { grid-template-columns: 1fr auto; min-height: 40px; padding: 7px 4px; }
-.rlist.dense .badge { display: none; }
-.allok { margin: 10px 0 0; color: var(--ok); font-weight: 700; }
-.review-ex { margin: 10px 0 0; font-size: 0.9375rem; line-height: 1.6; word-break: keep-all; }
-.review-ex:empty { display: none; }
-
-/* 지도 */
-.stagewrap { position: relative; min-width: 0; min-height: 0; }
-#map { width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
-#map.drag { cursor: grabbing; }
-.u { fill: var(--land); stroke: var(--land); stroke-width: 0.5; vector-effect: non-scaling-stroke; transition: fill .15s; }
-.play .u:not(.off):not(.g1):not(.g2):not(.g0):not(.path):not(.here):not(.goal):not(.way):not([style]):hover, .u.hot { fill: var(--land-hover); stroke: var(--land-hover); }
-.u.off { fill: var(--land-off); stroke: var(--land-off); pointer-events: none; }
-.u.g1 { fill: var(--ok-soft); stroke: var(--ok-soft); }
-.u.g2 { fill: var(--mid); stroke: var(--mid); }
+/* 무늬 채움(url(#…))은 이 문서 안의 <pattern>을 가리켜요. 따로 둔 CSS 파일에 쓰면 브라우저에 따라 못 찾아서 여기에 둬요 */
 .u.g0 { fill: url(#hatch-miss); stroke: var(--bad-soft); }
-.u.wrong { fill: var(--bad-hatch); stroke: var(--bad-hatch); }
-.u.reveal { animation: blink .5s ease-in-out 4 alternate; fill: var(--accent); stroke: var(--accent); }
-.u.look { fill: var(--accent); stroke: var(--accent); }
-@keyframes blink { from { fill: var(--accent); } to { fill: var(--land); } }
-.hatch-bg { fill: var(--bad-soft); }
-.hatch-fg { fill: var(--bad-hatch); opacity: 0.7; }
-.uline { fill: none; stroke: var(--uline); stroke-width: 0.6; vector-effect: non-scaling-stroke; pointer-events: none; }
-.sline { fill: none; stroke: var(--sline); stroke-width: 1.4; vector-effect: non-scaling-stroke; pointer-events: none; stroke-linejoin: round; }
-.lv1 .uline { opacity: 0; }
-.atlas-world:not(.lv1) .sline { display: none; } /* 세계 지도: 대륙 경계선은 대륙 단계에서만 */
-.mark circle { fill: none; stroke: var(--sline); }
-.mark text, .tag text { font-family: var(--body); font-weight: 700; fill: var(--ink); paint-order: stroke; stroke: var(--sea); stroke-linejoin: round; }
-.tag { pointer-events: none; }
-.tag.ok text { fill: var(--ok); }
-.tag.mid text { fill: var(--mid-ink); }
-.tag.bad text { fill: var(--bad); }
-
-.zoom { position: absolute; right: max(14px, env(safe-area-inset-right, 0px)); bottom: max(14px, env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 6px; }
-.zoom .icon-btn { background: var(--panel); box-shadow: 0 1px 3px rgb(0 0 0 / .14); }
-.legend { position: absolute; left: 14px; bottom: max(14px, env(safe-area-inset-bottom, 0px)); font-size: 0.8125rem; color: var(--ink); background: color-mix(in srgb, var(--panel) 90%, transparent); padding: 6px 10px; border-radius: 6px; display: flex; gap: 12px; flex-wrap: wrap; max-width: calc(100% - 90px); }
-.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: -1px; margin-right: 5px; }
-.legend .k-ok { background: var(--ok-soft); box-shadow: inset 0 0 0 1.5px var(--ok); }
-.legend .k-mid { background: var(--mid); box-shadow: inset 0 0 0 1.5px var(--mid-ink); }
-.legend .k-miss { background: repeating-linear-gradient(45deg, var(--bad-hatch) 0 1.5px, var(--bad-soft) 1.5px 4px); box-shadow: inset 0 0 0 1.5px var(--bad); }
-.loading { position: absolute; inset: 0; display: grid; place-items: center; font-size: 0.9375rem; color: var(--muted); pointer-events: none; }
-
-/* 휴대폰: 지도를 위에 크게, 진행판은 아래쪽 판(손잡이로 접고 펼침) */
-.sheet-handle { display: none; }
-@media (max-width: 760px) {
-  .app { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
-  .stagewrap { order: 1; }
-  .panel {
-    order: 2; z-index: 2; border-right: 0; border-radius: 16px 16px 0 0; box-shadow: 0 -6px 20px rgb(0 0 0 / .12); margin-top: -16px;
-    max-height: 58dvh; padding-top: 24px; padding-bottom: max(14px, env(safe-area-inset-bottom, 0px));
-    padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-left: max(16px, env(safe-area-inset-left, 0px)); gap: 14px;
-  }
-  .play-mode .panel { max-height: 48dvh; gap: 10px; }
-  .play-mode .sheet-handle { display: block; position: absolute; top: 0; left: 50%; transform: translateX(-50%); width: 72px; height: 22px; border: 0; background: none; padding: 0; }
-  .sheet-handle::before { content: ""; display: block; width: 40px; height: 5px; border-radius: 3px; background: var(--panel-line); margin: 0 auto; }
-  /* 접으면 문제 카드(또는 입력 칸)만 */
-  .play-mode.sheet-min .panel { max-height: none; overflow: hidden; }
-  .play-mode.sheet-min .panel > :not(.sheet-handle):not(section), .play-mode.sheet-min section > :not(.prompt) { display: none !important; }
-  /* 휴대폰은 판을 넓힐 수 없어, 글자를 키워도 제목은 한 줄에 들어가게 줄임 */
-  .brand h1 { font-size: min(1.4rem, calc((100vw - 190px) / 6 / var(--ui-zoom))); } /* 휴대폰: 두 줄 짜임이라 한 줄 6글자 기준 */
-  .play-mode .brand { display: none; }
-  .zoom { bottom: 26px; } /* 아래 판이 지도를 16px 덮으므로 그만큼 올림 */
-  .view-pop { top: 62px; }
-  .play-row .ghost { padding: 8px; font-size: 0.9375rem; }
-  .play-mode .hide-sm { display: none; }
-  .fill-input { font-size: 1.1rem; padding: 9px 12px; }
-  #nextBtn { padding: 10px; font-size: 1.15rem; }
-  .prompt { padding: 12px 14px; }
-  .prompt .name { font-size: 1.7rem; }
-  .prompt .name.long { font-size: 1.02rem; }
-  .feedback { min-height: 1.6em; font-size: 0.9375rem; }
-  .legend { display: none; }
-  .zoom { bottom: 28px; } /* 아래쪽 판 바로 위(판이 지도를 16px 덮음) */
-  .stats div { padding: 6px 10px; }
-  .stats strong { font-size: 1.1rem; }
-  .score-big { font-size: 2.6rem; }
-}
-/* ── 새 게임들 ── */
-.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.prompt .name.mid { font-size: clamp(1.4rem, 2.4vw, 1.8rem); }
-.prompt .name.shape { display: flex; justify-content: center; padding: 4px 0; }
-.sil { width: 100%; max-width: 260px; height: 150px; }
-.sil path { fill: var(--panel); stroke: var(--panel); stroke-width: 0.4; vector-effect: non-scaling-stroke; }
-.tries.free i { display: none; }
-/* 모양 보고 이름 고르기·쓰기(문제 카드 안) */
-.seg3 { grid-template-columns: repeat(3, 1fr); }
-.seg3 .chip { padding: 9px 4px; font-size: 0.875rem; }
-.ans-box { margin-top: 12px; }
-.opts4 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.opt { border: 0; border-radius: 8px; background: var(--panel); color: var(--ink); padding: 11px 8px; font-weight: 700; font-size: 1rem; min-height: 48px; word-break: keep-all; }
-.opt:hover:not(:disabled) { box-shadow: inset 0 0 0 2px var(--accent); }
-.opt:disabled { opacity: 1; }
-.opt.wrong { background: var(--bad-soft); color: var(--bad); text-decoration: line-through; }
-.opt.wrong::before { content: "✕ "; text-decoration: none; display: inline-block; }
-.opt.right { background: var(--ok-bg); color: var(--ok); box-shadow: inset 0 0 0 2px var(--ok); }
-.opt.right::before { content: "○ "; }
-.opt:disabled:not(.right):not(.wrong) { opacity: 0.6; }
-.ans-box .fill-row { margin-top: 0; }
-.tries.free span { margin-left: 0; }
-.prompt .name .flag { width: min(220px, 70%); height: auto; aspect-ratio: 4 / 3; border-radius: 4px; box-shadow: 0 0 0 1px rgb(255 255 255 / .35); background: #fff; }
-.prompt .name .cap-name { font-family: var(--display); font-size: clamp(2rem, 3.6vw, 2.6rem); line-height: 1.15; word-break: keep-all; }
-/* 기후 그래프(어두운 문제 카드 위) */
-.prompt .name.chart-box { font-family: var(--body); font-size: 1rem; display: grid; gap: 4px; }
-.chart { width: 100%; height: auto; display: block; }
-.chart .ax { stroke: rgb(255 255 255 / .18); stroke-width: 1; } .chart .ax.zero { stroke: rgb(255 255 255 / .5); }
-.chart .pbar { fill: #8ec1ea; }
-.chart .tl { fill: none; stroke: #ffab7d; stroke-width: 2.5; } .chart .td { fill: #ffab7d; }
-.chart text { font-family: var(--body); font-size: 11px; font-weight: 700; } .chart .tt { fill: #ffcdb0; } .chart .tp { fill: #b9dcf5; } .chart .mo { fill: rgb(255 255 255 / .8); }
-.chart-sum { font-size: 0.875rem; opacity: 0.85; }
-.pin.city { fill: var(--ink); }
-.pin.a { fill: var(--accent); } .pin.b { fill: #2f5f96; }
-.r-note { margin: -6px 0 0; font-weight: 700; color: var(--ok); word-break: keep-all; }
-.r-note:empty { display: none; }
-.extra { display: grid; gap: 18px; }
-.extra:empty { display: none; }
-/* 숨은 고장: 거리 범례(붉을수록 가까움) */
-.legend .heat { display: inline-block; width: 90px; height: 10px; border-radius: 2px; vertical-align: -1px; margin: 0 6px; background: linear-gradient(90deg, #b8321e, #e2683c, #f0a660, #f2dca8, #a9cbe0, #4f86b5); }
-/* 위도·경도: 이 게임에서만 경위선 */
-.grid { pointer-events: none; }
-.gline { fill: none; stroke: #6b8fa3; stroke-width: 0.6; vector-effect: non-scaling-stroke; opacity: 0.55; }
-.gline.g30 { stroke-width: 1.1; opacity: 0.8; }
-.glab { font-family: var(--body); font-weight: 700; fill: #3b6075; paint-order: stroke; stroke: var(--sea); stroke-linejoin: round; }
-.pin { stroke: var(--panel); stroke-width: 2; vector-effect: non-scaling-stroke; }
-.pin.ok { fill: var(--ok); } .pin.bad { fill: var(--bad); }
-.ll-line { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
-/* 이웃 따라 여행 */
-.u.path { fill: var(--ok-soft); stroke: var(--ok-soft); }
-.u.here { fill: var(--accent); stroke: var(--accent); }
 .u.goal { fill: url(#goal-stripe); stroke: var(--mid); }
-.u.way { fill: var(--mid); stroke: var(--mid); }
-/* 지도 퍼즐: 빈 자리는 옅게, 잡은 조각은 주황 반투명 */
-.u.slot { fill: var(--land-off); stroke: var(--land-off); }
-.piece path { fill: var(--accent); fill-opacity: 0.75; stroke: var(--ink); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
-.piece { cursor: grab; touch-action: none; }
-.piece.hold { cursor: grabbing; }
-.piece.hold path { fill-opacity: 0.6; }
-.opts4.tray { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); max-height: 34vh; overflow-y: auto; }
-.opts4.tray .opt { min-height: 40px; padding: 8px 6px; font-size: 0.9375rem; }
-.opt.now { box-shadow: inset 0 0 0 3px var(--accent); }
-.u.bside { fill: #7ea6d8; stroke: #7ea6d8; } /* 비교 놀이 B(파랑) */
-/* 방위 맞히기: 방위표(3×3) */
-.rose { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; width: 100%; max-width: 300px; margin: 0 auto; }
-.rose .opt { min-height: 46px; padding: 8px 4px; }
-.rose-c { display: grid; place-items: center; font-size: 0.8125rem; color: var(--muted); border: 1.5px dashed var(--panel-line); border-radius: 50%; aspect-ratio: 1; width: 46px; margin: auto; }
-/* 순서대로 놓기 */
-.ord-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.opt.ord { width: 100%; display: grid; grid-template-columns: 30px 1fr auto; align-items: center; gap: 8px; text-align: left; }
-.opt.ord .rank { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--panel-line); display: grid; place-items: center; font-family: var(--display); font-weight: 400; }
-.opt.ord[aria-pressed="true"] .rank, .opt.ord:disabled .rank { background: var(--accent); border-color: var(--accent); color: #fff; }
-.opt.ord.right::before, .opt.ord.wrong::before { content: none; }
-.opt.ord.wrong { text-decoration: none; } /* 순서만 틀린 것이라 이름에 줄을 긋지 않음 */
-.opt.ord small { font-weight: 500; font-size: 0.8125rem; color: var(--muted); text-decoration: none; }
-.opts4 > .rose, .opts4 > .ord-list, .opts4 > .cont-opts { grid-column: 1 / -1; }
-.prompt .rose .opt:not(.right):not(.wrong) { background: var(--panel); }
-/* 국기 고르기 */
-.opts4 > .flag-opts { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.opt.fopt { padding: 8px; display: grid; gap: 4px; justify-items: center; }
-.opt.fopt img { width: 100%; max-width: 140px; height: auto; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 4px; box-shadow: 0 0 0 1px rgb(0 0 0 / .15); }
-.opt.fopt::before { content: none !important; }
-.opt.fopt .fname { font-size: 0.875rem; }
-.where-q { font-size: 1.6rem; }
-/* 자연 지형 찾기: 정답 지형(점 둘레·강줄기·산줄기) */
-.spot-ans .spot-line { fill: none; stroke: var(--ok); stroke-width: 7; stroke-opacity: .55; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
-.spot-ans .spot-area { fill: var(--ok); fill-opacity: .22; stroke: var(--ok); stroke-width: 1.5; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
-/* 어느 시대일까: 시대 7개(차례 번호) */
-.opts4 > .era-opts { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.era-opts .opt { text-align: left; padding: 9px 10px; min-height: 42px; }
-.era-opts .opt small { color: var(--muted); font-weight: 500; margin-right: 2px; }
-/* 어느 대륙일까: 보기 6개 */
-.cont-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.hemi-line { fill: none; stroke: #c0392b; stroke-width: 2; stroke-dasharray: 8 4; vector-effect: non-scaling-stroke; opacity: .75; }
-.hemi-lab { fill: #a3301f; }
-.legend .k-b { background: #7ea6d8; box-shadow: inset 0 0 0 1.5px #2f5f96; }
-.legend .k-here { background: var(--accent); }
-.legend .k-path { background: var(--ok-soft); box-shadow: inset 0 0 0 1.5px var(--ok); }
-.legend .k-goal { background: repeating-linear-gradient(-45deg, #7a5600 0 1.5px, var(--mid) 1.5px 4px); box-shadow: inset 0 0 0 1.5px var(--mid-ink); }
-/* 특산물 도감 */
-.dex-box summary b { color: var(--accent); }
-.dex { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding-bottom: 12px; }
-.dex button { text-align: left; border: 1.5px solid var(--panel-line); background: var(--panel); border-radius: 8px; padding: 7px 9px; display: grid; gap: 1px; min-height: 52px; }
-.dex button b { font-size: 0.9375rem; }
-.dex button span { font-size: 0.8125rem; color: var(--muted); }
-.dex button:disabled { opacity: 1; background: var(--chip); border-style: dashed; }
-.dex button:disabled b { color: #4f5a60; letter-spacing: 0.1em; }
-.dex-ex { margin: 0 0 12px; font-size: 0.9375rem; line-height: 1.6; word-break: keep-all; }
-.dex-ex:empty { display: none; }
-/* 우리 고장: 문제 꾸러미·만들기 */
-.packs { display: grid; gap: 8px; }
-.pack { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; text-align: left; border: 1.5px solid var(--panel-line); background: var(--panel); border-radius: var(--r); padding: 10px 12px; align-items: center; }
-.pack span { font-size: 0.875rem; color: var(--muted); grid-column: 1; }
-.pack::after { content: ""; grid-row: 1 / span 2; grid-column: 2; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--panel-line); }
-.pack[aria-pressed="true"] { border-color: var(--accent); }
-.pack[aria-pressed="true"]::after { border: 6px solid var(--accent); }
-.pack-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.pack-tools .ghost { padding: 8px 10px; font-size: 0.9375rem; }
-.link-box { display: grid; gap: 6px; }
-.field { display: grid; gap: 6px; }
-.field .label { margin: 0; }
-.text-in { width: 100%; border: 1.5px solid var(--panel-line); border-radius: 8px; padding: 9px 11px; font: inherit; font-size: 1rem; background: var(--panel); color: var(--ink); resize: vertical; }
-.text-in:focus { outline: none; border-color: var(--accent); }
-.hint { margin: 0; font-size: 0.875rem; color: var(--muted); }
-.check { display: flex; align-items: center; gap: 8px; font-size: 0.9375rem; }
-.check input { width: 18px; height: 18px; accent-color: var(--accent); }
-.eform { display: grid; gap: 10px; border: 1.5px solid var(--panel-line); border-radius: var(--r); padding: 12px; background: var(--chip); }
-.eform .text-in { background: var(--panel); }
-.elist { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; counter-reset: q; }
-.elist li { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 10px; align-items: start; border-bottom: 1px solid var(--panel-line); padding: 6px 0 8px; counter-increment: q; }
-.elist li::before { content: counter(q); font-family: var(--display); font-size: 1.1rem; color: var(--muted); }
-.elist li p { margin: 0; font-size: 0.9375rem; line-height: 1.5; word-break: keep-all; }
-.elist li small { display: block; color: var(--muted); font-size: 0.8125rem; }
-.elist li div { display: flex; gap: 4px; }
-.elist li button { border: 1px solid var(--panel-line); background: var(--panel); border-radius: 6px; padding: 3px 8px; font-size: 0.8125rem; }
-.elist:empty::after { content: "아직 문제가 없어요. 아래에서 첫 문제를 써 보세요."; font-size: 0.875rem; color: var(--muted); }
-.chip.ans::after { content: " ✕"; color: var(--muted); }
-.u.pick { fill: var(--accent); stroke: var(--accent); }
-
-/* ── 12-09 디자인 개선: 사회과부도 목차·고지도 배너·판화 그림·도장 ── */
-/* 머리: 고지도 배너(밝은 화면에서만, 문제 중에는 뺌) + 로고 */
-.app:not(.play-mode) .brand { margin: -20px -18px 0 calc(-1 * max(18px, env(safe-area-inset-left, 0px))); padding: 16px 18px 14px max(18px, env(safe-area-inset-left, 0px));
-  background: linear-gradient(to bottom, rgb(251 243 230 / 0) 50%, var(--panel)), url(assets/banner.webp) right 38% / cover no-repeat; } /* 배너는 로고 칸에만: 아래 글씨와 겹치지 않게 */
-.brand { align-items: center; gap: 10px; min-height: 64px; }
-.brand h1 { flex: 1; min-width: 0; line-height: 1.02; }
-.brand h1 .w1, .brand h1 .w2 { display: block; white-space: nowrap; }
-.brand h1 .w2 { color: var(--accent); letter-spacing: 0.06em; } /* 두 줄 짜임 로고(지도 마스터 / 코리아) */
-.play-mode .brand h1 .w1, .play-mode .brand h1 .w2 { display: inline; font-size: 1.25rem; }
-.emblem { width: 56px; height: 56px; flex: none; filter: drop-shadow(0 1px 0 rgb(255 255 255 / .6)); }
-.play-mode .emblem { width: 40px; height: 40px; }
-.brand-btns .icon-btn { background: rgb(255 255 255 / .86); }
-/* 탭: 책갈피(색인 탭) */
-.tabs { border-bottom: 2px solid var(--ink); gap: 4px; margin-top: 6px; }
-.tab { border: 1.5px solid var(--panel-line); border-bottom: 0; border-radius: 9px 9px 0 0; background: var(--chip); margin-bottom: 0; padding: 9px 2px 8px; }
-.tab[aria-selected="true"] { background: var(--panel); border-color: var(--ink); box-shadow: inset 0 3px 0 var(--accent); margin-bottom: -2px; padding-bottom: 10px; }
-/* 지도 탐험: 놀이 묶음 = 그림 + 목차(점선 이음) */
-.kind-head { display: grid; grid-template-columns: 56px 1fr; gap: 12px; align-items: center; margin-bottom: 6px; }
-.kind-head img { width: 56px; height: 56px; border-radius: 8px; box-shadow: 0 0 0 1px rgb(31 42 48 / .08); }
-.kind-head h3 { margin: 0; display: block; font-size: 1.3rem; }
-.kind-head p { margin: 1px 0 0; font-size: 0.875rem; color: var(--muted); }
-.toc { list-style: none; margin: 0; padding: 0; border-top: 1.5px solid var(--ink); }
-.toc-row { width: 100%; display: grid; grid-template-columns: auto 1fr auto; column-gap: 8px; align-items: baseline; text-align: left; border: 0; border-bottom: 1px solid var(--panel-line); background: none; padding: 10px 6px 9px; border-radius: 0; }
-.toc-row b { font-size: 1.02rem; }
-.toc-row .dots { border-bottom: 2px dotted #b9c3c7; transform: translateY(-4px); }
-.toc-row .meta { font-size: 0.8125rem; color: var(--muted); white-space: nowrap; }
-.toc-row small { grid-column: 1 / -1; font-size: 0.8125rem; color: var(--muted); line-height: 1.45; margin-top: 2px; word-break: keep-all; }
-.toc-row:hover { background: linear-gradient(90deg, rgb(212 86 42 / .07), transparent 70%); }
-.toc-row:hover b { color: var(--accent); }
-.toc-row .meta.done { color: var(--ok); font-weight: 700; }
-.toc-row:disabled { opacity: .6; }
-.tab-desc { margin-top: 2px; }
-.tl-label { margin-top: 18px; }
-/* 설정 머리: 묶음 그림 + 제목 */
-.setup-head { display: grid; grid-template-columns: 64px 1fr; column-gap: 14px; align-items: center; }
-.setup-head .set-icon { grid-row: span 2; width: 64px; height: 64px; border-radius: 10px; box-shadow: 0 0 0 1px rgb(31 42 48 / .08); }
-.setup-head .set-icon:not([src]) { display: none; }
-.setup-head p { grid-column: 1 / -1; }
-/* 수업 코스: 학년 표 + 목차 */
-.course { border: 0; border-top: 2px solid var(--ink); border-radius: 0; padding: 12px 2px 4px; }
-.course-grade { display: inline-block; border: 1.5px solid var(--accent); border-radius: 4px; padding: 0 6px; margin-bottom: 6px; }
-.course.teacher { border-top-style: dashed; }
-.step { border: 0; border-bottom: 1px solid var(--panel-line); border-radius: 0; padding: 8px 4px; }
-.steps { gap: 0; border-top: 1px solid var(--panel-line); }
-.step:hover:not(:disabled) { background: linear-gradient(90deg, rgb(212 86 42 / .07), transparent 70%); }
-.step .step-n { background: none; border: 1.5px solid var(--ink); font-family: var(--display); font-weight: 400; }
-/* 결과: 선생님 도장 */
-.score-head { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 10px; }
-.score-head > p { grid-column: 1; }
-.score-head .label { margin-bottom: 4px; }
-.stamp { grid-column: 2; grid-row: 1 / span 2; width: 100px; height: 100px; margin: -4px 4px -6px 0; border-radius: 50%; border: 6px double var(--accent); color: var(--accent); display: grid; place-items: center; text-align: center;
-  font-family: var(--display); font-size: 1.25rem; line-height: 1.08; white-space: pre-line; transform: rotate(-12deg); opacity: .9;
-  -webkit-mask-image: url(assets/grain.png); mask-image: url(assets/grain.png); -webkit-mask-size: 80px; mask-size: 80px; /* 잉크가 고르지 않게 묻은 도장 */ padding: 10px; word-break: keep-all; pointer-events: none; }
-.stamp.pressed { animation: stamp .45s cubic-bezier(.2, .9, .3, 1.2) both; }
-@keyframes stamp { from { transform: rotate(-12deg) scale(1.6); opacity: 0; } to { transform: rotate(-12deg) scale(1); opacity: .92; } }
-@media (prefers-reduced-motion: reduce) { .stamp.pressed { animation: none; } }
-/* 어두운 화면·선명한 화면에서는 종이 배너를 빼고 그림 둘레만 */
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .app .brand { background: none; } }
-:root[data-contrast="high"] .app .brand { background: none; }
-:root[data-theme="dark"] .app .brand { background: none; }
-@media (max-width: 760px) { .emblem { width: 44px; height: 44px; } .brand { min-height: 52px; }
-  .app:not(.play-mode) .brand { margin: -24px calc(-1 * max(16px, env(safe-area-inset-right, 0px))) 0 calc(-1 * max(16px, env(safe-area-inset-left, 0px))); padding: 20px max(16px, env(safe-area-inset-right, 0px)) 10px max(16px, env(safe-area-inset-left, 0px)); border-radius: 16px 16px 0 0; }
-  .kind-head { grid-template-columns: 48px 1fr; } .kind-head img { width: 48px; height: 48px; } .stamp { width: 86px; height: 86px; font-size: 1.05rem; } }
-@media (prefers-reduced-motion: reduce) { .u.reveal { animation: none; } .bar i { transition: none; } .fill-input.shake { animation: none; } .u { transition: none; } }
 </style>
 
 <!-- 놓친 곳 빗금(색을 못 가려도 알아보게) -->
@@ -524,46 +23,72 @@ button:disabled { opacity: 0.45; cursor: default; }
   <pattern id="goal-stripe" patternUnits="userSpaceOnUse" width="4" height="4" patternTransform="rotate(-45)">
     <rect width="4" height="4" fill="#e7c35a"/><rect width="1.2" height="4" fill="#7a5600"/>
   </pattern></defs></svg>
+<!-- 로딩 화면: 지도·자료를 불러오는 동안. 팁은 js/tips.js -->
+<div class="boot" id="boot" role="status">
+  <img class="boot-logo" src="assets/emblem.webp" srcset="assets/emblem.webp 1x, assets/emblem@2x.webp 2x" width="96" height="96" alt="">
+  <p class="boot-title"><span>지도 마스터</span> <b>코리아</b></p>
+  <div class="boot-bar" aria-hidden="true"><i></i></div>
+  <p class="boot-msg" id="bootMsg">지도를 펼치는 중이에요</p>
+  <div class="boot-tip"><b>알고 있나요?</b><p id="bootTip"></p></div>
+</div>
+<script src="js/tips.js"></script>
+<script src="js/icons.js"></script>
+
+<!-- 글자·화면, 소리: 어느 화면에서나 오른쪽 위 -->
+<div class="util" id="util">
+  <button class="icon-btn text" id="viewBtn" aria-label="글자 크기·화면 설정" title="글자 크기·화면" aria-expanded="false" aria-controls="viewPop">가</button>
+  <button class="icon-btn" id="soundBtn" aria-label="소리 끄기" title="소리"><svg class="ic" aria-hidden="true"><use id="soundIcon" href="#i-speaker-high"/></svg></button>
+  <div class="view-pop" id="viewPop" role="dialog" aria-label="글자 크기·화면 설정" hidden>
+    <div><p class="label" id="sizeL">글자 크기</p><div class="opts" id="sizeOpts" role="radiogroup" aria-labelledby="sizeL">
+      <button class="radio" role="radio" data-z="0.9">작게</button>
+      <button class="radio" role="radio" data-z="1">보통</button>
+      <button class="radio" role="radio" data-z="1.12">조금 크게</button>
+      <button class="radio" role="radio" data-z="1.25">크게</button>
+      <button class="radio" role="radio" data-z="1.4">가장 크게</button>
+    </div></div>
+    <div><p class="label" id="contrastL">화면</p><div class="opts" id="contrastOpts" role="radiogroup" aria-labelledby="contrastL">
+      <button class="radio" role="radio" data-c="normal">기본</button>
+      <button class="radio" role="radio" data-c="high">선명하게(대비 높임)</button>
+    </div></div>
+  </div>
+</div>
+
+<!-- 첫 화면(허브): 화면 전체. 오늘의 문제·이어서 하기 → 세 갈래(지도 탐험·교과서 탐구·역사 탐방) → 게임 타일 -->
+<div class="hub" id="home">
+  <header class="hub-top">
+    <div class="brand">
+      <img class="emblem" src="assets/emblem.webp" srcset="assets/emblem.webp 1x, assets/emblem@2x.webp 2x" width="44" height="44" alt="">
+      <h1 aria-label="지도 마스터 코리아"><span class="w1">지도 마스터</span> <span class="w2">코리아</span></h1>
+    </div>
+    <div class="hub-stars" id="hubStars"></div>
+  </header>
+  <div class="hub-body">
+    <section class="hero" id="hero" aria-label="오늘 할 것"></section>
+    <div class="tabs" id="tabs" role="tablist" aria-label="게임 묶음"></div>
+    <p class="tab-desc" id="tabDesc"></p>
+    <div id="groups" class="home-list" role="tabpanel"></div>
+    <details class="credits"><summary>자료 출처</summary>
+      <p>우리나라 지도: 2026년 7월 1일 행정구역(전남광주통합특별시, 인천 제물포구·영종구·서해구·검단구 반영). 경계는 통계청 SGIS 행정동 경계를 admdongkor(MIT)가 정리한 자료를 가공했어요.</p>
+      <p>세계 지도: Natural Earth 한국 시각판(퍼블릭 도메인, 독도는 대한민국 영역).</p>
+      <p>강줄기: © OpenStreetMap 기여자(ODbL). 지형 그림: AWS Terrain Tiles의 공개 고도 자료(SRTM 등)로 만들었어요.</p>
+      <p>통계: 행정안전부 주민등록 인구통계, 국토교통부 지적통계. 국기: flag-icons(MIT). 아이콘: Phosphor Icons(MIT). 글꼴: Black Han Sans, Noto Sans KR(OFL).</p>
+    </details>
+  </div>
+</div>
+
 <div class="app" id="app">
   <aside class="panel" id="panel">
     <button class="sheet-handle" id="sheetHandle" aria-label="진행판 접기" aria-expanded="true"></button>
-    <div class="brand">
-      <img class="emblem" src="assets/emblem.webp" srcset="assets/emblem.webp 1x, assets/emblem@2x.webp 2x" width="56" height="56" alt="">
-      <h1 aria-label="지도 마스터 코리아"><span class="w1">지도 마스터</span> <span class="w2">코리아</span><small id="brandSub">2026년 7월 행정구역</small></h1>
-      <div class="brand-btns">
-        <button class="icon-btn text" id="viewBtn" aria-label="글자 크기·화면 설정" title="글자 크기·화면" aria-expanded="false" aria-controls="viewPop">가</button>
-        <button class="icon-btn" id="soundBtn" aria-label="소리 끄기" title="소리">
-          <svg viewBox="0 0 24 24" id="soundIcon"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/></svg>
-        </button>
-      </div>
-    </div>
-    <div class="view-pop" id="viewPop" role="dialog" aria-label="글자 크기·화면 설정" hidden>
-      <div><p class="label" id="sizeL">글자 크기</p><div class="opts" id="sizeOpts" role="radiogroup" aria-labelledby="sizeL">
-        <button class="radio" role="radio" data-z="0.9">작게</button>
-        <button class="radio" role="radio" data-z="1">보통</button>
-        <button class="radio" role="radio" data-z="1.12">조금 크게</button>
-        <button class="radio" role="radio" data-z="1.25">크게</button>
-        <button class="radio" role="radio" data-z="1.4">가장 크게</button>
-      </div></div>
-      <div><p class="label" id="contrastL">화면</p><div class="opts" id="contrastOpts" role="radiogroup" aria-labelledby="contrastL">
-        <button class="radio" role="radio" data-c="normal">기본</button>
-        <button class="radio" role="radio" data-c="high">선명하게(대비 높임)</button>
-      </div></div>
-    </div>
-
-    <!-- 게임 목록 -->
-    <section id="home" style="display:contents">
-      <div class="tabs" id="tabs" role="tablist" aria-label="게임 묶음"></div>
-      <p class="tab-desc" id="tabDesc"></p>
-      <div id="groups" class="home-list" role="tabpanel"></div>
-      <p class="note">우리나라 지도: 2026년 7월 1일 행정구역(전남광주통합특별시, 인천 제물포구·영종구·서해구·검단구 반영). 경계: 통계청 SGIS 행정동 경계를 admdongkor(MIT)가 정리한 자료를 가공.<br>세계 지도: Natural Earth 한국 시각판(퍼블릭 도메인, 독도는 대한민국 영역).</p>
-    </section>
 
     <!-- 게임 설정 -->
     <section id="setup" style="display:contents" hidden>
-      <nav class="crumbs" aria-label="지금 위치"><button id="backBtn">게임 목록</button><i aria-hidden="true">›</i><button id="crumbGroup"></button><i aria-hidden="true">›</i><span aria-current="page" id="crumbGame"></span></nav>
+      <div class="phead">
+        <button class="back" id="backBtn"><svg class="ic" aria-hidden="true"><use href="#i-arrow-left"/></svg><span id="crumbGroup">게임 목록</span></button>
+        <small id="brandSub">2026년 7월 행정구역</small>
+        <span id="crumbGame" hidden></span>
+      </div>
       <div class="setup-head">
-        <img class="set-icon" id="setIcon" alt="" width="64" height="64">
+        <span class="gicon" id="setIcon" aria-hidden="true"></span>
         <h2 id="setTitle"></h2>
         <p id="setDesc"></p>
       </div>
@@ -615,9 +140,11 @@ button:disabled { opacity: 0.45; cursor: default; }
           <button class="chip" data-n="0" aria-pressed="false">전부</button>
         </div>
       </div>
-      <button class="go" id="goBtn">시작하기</button>
-      <p class="best" id="bestLine"></p>
       <details class="help" id="help"><summary>어떻게 해요?</summary><p><span id="howTo"></span> 지도는 끌어서 옮기고, 휠이나 두 손가락으로 크게 볼 수 있어요.</p></details>
+      <div class="start-bar">
+        <button class="go" id="goBtn">시작하기</button>
+        <p class="best" id="bestLine"></p>
+      </div>
     </section>
 
     <!-- 문제 화면 -->
@@ -627,7 +154,9 @@ button:disabled { opacity: 0.45; cursor: default; }
         <div><small id="scoreL">점수</small><strong id="score">0</strong></div>
         <div><small>시간</small><strong id="clock">0:00</strong></div>
       </div>
-      <div class="bar"><i id="prog"></i></div>
+      <div class="bar" id="progBar"><i id="prog"></i></div>
+      <div class="pips" id="pips" aria-hidden="true" hidden></div>
+      <p class="streak" id="streak" hidden></p>
       <div class="prompt" aria-live="polite">
         <p class="sub" id="pSub"></p>
         <p class="name" id="pName"></p>
@@ -671,7 +200,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 
     <!-- 우리 고장: 선생님 문제 만들기 -->
     <section id="edit" style="display:contents" hidden>
-      <nav class="crumbs" aria-label="지금 위치"><button id="eBack">우리 고장</button><i aria-hidden="true">›</i><span aria-current="page">문제 만들기</span></nav>
+      <div class="phead"><button class="back" id="eBack"><svg class="ic" aria-hidden="true"><use href="#i-arrow-left"/></svg><span>우리 고장</span></button><small>문제 만들기</small></div>
       <div class="setup-head">
         <h2>문제 꾸러미 만들기</h2>
         <p>문제를 쓰고, 정답인 시군구를 지도에서 눌러 골라요. 다 만들면 저장하고 링크를 학생에게 나눠 줘요.</p>
@@ -696,6 +225,7 @@ button:disabled { opacity: 0.45; cursor: default; }
     <section id="result" style="display:contents" hidden>
       <div class="score-head">
         <p class="label" id="rTitle">결과</p>
+        <div class="stars" id="rStars" role="img" aria-label=""></div>
         <p class="score-big"><span id="rScore">0</span> <small><span id="rSlash">/ </span><span id="rMax">0</span><span id="rUnit">점</span></small></p>
         <div class="stamp" id="stamp" hidden><span id="stampT"></span></div>
       </div>
@@ -721,17 +251,17 @@ button:disabled { opacity: 0.45; cursor: default; }
   </aside>
 
   <main class="stagewrap">
-    <svg id="map" role="img" aria-label="지도"></svg>
-    <div class="loading" id="loading" hidden>지도를 불러오는 중이에요</div>
+    <svg id="map" role="application" aria-label="지도. 화살표 키로 표시를 옮기고 Enter로 골라요. 더하기·빼기 키로 확대·축소해요"></svg>
+    <div class="loading" id="loading" role="status" hidden><div class="loading-card"><div class="boot-bar" aria-hidden="true"><i></i></div><p id="loadingMsg">지도를 불러오는 중이에요</p><p class="loading-tip" id="loadingTip"></p></div></div>
     <div class="legend" id="legend" hidden>
       <span><i class="k-ok"></i>○ 한 번에</span>
       <span><i class="k-mid"></i>△ 두세 번 만에</span>
       <span><i class="k-miss"></i>✕ 놓침</span>
     </div>
     <div class="zoom">
-      <button class="icon-btn" id="zIn" aria-label="크게 보기"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
-      <button class="icon-btn" id="zOut" aria-label="작게 보기"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
-      <button class="icon-btn" id="zFit" aria-label="전체 보기"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+      <button class="icon-btn" id="zIn" aria-label="크게 보기"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button>
+      <button class="icon-btn" id="zOut" aria-label="작게 보기"><svg class="ic" aria-hidden="true"><use href="#i-minus"/></svg></button>
+      <button class="icon-btn" id="zFit" aria-label="전체 보기"><svg class="ic" aria-hidden="true"><use href="#i-corners-out"/></svg></button>
     </div>
   </main>
 </div>
@@ -776,11 +306,11 @@ const isQuiz = (x) => x.quiz !== false; // 세계 지도에는 문제로 내지 
 
 function loadAtlas(id) {
   if (window.ATLAS && window.ATLAS[id]) return Promise.resolve(window.ATLAS[id]);
-  $("#loading").hidden = false;
+  $("#loadingMsg").textContent = "지도를 불러오는 중이에요"; $("#loadingTip").textContent = pickTip().t; $("#loading").hidden = false;
   return new Promise((ok, fail) => {
     const s = document.createElement("script"); s.src = id.startsWith("dong") ? `data/dong/${id.slice(4)}.js` : `data/${id}.js`;
     s.onload = () => { $("#loading").hidden = true; ok(window.ATLAS[id]); };
-    s.onerror = () => { $("#loading").textContent = "지도를 불러오지 못했어요. 새로고침해 주세요."; fail(); };
+    s.onerror = () => { [$("#loadingMsg"), $("#bootMsg")].forEach((m) => m && (m.textContent = "지도를 불러오지 못했어요. 새로고침해 주세요.")); fail(); };
     document.head.appendChild(s);
   });
 }
@@ -831,6 +361,8 @@ function setVB() {
   const ar = aspect(); const cx = vb.x + vb.w / 2, cy = vb.y + vb.h / 2;
   if (vb.w / vb.h > ar) vb.h = vb.w / ar; else vb.w = vb.h * ar;
   // 세계 지도: 화면 폭이 지구 한 바퀴(지도 가로 하나)를 넘지 않게. 넘으면 같은 나라가 두 번 보임(선생님 제보 12-09)
+  // 우리나라 지도는 진행판 밑까지 이어져 보이지만(css: #map overflow visible), 세계 지도는 지도 칸 안에만 그림(밖까지 그리면 같은 나라가 또 보이거나 진행판에 가려짐)
+  svg.style.overflow = WRAP ? "hidden" : "";
   if (WRAP && vb.w > WRAP) { vb.w = WRAP; vb.h = WRAP / ar; }
   vb.x = cx - vb.w / 2; vb.y = cy - vb.h / 2;
   if (WRAP) { // 좌우 이어 붙이기: 가운데가 지도 밖이면 한 바퀴 돌림, 복사본은 화면이 끝을 넘을 때만 켬(휴대폰 성능)
@@ -848,6 +380,22 @@ function setVB() {
     t.setAttribute("stroke-width", 3 * upp);
   });
   svg.querySelectorAll(".mark circle").forEach((c) => { c.setAttribute("r", 4 * upp); c.setAttribute("stroke-width", 1.2 * upp); });
+  declutter(upp); paintKb();
+}
+// 이름표가 서로 겹치면 뒤에 온 것을 아래로 한 줄씩 내림(가까운 곳 여러 개에 이름표를 붙이는 게임: 순서대로 놓기·연표 등)
+function declutter(upp) {
+  if (!gTags) return; const T = [...gTags.querySelectorAll(".tag text")]; if (T.length < 2 || T.length > 14) return;
+  const boxes = [];
+  T.forEach((t) => {
+    if (t.dataset.off0 == null) t.dataset.off0 = t.dataset.off;
+    let off = +t.dataset.off0, b = null;
+    for (let k = 0; k < 6; k++) {
+      t.setAttribute("y", t.dataset.ay - off * upp); b = t.getBBox();
+      if (!boxes.some((o) => b.x < o.x + o.width && o.x < b.x + b.width && b.y < o.y + o.height && o.y < b.y + b.height)) break;
+      off = k === 0 ? -(+t.dataset.fs) - 4 : off - (+t.dataset.fs + 3); // 처음엔 점 아래로, 그래도 겹치면 한 줄씩 더 아래
+    }
+    t.dataset.off = off; boxes.push(b);
+  });
 }
 function fitBox(b, pad = 0.08) {
   vb = { x: b.x - b.width * pad, y: b.y - b.height * pad, w: b.width * (1 + 2 * pad), h: b.height * (1 + 2 * pad) };
@@ -864,7 +412,7 @@ const MIN_SPAN = 8;
 function zoomAt(f, px, py) {
   // 가장 크게: 화면의 짧은 쪽에 지도 8단위까지. 가장 작게: 긴 쪽이 전체 지도의 1.6배까지
   const small = Math.min(vb.w, vb.h), big = Math.max(vb.w, vb.h);
-  f = Math.min(Math.max(f, MIN_SPAN / small), (M.w * 1.6) / big, WRAP ? WRAP / vb.w : Infinity);
+  f = Math.min(Math.max(f, MIN_SPAN / small), (M.w * 1.6) / big, WRAP ? WRAP / vb.w : Infinity); // 세계 지도 가로 한계는 setVB가 진행판 자리까지 헤아려 다시 맞춤
   vb.x = px - (px - vb.x) * f; vb.y = py - (py - vb.y) * f; vb.w *= f; vb.h *= f; setVB();
 }
 function zoomCenter(f) { zoomAt(f, vb.x + vb.w / 2, vb.y + vb.h / 2); }
@@ -933,6 +481,45 @@ function hover(e) {
 }
 svg.addEventListener("pointerleave", () => { if (hotGroup) unitsOf(hotGroup).forEach((x) => x.el.classList.remove("hot")); hotGroup = null; });
 
+// 키보드로 지도 고르기: 지도에 초점을 두고 화살표로 표시(동그라미)를 옮기고 Enter·Space로 누름. +/-로 확대·축소, 0으로 전체 보기
+// 화살표는 그 방향에서 가장 가까운 곳(시군구·나라)의 가운데로 건너뜀. Shift+화살표는 조금씩(자연 지형·위경도처럼 빈 곳을 짚을 때)
+let kb = null; const kbCur = document.createElement("div"); kbCur.className = "kbcur"; kbCur.hidden = true; document.body.append(kbCur);
+function paintKb() {
+  if (kbCur.hidden || !kb) return;
+  const p = new DOMPoint(kb.x, kb.y).matrixTransform(svg.getScreenCTM());
+  kbCur.style.left = p.x + "px"; kbCur.style.top = p.y + "px";
+}
+svg.setAttribute("tabindex", "0");
+svg.addEventListener("focus", () => {
+  if (!svg.matches(":focus-visible")) return;
+  if (!kb || kb.x < vb.x || kb.x > vb.x + vb.w || kb.y < vb.y || kb.y > vb.y + vb.h) kb = { x: vb.x + vb.w / 2, y: vb.y + vb.h / 2 };
+  kbCur.hidden = false; paintKb();
+});
+svg.addEventListener("blur", () => { kbCur.hidden = true; });
+svg.addEventListener("pointerdown", () => { kbCur.hidden = true; });
+svg.addEventListener("keydown", (e) => {
+  const D = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
+  if (!kb) kb = { x: vb.x + vb.w / 2, y: vb.y + vb.h / 2 };
+  if (D) {
+    e.preventDefault(); kbCur.hidden = false;
+    const upp = vb.w / Math.max(1, svg.clientWidth); let best = null;
+    if (!e.shiftKey && M) for (const u of M.units) { // 그 방향 ±50° 안에서 가장 가까운 곳
+      if (u.el.classList.contains("off")) continue;
+      const dx = u.x - kb.x, dy = u.y - kb.y, d = Math.hypot(dx, dy), along = dx * D[0] + dy * D[1];
+      if (d < 3 * upp || along < d * 0.64 || u.x < vb.x || u.x > vb.x + vb.w || u.y < vb.y || u.y > vb.y + vb.h) continue;
+      if (!best || d < best.d) best = { d, x: u.x, y: u.y };
+    }
+    const step = (e.shiftKey ? 6 : 28) * upp;
+    kb = best ? { x: best.x, y: best.y } : { x: Math.min(vb.x + vb.w, Math.max(vb.x, kb.x + D[0] * step)), y: Math.min(vb.y + vb.h, Math.max(vb.y, kb.y + D[1] * step)) };
+    paintKb();
+  } else if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault(); kbCur.hidden = false; paintKb();
+    const p = new DOMPoint(kb.x, kb.y).matrixTransform(svg.getScreenCTM()); lastPt = { x: p.x, y: p.y, t: performance.now() }; clickAt(p.x, p.y);
+  } else if (e.key === "+" || e.key === "=") { zoomAt(0.7, kb.x, kb.y); }
+  else if (e.key === "-" || e.key === "_") { zoomAt(1 / 0.7, kb.x, kb.y); }
+  else if (e.key === "0") { fitHome(); }
+});
+
 // 지도 위 이름표
 // kind: ok(○ 맞힘) · mid(△ 늦게 맞힘) · bad(✕ 틀림·놓침) — 색을 못 가려도 기호로 알 수 있게
 const TAG_MARK = { ok: "○ ", mid: "△ ", bad: "✕ " };
@@ -959,10 +546,11 @@ function beep(notes, type = "sine") {
     });
   } catch {}
 }
-const sfx = { ok: () => beep([[660, 0.09], [990, 0.16]]), no: () => beep([[200, 0.16]], "square"), end: () => beep([[523, 0.12], [659, 0.12], [784, 0.24]]) };
+const sfx = { ok: () => beep([[660, 0.09], [990, 0.16]], "triangle"), no: () => beep([[196, 0.14], [165, 0.18]], "triangle"), end: () => beep([[523, 0.12], [659, 0.12], [784, 0.24]], "triangle"),
+  tap: () => beep([[520, 0.04]], "triangle"), star: (i) => beep([[[784, 988, 1175][i] || 784, 0.16]], "triangle"), streak: () => beep([[784, 0.07], [988, 0.07], [1319, 0.16]], "triangle") };
 function paintSound() {
   $("#soundBtn").setAttribute("aria-label", soundOn ? "소리 끄기" : "소리 켜기");
-  $("#soundIcon").innerHTML = soundOn ? '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/>' : '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l5 6M22 9l-5 6"/>';
+  $("#soundIcon").setAttribute("href", soundOn ? "#i-speaker-high" : "#i-speaker-slash");
 }
 $("#soundBtn").onclick = () => { soundOn = !soundOn; store.set("sound", soundOn); paintSound(); };
 paintSound();
@@ -976,7 +564,7 @@ paintSound();
 //   lvs: 고를 수 있는 단계(지도마다 다르면 함수). how: '어떻게 해요?' 글
 const TABS = [
   { id: "play", title: "지도 탐험", desc: "놀이 방식을 골라 우리나라와 세계 지도를 누벼요" },
-  { id: "course", title: "교과서 탐구", desc: "교과서 단원에 맞춰 골라 둔 게임 코스예요. 차례대로 해 봐요" },
+  { id: "course", title: "교과서 탐구", desc: "2022 개정 교육과정의 단원에 맞춰 골라 둔 코스예요. 단원 이름과 학기는 교과서에 따라 조금 다를 수 있어요" },
   { id: "hist", title: "역사 탐방", desc: "시대를 골라 역사의 현장을 지도에서 찾아요" },
 ];
 const KINDS = [
@@ -1044,29 +632,64 @@ Object.assign(gameBy.quiz, {
   menu: (box) => { if (TH().menu) TH().menu(box); },
 });
 
-// 게임 카드 배지: 고를 수 있는 지도, 문제 수
-const ATLAS_WORD = { korea: "우리나라", dong: "읍면동", world: "세계" };
-function badgesOf(g) {
-  if (!ready(g)) return '<span class="badge soon">준비 중</span>';
-  const b = g.atlases.map((a) => `<span class="badge">${ATLAS_WORD[a]}</span>`);
-  if (g.themed) b.push(`<span class="badge">주제 ${THEMES.length}가지</span>`);
-  return b.join("");
+// ── 기록(별) ── 게임마다 받은 별(0~3)과 해 본 횟수를 한곳에 모아 둠. 나중에 계정·배지로 옮길 때 이 꼴 그대로 옮김
+//   rec[게임 id] = { stars: 가장 많이 받은 별, plays: 끝까지 한 횟수, at: 마지막으로 한 날(ms) }
+const starsOf = (ratio) => (ratio >= 0.9 ? 3 : ratio >= 0.6 ? 2 : 1);
+const recAll = () => store.get("rec", {});
+function recPlay(id, ratio) {
+  const R = recAll(), r = R[id] || { stars: 0, plays: 0 }, st = starsOf(ratio);
+  const up = st > r.stars; R[id] = { stars: Math.max(r.stars, st), plays: r.plays + 1, at: Date.now() }; store.set("rec", R);
+  return { stars: st, up };
 }
-const metaOf = (g) => (g.daily && store.get("daily." + todayKey()) ? '<span class="meta done">✓ 오늘 했어요</span>' : `<span class="meta">${ready(g) ? (g.themed ? `주제 ${THEMES.length}가지` : g.atlases.map((a) => ATLAS_WORD[a]).join("·")) : "준비 중"}</span>`);
-const tocRow = (g, p = "", title = g.title, desc = g.desc, meta = metaOf(g)) => `<li><button class="toc-row card" data-g="${g.id}" ${p ? `data-p="${p}"` : ""} ${ready(g) ? "" : "disabled"}><b>${title}</b><i class="dots" aria-hidden="true"></i>${meta}<small>${desc}</small></button></li>`;
-const card = (g, extra = "") => `<button class="card" data-g="${g.id}" ${ready(g) ? "" : "disabled"}><b>${g.title}</b><span>${g.desc}</span><span class="badges">${badgesOf(g)}${extra}</span></button>`;
+const starRow = (n, cls = "") => `<span class="starrow ${cls}" role="img" aria-label="별 ${n}개">${[0, 1, 2].map((i) => icon("star", i < n ? "on" : "")).join("")}</span>`;
+
+// ── 첫 화면(허브) ──
+// 게임 아이콘(Phosphor)과 놀이 묶음 색. 새 게임을 넣을 때 여기에 아이콘 이름 하나만 더하면 됨(tools/icons/build.py의 NAMES에도)
+const GICON = { find: "magnifying-glass", quiz: "chat-circle-text", latlon: "crosshair", spot: "mountains", nbr: "circles-three-plus", fill: "pencil-simple-line", shape: "polygon", where: "paint-bucket",
+  flagpick: "flag-banner", flag: "flag", capital: "bank", rush: "timer", hot: "thermometer-hot", route: "path", climate: "cloud-sun", bigger: "scales", dist: "ruler", order: "sort-ascending", dir: "compass",
+  cont: "globe-hemisphere-east", hemi: "circle-half", belong: "tree-structure", era: "hourglass-medium", odd: "detective", timeline: "calendar-dots", puzzle: "puzzle-piece", daily: "calendar-star" };
+const TAB_ICON = { play: "map-trifold", course: "books", hist: "scroll" };
+const ATLAS_WORD = { korea: "우리나라", dong: "읍면동", world: "세계" };
+const gicon = (g, cls = "") => `<span class="gicon ${cls}" data-k="${g.kind}" aria-hidden="true">${icon(GICON[g.id] || "map-pin")}</span>`;
+// 게임 타일: 아이콘 + 이름 + 한 줄 설명 + 지도 종류·받은 별. p: 미리 고른 설정(주소 꼴), o: 이름·설명·오른쪽 글 바꾸기
+function tile(g, p = "", o = {}) {
+  const ok = ready(g), r = recAll()[g.id];
+  const meta = o.meta != null ? o.meta : !ok ? "준비 중" : g.themed ? `주제 ${THEMES.length}가지` : g.atlases.map((a) => ATLAS_WORD[a]).join(" · ");
+  return `<button class="gtile card" data-g="${g.id}" data-k="${o.kind || g.kind}" ${p ? `data-p="${p}"` : ""} ${ok ? "" : "disabled"}>${o.icon || gicon(g)}
+    <b>${o.title || g.title}</b><small>${o.desc || g.desc}</small><span class="gmeta"><span>${meta}</span>${o.stars === false || !ok ? "" : starRow(r ? r.stars : 0)}</span></button>`;
+}
 let curTab = TABS.some((x) => x.id === store.get("tab")) ? store.get("tab") : TABS[0].id;
+const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
+function paintHero() {
+  const d = new Date(), day = store.get("daily." + todayKey()), daily = gameBy.daily, last = store.get("last", null), lg = last && gameBy[last.g] && ready(gameBy[last.g]) ? gameBy[last.g] : null;
+  const R = recAll(), total = GAMES.filter(ready).length * 3, got = GAMES.reduce((n, g) => n + ((R[g.id] || {}).stars || 0), 0);
+  $("#hubStars").innerHTML = `${icon("star")}<b>${got}</b><small>/ ${total}</small><span class="sr-only">모은 별</span>`;
+  const first = lg || gameBy.find; // 처음 온 학생에게는 이름 찾기를 권함
+  $("#hero").innerHTML = `
+    <button class="daily card" data-g="daily" ${ready(daily) ? "" : "disabled"}>
+      <span class="eyebrow">${icon("calendar-star")}오늘의 문제 · ${d.getMonth() + 1}월 ${d.getDate()}일 ${DAYS[d.getDay()]}요일</span>
+      <b class="daily-t">${day ? "오늘 문제를 풀었어요" : "오늘의 10문제"}</b>
+      <span class="daily-s">${day ? `오늘 점수 ${day.score != null ? day.score + "점" : "기록됨"} · 다시 풀어 볼 수도 있어요` : "날마다 새로 나와요. 누가 풀어도 같은 문제예요."}</span>
+      <span class="cta">${icon("play")}${day ? "다시 풀기" : "도전하기"}</span>
+    </button>
+    <button class="resume card" data-g="${first.id}" ${lg && last.p ? `data-p="${last.p}"` : ""}>
+      <span class="eyebrow">${lg ? "이어서 하기" : "처음이라면 여기부터"}</span>
+      ${gicon(first)}<b>${first.title}</b><small>${lg && last.sub ? last.sub : first.desc}</small>
+      <span class="go-arrow" aria-hidden="true">${icon("caret-right")}</span>
+    </button>
+    <div class="tipcard"><span class="eyebrow">${icon("lightbulb")}알고 있나요?</span><p id="hubTip">${pickTip("fact").t}</p><button class="tip-more" id="tipMore">다른 것 보기</button></div>`;
+}
 function paintTabs() {
-  $("#tabs").innerHTML = TABS.map((t) => `<button class="tab" role="tab" id="tab-${t.id}" data-t="${t.id}" aria-selected="${t.id === curTab}" tabindex="${t.id === curTab ? 0 : -1}">${t.title}</button>`).join("");
+  paintHero();
+  $("#tabs").innerHTML = TABS.map((t) => `<button class="tab" role="tab" id="tab-${t.id}" data-t="${t.id}" aria-selected="${t.id === curTab}" tabindex="${t.id === curTab ? 0 : -1}">${icon(TAB_ICON[t.id])}<span>${t.title}</span></button>`).join("");
   $("#groups").setAttribute("aria-labelledby", "tab-" + curTab);
   $("#tabDesc").textContent = TABS.find((x) => x.id === curTab).desc;
   if (curTab === "play") {
-    // 놀이 묶음마다 제목 + 카드(할 수 있는 게임 먼저)
-    // 사회과부도 목차처럼: 묶음 그림 + '게임 이름 ······ 지도' 줄
-    $("#groups").innerHTML = KINDS.map((k) => {
+    // 놀이 묶음마다 색 띠 제목 + 게임 타일(할 수 있는 게임 먼저). 오늘의 문제는 맨 위 큰 칸에 있어 여기서는 뺌
+    $("#groups").innerHTML = KINDS.filter((k) => k.id !== "day").map((k) => {
       const list = GAMES.filter((g) => g.kind === k.id).sort((a, b) => ready(b) - ready(a));
-      return list.length ? `<section class="kind"><header class="kind-head"><img src="assets/kind_${k.id}.webp" alt="" width="56" height="56" loading="lazy"><div><h3>${k.title}</h3><p>${k.desc}</p></div></header>
-        <ol class="toc">${list.map((g) => tocRow(g)).join("")}</ol></section>` : "";
+      return list.length ? `<section class="kind" data-k="${k.id}"><header class="kind-head"><h3>${k.title}</h3><p>${k.desc}</p><span class="kind-n">${list.length}가지</span></header>
+        <div class="gtiles">${list.map((g) => tile(g)).join("")}</div></section>` : "";
     }).join("");
   } else if (curTab === "course") paintCourses();
   else paintHistTab();
@@ -1074,20 +697,26 @@ function paintTabs() {
 // 교과서 탐구: 수업 코스(js/courses.js). 단계를 누르면 그 게임이 미리 고른 설정으로 열림. 끝낸 단계는 ✓
 function paintCourses() {
   const done = store.get("courseDone", {});
-  $("#groups").innerHTML = (window.COURSES || []).map((c) => `
-    <section class="course"><p class="course-grade">${c.grade}</p><h3>${c.title}</h3><p class="course-desc">${c.desc}</p>
-      <ol class="steps">${c.steps.map((st, i) => { const g = gameBy[st.g], ok = g && ready(g); return `<li><button class="step" data-c="${c.id}" data-i="${i}" ${ok ? "" : "disabled"}>
-        <span class="step-n" aria-hidden="true">${done[c.id + "." + i] ? "✓" : i + 1}</span><b>${st.t}</b><span>${g ? g.title : ""}${ok ? "" : " · 준비 중"}${done[c.id + "." + i] ? " · 해 봤어요" : ""}</span></button></li>`; }).join("")}</ol>
-    </section>`).join("") + `<section class="course teacher"><h3>선생님 도구</h3><div class="cards">${card(gameBy.quiz).replace('data-g="quiz"', 'data-g="quiz" data-p="theme=local"').replace("<b>문제로 찾기</b>", "<b>우리 고장 문제 만들기</b>").replace(gameBy.quiz.desc, "우리 고장 문제를 시군구·읍면동 지도로 만들고, 링크 하나로 학생에게 나눠 줘요.")}</div>
+  const terms = [...new Set((window.COURSES || []).map((c) => c.grade))];
+  $("#groups").innerHTML = terms.map((t) => `<section class="term"><h3 class="term-h">${t}</h3><div class="courses">${COURSES.filter((c) => c.grade === t).map((c) => {
+    const n = c.steps.filter((st, i) => done[c.id + "." + i]).length;
+    return `<article class="course"><header><p class="course-unit">${c.unit || ""}</p><h4>${c.title}</h4><p class="course-desc">${c.desc}</p>
+      <div class="course-prog" role="img" aria-label="${c.steps.length}단계 중 ${n}단계 해 봄"><i style="width:${(n / c.steps.length) * 100}%"></i></div><span class="course-n">${n} / ${c.steps.length}</span></header>
+      <ol class="steps">${c.steps.map((st, i) => { const g = gameBy[st.g], ok = g && ready(g), dn = done[c.id + "." + i]; return `<li><button class="step${dn ? " done" : ""}" data-c="${c.id}" data-i="${i}" ${ok ? "" : "disabled"}>
+        <span class="step-n" aria-hidden="true">${dn ? icon("check") : i + 1}</span><b>${st.t}</b><span>${g ? g.title : ""}${ok ? "" : " · 준비 중"}${dn ? " · 해 봤어요" : ""}</span></button></li>`; }).join("")}</ol>
+      ${c.more ? `<div class="course-more"><p>더 해 보기 <small>교과서 밖까지 넓혀 보고 싶을 때</small></p><ul>${c.more.map((st, i) => { const g = gameBy[st.g], ok = g && ready(g); return `<li><button class="step more" data-c="${c.id}" data-m="${i}" ${ok ? "" : "disabled"}>${icon("plus")}<b>${st.t}</b></button></li>`; }).join("")}</ul></div>` : ""}</article>`; }).join("")}</div></section>`).join("")
+    + `<section class="term teacher"><h3 class="term-h">선생님 도구</h3><div class="gtiles">${tile(gameBy.quiz, "theme=local", { title: "우리 고장 문제 만들기", desc: "우리 고장 문제를 시군구·읍면동 지도로 만들고, 링크 하나로 학생에게 나눠 줘요.", meta: "문제 만들기 · 링크 나누기", stars: false, icon: `<span class="gicon" data-k="teach" aria-hidden="true">${icon("chalkboard-teacher")}</span>` })}</div>
       <p class="hint">설정 화면의 '같이 하기 → 두 팀 대결'을 고르면 전자칠판 한 화면에서 두 팀이 번갈아 풀어요.</p></section>`;
 }
-// 역사 탐방: 시대별로 역사의 현장 문제(문제로 찾기 · 역사 주제)
+// 역사 탐방: 시대 익히기 게임 3가지 + 시대별 역사의 현장(문제로 찾기 · 역사 주제)
 function paintHistTab() {
   const H = window.HIST_Q || [], eras = [...new Set(H.map((q) => q.era))];
-  const c = (era, n, d) => tocRow(gameBy.quiz, `theme=hist&cat=${encodeURIComponent(era)}`, era === "전체" ? "모든 시대" : era, d, `<span class="meta">${n}문제</span>`);
-  const tl = gameBy.timeline, tlOk = ready(tl);
-  $("#groups").innerHTML = `<p class="label">시대 익히기</p><ol class="toc">${tocRow(tl, "", tl.title, tl.desc, `<span class="meta">${tlOk ? H.filter((q) => q.t != null).length + "가지 일" : "준비 중"}</span>`)}${tocRow(gameBy.era, "", gameBy.era.title, gameBy.era.desc, `<span class="meta">${H.length}곳</span>`)}${tocRow(gameBy.odd, "", gameBy.odd.title, gameBy.odd.desc, `<span class="meta">8문제</span>`)}</ol>
-    <p class="label tl-label">역사의 현장 — 문제를 읽고 그 일이 일어난 곳 찾기</p><ol class="toc">${c("전체", H.length, "선사부터 광복 이후까지 섞어서 풀어요")}${eras.map((e) => c(e, H.filter((q) => q.era === e).length, H.filter((q) => q.era === e).slice(0, 3).map((q) => q.k).join(" · "))).join("")}</ol>
+  const era = (e, n, d, i) => `<button class="era-tile card" data-g="quiz" data-p="theme=hist&cat=${encodeURIComponent(e)}"><span class="era-o" aria-hidden="true">${i ? i : icon("shuffle")}</span><b>${e === "전체" ? "모든 시대" : e}</b><span class="era-n">${n}문제</span><small>${d}</small></button>`;
+  const tl = gameBy.timeline;
+  $("#groups").innerHTML = `<section class="kind" data-k="hist"><header class="kind-head"><h3>시대 익히기</h3><p>언제 일어난 일인지 가려내요</p></header>
+      <div class="gtiles">${tile(tl, "", { meta: ready(tl) ? H.filter((q) => q.t != null).length + "가지 일" : "준비 중" })}${tile(gameBy.era, "", { meta: H.length + "곳" })}${tile(gameBy.odd, "", { meta: "8문제" })}</div></section>
+    <section class="kind" data-k="hist"><header class="kind-head"><h3>역사의 현장</h3><p>문제를 읽고 그 일이 일어난 곳을 지도에서 찾아요</p></header>
+      <div class="eras">${era("전체", H.length, "선사부터 광복 이후까지 섞어서 풀어요")}${eras.map((e, i) => era(e, H.filter((q) => q.era === e).length, H.filter((q) => q.era === e).slice(0, 3).map((q) => q.k).join(" · "), i + 1)).join("")}</div></section>
     <p class="note">지도에는 대한민국(남한)만 있어서, 북한·만주에서 일어난 일은 문제로 내지 않았어요.</p>`;
 }
 function pickTab(id, focus) { curTab = id; store.set("tab", id); paintTabs(); if (focus) $("#tab-" + id).focus(); }
@@ -1106,7 +735,10 @@ const bank = () => gameBy[G.game].bank();
 function paintCats() {
   const B = bank(), cats = ["전체", ...new Set(B.map((q) => q.cat))];
   if (!cats.includes(G.cat)) G.cat = "전체";
-  $("#catChips").innerHTML = cats.map((c) => `<button class="chip" data-c="${c}" aria-pressed="${c === G.cat}">${c} <small>${c === "전체" ? B.length : B.filter((q) => q.cat === c).length}</small></button>`).join("");
+  // 교과서 탐구 코스가 고른 작은 묶음(tag)이 있으면 칩을 하나 더 보임. 다른 분야를 누르면 풀림
+  const tagN = G.tag ? B.filter((q) => q.tag === G.tag).length : 0; if (!tagN) G.tag = null;
+  $("#catChips").innerHTML = cats.map((c) => `<button class="chip" data-c="${c}" aria-pressed="${!G.tag && c === G.cat}">${c} <small>${c === "전체" ? B.length : B.filter((q) => q.cat === c).length}</small></button>`).join("")
+    + (G.tag ? `<button class="chip" data-tag="1" aria-pressed="true">${G.tag} <small>${tagN}</small></button>` : "");
   $("#quizOpts").hidden = cats.length <= 2;
 }
 function pressed(box, attr, val) { box.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset[attr] === String(val)))); }
@@ -1115,7 +747,7 @@ const curGrp = () => G.grp[M.id] || (M.id === "korea" ? "11" : M.id === "world" 
 function bestKey() {
   const scope = M.id + "." + (G.lv === 2 ? "2." + curGrp() : G.lv);
   const g = gameBy[G.game];
-  if (G.mode === "quiz") return G.theme === "geo" ? "bestQ." + G.cat : `bestQ.${g.scope()}${G.cat}`;
+  if (G.mode === "quiz") return G.theme === "geo" ? "bestQ." + G.cat : `bestQ.${g.scope()}${G.tag || G.cat}`;
   if (G.mode === "fill") return "fill." + scope + (G.timed ? "" : ".free");
   if (g.daily) return "daily.best";
   return (G.game === "find" ? "best." : G.game + "." + (g.clue ? G.ans + "." : "")) + (ENG().scope ? ENG().scope() + "." : "") + scope;
@@ -1127,11 +759,12 @@ function parseHash(h) {
   const al = GAME_ALIAS[id]; return al ? [al[0], { ...al[1], ...p }] : [id, p];
 }
 function applyPreset(p) {
-  if (p.atlas) G.atlas = p.atlas;
+  if (p.atlas) G.atlas = p.atlas === "dong" ? "dong" + store.get("dongSido", "11") : p.atlas; // 읍면동은 시도마다 지도가 따로 있음(마지막에 고른 시도)
   if (p.lv) G.lv = +p.lv;
   if (p.grp) { G.grp[p.atlas || G.atlas] = p.grp; }
   if (p.theme && themeBy[p.theme]) { G.theme = p.theme; store.set("theme", G.theme); }
   if (p.cat) { G.cat = p.cat; G.spotCat = p.cat; } // 자연 지형 찾기도 같은 키(산·강 등)
+  if (p.tag) G.tag = p.tag; // 문제로 찾기: 코스가 고른 작은 묶음
   if (p.ans) G.ans = p.ans;
   if (p.n) G.n = +p.n;
   if (p.timed) G.timed = p.timed === "1";
@@ -1141,20 +774,22 @@ function applyPreset(p) {
   if (p.scope) { G.dirScope = p.scope; G.ordScope = p.scope; } // 방위·순서: 시도(sido)·시군구(unit)
   if (p.era) G.tlEra = p.era; // 연표 놓기 시대
   if (p.hide) G.contHide = +p.hide; // 어느 대륙일까: 나라 이름 가리기
+  if (p.plain) G.spotPlain = p.plain === "1"; // 자연 지형 찾기: 백지도
   if (p.hemi) G.hemiMode = +p.hemi; // 어느 반구일까: 1 남북만, 2 남북+동서
 }
 async function openGame(id, preset = {}, from = null) {
   const g = gameBy[id]; if (!g || !ready(g)) return goHome();
   if (G.game !== id) { G.cat = "전체"; G.team = false; }
-  G.game = id; G.mode = g.engine; G.from = from;
+  G.game = id; G.mode = g.engine; G.from = from; G.tag = null;
   applyPreset(preset);
   if (!g.atlases.includes(atlasKind(G.atlas))) G.atlas = g.atlases[0] === "dong" ? "dong" + store.get("dongSido", "11") : g.atlases[0];
   if (g.themed) G.atlas = themeAtlas(); // 우리 고장 꾸러미는 그 꾸러미의 지도(시군구·읍면동)
   const qs = new URLSearchParams(preset).toString(); setHash(id + (qs ? "?" + qs : ""));
   $("#setTitle").textContent = g.title; $("#setDesc").textContent = g.desc;
-  $("#setIcon").src = `assets/kind_${g.icon || g.kind}.webp`;
+  $("#setIcon").innerHTML = icon(GICON[g.id] || "map-pin"); $("#setIcon").dataset.k = g.kind;
   const tab = from ? from.tab : g.kind === "hist" ? "hist" : "play";
   $("#crumbGroup").textContent = TABS.find((x) => x.id === tab).title; $("#crumbGame").textContent = g.title;
+  if (!g.daily) store.set("last", { g: id, p: new URLSearchParams(preset).toString(), sub: g.desc }); // 첫 화면 '이어서 하기'
   $("#crumbGroup").dataset.t = tab;
   show("setup");
   await useAtlas(G.atlas); paintMenu();
@@ -1165,17 +800,21 @@ async function goHome(tab) {
   $("#brandSub").textContent = "2026년 7월 행정구역";
   paintTabs(); show("home");
   await useAtlas(atlasKind(G.atlas) === "world" ? "world" : "korea");
-  clearMap(); svg.classList.remove("lv1"); home = { x: 0, y: 0, width: M.w, height: M.h }; fitHome();
+  clearMap(); svg.classList.remove("lv1"); setRelief(false); home = { x: 0, y: 0, width: M.w, height: M.h }; fitHome();
 }
-$("#groups").onclick = (e) => {
+$("#home").onclick = (e) => {
+  if (e.target.closest("#tipMore")) { const now = $("#hubTip").textContent; let t = now; for (let i = 0; i < 20 && t === now; i++) t = pickTip("fact").t; $("#hubTip").textContent = t; return; } // 방금 본 것은 다시 안 뽑음
   const st = e.target.closest(".step");
-  if (st && !st.disabled) { const c = COURSES.find((x) => x.id === st.dataset.c), s = c.steps[+st.dataset.i]; return openGame(s.g, s.p || {}, { tab: "course", course: c.id, step: +st.dataset.i }); }
+  if (st && !st.disabled) {
+    const c = COURSES.find((x) => x.id === st.dataset.c), m = st.dataset.m != null, s = m ? c.more[+st.dataset.m] : c.steps[+st.dataset.i];
+    sfx.tap(); return openGame(s.g, s.p || {}, m ? { tab: "course" } : { tab: "course", course: c.id, step: +st.dataset.i }); // 더 해 보기는 진행 표시에 세지 않음
+  }
   const b = e.target.closest(".card"); if (!b || b.disabled) return;
   const p = Object.fromEntries(new URLSearchParams(b.dataset.p || ""));
-  openGame(b.dataset.g, p, curTab === "play" ? null : { tab: curTab });
+  sfx.tap();
+  openGame(b.dataset.g, p, curTab === "play" || b.closest("#hero") ? null : { tab: curTab });
 };
-$("#backBtn").onclick = () => goHome();
-$("#crumbGroup").onclick = () => goHome($("#crumbGroup").dataset.t); // 묶음 이름을 누르면 그 탭으로
+$("#backBtn").onclick = () => goHome($("#crumbGroup").dataset.t); // 게임을 연 탭으로 돌아감
 window.addEventListener("hashchange", () => {
   if (G.on || F.on) return; const h = location.hash.slice(1);
   if (h.startsWith("local=")) return openLocalLink(h.slice(6));
@@ -1251,15 +890,29 @@ const DONG_SIDO = [["11", "서울"], ["26", "부산"], ["27", "대구"], ["28", 
 async function setAtlas(id) { G.atlas = id; store.set("atlas", id); if (id.startsWith("dong")) store.set("dongSido", id.slice(4)); await useAtlas(id); paintMenu(); }
 $("#atlasSeg").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; setAtlas(b.dataset.a === "dong" ? "dong" + store.get("dongSido", "11") : b.dataset.a); };
 $("#dongChips").onclick = (e) => { const b = e.target.closest("button"); if (b) setAtlas("dong" + b.dataset.d); };
-$("#themeChips").onclick = async (e) => { const b = e.target.closest("button"); if (!b) return; G.theme = b.dataset.t; G.cat = "전체"; store.set("theme", G.theme); G.atlas = themeAtlas(); await useAtlas(G.atlas); paintMenu(); };
+$("#themeChips").onclick = async (e) => { const b = e.target.closest("button"); if (!b) return; G.theme = b.dataset.t; G.cat = "전체"; G.tag = null; store.set("theme", G.theme); G.atlas = themeAtlas(); await useAtlas(G.atlas); paintMenu(); };
 $("#teamSeg").onclick = (e) => { const b = e.target.closest("button"); if (b) { G.team = b.dataset.m === "1"; paintMenu(); } };
 $("#stages").onclick = (e) => { const b = e.target.closest("button"); if (b) { G.lv = +b.dataset.lv; paintMenu(); } };
 $("#groupChips").onclick = (e) => { const b = e.target.closest("button"); if (b) { G.grp[M.id] = b.dataset.s; store.set("grp", G.grp); paintMenu(); } };
-$("#catChips").onclick = (e) => { const b = e.target.closest("button"); if (b) { G.cat = b.dataset.c; paintMenu(); } };
+$("#catChips").onclick = (e) => { const b = e.target.closest("button"); if (b && !b.dataset.tag) { G.cat = b.dataset.c; G.tag = null; paintMenu(); } };
 $("#timeSeg").onclick = (e) => { const b = e.target.closest("button"); if (b) { G.timed = b.dataset.t === "1"; paintMenu(); } };
 $("#countSeg").onclick = (e) => { const b = e.target.closest("button"); if (b) { G.n = +b.dataset.n; paintMenu(); } };
 function clearMap() {
   M.units.forEach((u) => { u.el.className.baseVal = "u"; u.el.removeAttribute("style"); }); gTags.innerHTML = ""; if (gUnder) gUnder.innerHTML = "";
+}
+// 지형 지도: 높낮이 색 + 음영을 미리 그려 둔 그림 한 장(assets/relief_*.webp, tools/relief/build.py)을 땅 위에 깔아요.
+//   벡터 등고선 대신 그림 한 장이라 느린 기기에서도 가볍고(그림 1장 = 요소 1개), 지형을 보는 게임에서만 불러와요.
+//   엔진이 relief: true 이고 우리나라·세계 지도일 때만. 엔진의 reliefExtra(g)로 강줄기 같은 선을 더 그릴 수 있어요.
+function setRelief(on) {
+  on = !!on && !!M && (M.id === "korea" || M.id === "world");
+  let g = gMain.querySelector(".relief");
+  svg.classList.toggle("terrain", on); gMain.classList.toggle("terrain", on);
+  if (!on) { if (g) g.remove(); return; }
+  if (g) return;
+  g = el("g", { class: "relief" });
+  g.append(el("image", { href: `assets/relief_${M.id}.webp`, x: 0, y: 0, width: M.w, height: M.h, preserveAspectRatio: "none" }));
+  gUnits.after(g);
+  if (ENG().reliefExtra) ENG().reliefExtra(g);
 }
 // 고른 놀이를 지도에 미리 보여 줌
 function preview() {
@@ -1267,6 +920,7 @@ function preview() {
   const gridEl = gMain.querySelector(".grid"); // 경위선은 위도·경도 찾기에서만
   if (G.mode === "latlon") { if (!gridEl) window.ENGINES.latlon.drawGrid(); } else if (gridEl) gridEl.remove();
   clearMap(); svg.classList.toggle("lv1", byLv && G.lv === 1);
+  setRelief(ENG().relief && ENG().relief());
   if (byLv && G.lv === 2) {
     M.units.forEach((u) => u.g !== curGrp() && u.el.classList.add("off"));
     home = boxOf(unitsOf(curGrp()).map((u) => u.el));
@@ -1308,7 +962,7 @@ function fromQuiz(q) {
   return { quiz: true, title: q.q, sub: q.cat, groupLv: q.lv === "sido", groups, all: !!q.all, label: q.k, ex: q.ex, answers: q.a, key: q.id, big: !!q.big, askText: q.ask, src: q };
 }
 function pool() {
-  if (G.mode === "quiz") return bank().filter((q) => G.cat === "전체" || q.cat === G.cat).map(fromQuiz);
+  if (G.mode === "quiz") return bank().filter((q) => (G.tag ? q.tag === G.tag : G.cat === "전체" || q.cat === G.cat)).map(fromQuiz);
   if (ENG().pool) return ENG().pool();
   const g = gameBy[G.game];
   if (g.daily) return dailyPool();
@@ -1320,7 +974,29 @@ function pool() {
 // ───────── 게임 ─────────
 let TEAM = [0, 0]; // 두 팀 대결: 문제마다 번갈아(짝수 번째 1팀, 홀수 번째 2팀)
 const scoreText = () => (G.team ? `${TEAM[0]} : ${TEAM[1]}` : String(score));
-function addScore(pts) { score += pts; if (G.team) TEAM[qi % 2] += pts; }
+let lastPt = null; // 방금 누른 화면 자리(점수 글자가 떠오를 곳)
+document.addEventListener("pointerdown", (e) => { lastPt = { x: e.clientX, y: e.clientY, t: performance.now() }; }, true);
+function addScore(pts) {
+  score += pts; if (G.team) TEAM[qi % 2] += pts;
+  if (pts > 0) { popScore(pts); const sc = $("#score"); sc.classList.remove("bump"); void sc.offsetWidth; sc.classList.add("bump"); }
+}
+function popScore(pts) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const r = $("#score").getBoundingClientRect(), fresh = lastPt && performance.now() - lastPt.t < 1500;
+  const e = document.createElement("span"); e.className = "pop"; e.textContent = "+" + pts;
+  e.style.left = (fresh ? lastPt.x : r.left + r.width / 2) + "px"; e.style.top = (fresh ? lastPt.y : r.top) + "px";
+  document.body.append(e); setTimeout(() => e.remove(), 900);
+}
+// 진행 점: 문제마다 한 칸(○ 한 번에 · △ 늦게 · ✕ 놓침). 문제가 많으면(20 넘음) 막대로
+function paintPips() {
+  const n = Q.length, use = n > 1 && n <= 20 && !ENG().clock;
+  $("#pips").hidden = !use; $("#progBar").hidden = use;
+  if (use) $("#pips").innerHTML = Q.map((q, i) => { const l = log[i]; return `<i class="${l ? (!l.ok ? "miss" : l.tries > 0 ? "late" : "ok") : i === qi && G.on ? "now" : ""}"></i>`; }).join("");
+  // 연속으로 한 번에 맞힌 수(3번부터 알림)
+  let k = 0; for (let i = log.length - 1; i >= 0 && log[i].ok && log[i].tries === 0; i--) k++;
+  const st = $("#streak"), was = +st.dataset.k || 0; st.dataset.k = k; st.hidden = k < 3 || G.team;
+  if (k >= 3 && !G.team) { st.innerHTML = `${icon("flame")}${k}번 연속 한 번에!`; if (k > was) { st.classList.remove("in"); void st.offsetWidth; st.classList.add("in"); if (k === 3 || k % 5 === 0) sfx.streak(); } }
+}
 let Q = [], qi = 0, tries = 0, score = 0, t0 = 0, timer = 0, log = [], busy = false, found = new Set();
 const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const fmtT = (ms) => { const s = Math.round(ms / 1000); return `${(s / 60) | 0}:${String(s % 60).padStart(2, "0")}`; };
@@ -1332,7 +1008,7 @@ function start(list) {
   const n = ENG().rounds || G.n;
   Q = n && !list ? all.slice(0, n) : all;
   if (!Q.length) return;
-  qi = 0; score = 0; log = []; G.on = true; busy = false; TEAM = [0, 0];
+  qi = 0; score = 0; log = []; G.on = true; busy = false; TEAM = [0, 0]; $("#streak").dataset.k = 0;
   $("#scoreL").textContent = G.team ? "1팀 : 2팀" : "점수";
   preview();
   show("play"); $("#app").classList.add("play-mode"); svg.classList.add("play");
@@ -1348,8 +1024,9 @@ function start(list) {
 function ask() {
   const q = cur(); tries = 0; busy = false; found = new Set();
   $("#qNum").textContent = `${qi + 1}/${Q.length}`; $("#score").textContent = scoreText();
-  $("#prog").style.width = (qi / Q.length) * 100 + "%";
+  $("#prog").style.width = (qi / Q.length) * 100 + "%"; paintPips();
   $("#pName").classList.remove("chart-box");
+  const pr = document.querySelector("#play .prompt"); pr.classList.remove("in"); void pr.offsetWidth; pr.classList.add("in"); // 새 문제가 들어오는 움직임
   if (q.clue) $("#pName").innerHTML = clueHTML(q); else $("#pName").textContent = q.title;
   $("#pName").classList.toggle("long", !!q.quiz && !q.big);
   $("#pName").classList.toggle("mid", !q.quiz && !q.clue && q.title.length > 9);
@@ -1364,6 +1041,7 @@ function ask() {
   paintTries();
   if (ENG().ask) ENG().ask(q);
   if (gameBy[G.game].onAsk) gameBy[G.game].onAsk(q);
+  $("#app").classList.toggle("has-opts", !$("#ansBox").hidden || !!$("#pName").querySelector("svg")); // 휴대폰: 보기 단추나 그래프가 있으면 아래 판을 더 높게
 }
 function paintAsk() {
   const q = cur();
@@ -1477,9 +1155,15 @@ function pickReview(e) {
 // 결과 도장(선생님이 공책에 찍어 주는 그 도장): 90% 넘으면 '참 잘했어요', 60% 넘으면 '잘했어요', 아니면 '힘내요'. 그만하거나 두 팀 대결이면 안 찍음
 function stampResult(ratio) {
   const st = $("#stamp"); st.classList.remove("pressed"); st.hidden = ratio == null;
+  const box = $("#rStars"); box.hidden = ratio == null; box.innerHTML = "";
   if (ratio == null) return;
   $("#stampT").textContent = ratio >= 0.9 ? "참\n잘했어요" : ratio >= 0.6 ? "잘했어요" : "힘내요";
   void st.offsetWidth; st.classList.add("pressed");
+  // 별: 90% 넘으면 3개, 60% 넘으면 2개, 끝까지 하면 1개. 이 게임에서 받은 가장 많은 별을 기록(첫 화면에 보임)
+  const r = recPlay(G.game, ratio);
+  box.setAttribute("aria-label", `별 ${r.stars}개`);
+  box.innerHTML = [0, 1, 2].map((i) => `<span class="rstar${i < r.stars ? " on" : ""}" style="--i:${i}">${icon("star")}</span>`).join("") + (r.up ? '<span class="newrec">별 기록 갱신!</span>' : "");
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) for (let i = 0; i < r.stars; i++) setTimeout(() => sfx.star(i), 350 + i * 260);
 }
 function resultLabels(unit, first, ok, best, review) {
   $("#rSlash").hidden = false;
@@ -1489,7 +1173,7 @@ function finish(quit) {
   if (ENG().cleanup) ENG().cleanup();
   G.on = false; clearInterval(timer); busy = false; svg.classList.remove("play"); $("#nextBtn").hidden = true;
   if (Q.length && (Q[0].quiz || ENG().fresh)) { clearMap(); fitHome(); }
-  const t = performance.now() - t0; $("#prog").style.width = "100%";
+  const t = performance.now() - t0; $("#prog").style.width = "100%"; paintPips(); $("#streak").hidden = true; $("#streak").dataset.k = 0;
   const n = log.length, max = n * 100;
   $("#rTitle").textContent = quit ? "그만한 곳까지 결과" : "결과";
   resultLabels("점", "한 번에 맞힘", "맞힘(기회 안에)", "내 최고 점수", "다시 볼 곳 (누르면 지도에서 보여요)");
@@ -1777,7 +1461,9 @@ $("#homeBtn").onclick = () => { $("#legend").hidden = true; goHome(); };
 function show(id) {
   if (window.EDIT && EDIT.on && id !== "edit") EDIT.close();
   ["home", "setup", "play", "fill", "result", "edit"].forEach((s) => ($("#" + s).hidden = s !== id));
-  $("#panel").scrollTop = 0; setSheet(false);
+  document.body.dataset.screen = id; // 화면마다 배치가 다름(css/shell.css)
+  $("#panel").scrollTop = 0; $("#home").scrollTop = id === "home" ? $("#home").scrollTop : 0; setSheet(false);
+  if (id !== "home") requestAnimationFrame(setVB); // 진행판 크기가 바뀌면 지도 비율도 다시
 }
 
 // 글자·화면 설정(KRDS 방식): 글자 크기 5단계, 선명한 화면. 이 기기에 기억
@@ -1814,4 +1500,6 @@ $("#sheetHandle").onclick = () => setSheet(!$("#app").classList.contains("sheet-
 const startHash = decodeURIComponent(location.hash.slice(1));
 if (startHash.startsWith("local=")) openLocalLink(location.hash.slice(7));
 else { const [sid, sp] = parseHash(startHash); if (gameBy[sid] && ready(gameBy[sid])) openGame(sid, sp); else goHome(); }
+// 로딩 화면 걷기: 첫 지도가 그려진 뒤(글꼴이 늦으면 기다리지 않음)
+(async () => { try { await Promise.race([document.fonts ? document.fonts.ready : 0, new Promise((r) => setTimeout(r, 1200))]); } catch {} const b = $("#boot"); b.classList.add("out"); setTimeout(() => b.remove(), 400); })();
 </script>

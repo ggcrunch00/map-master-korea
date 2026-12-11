@@ -29,10 +29,12 @@
     if (P.piece) P.piece.g.remove();
     const g = el("g", { class: "piece" }); it.codes.forEach((c) => g.append(el("path", { d: unitBy[c].d })));
     svg.append(g);
-    const b = boxOf(it.codes.map((c) => unitBy[c].el)), cx = b.x + b.width / 2, cy = b.y + b.height / 2;
-    const piece = { g, it, dx: vb.x + vb.w / 2 - cx, dy: vb.y + vb.h * 0.45 - cy, size: Math.hypot(b.width, b.height) };
-    // 진짜 자리와 너무 가까이 나오면 조금 비켜 둠(그냥 놓기만 해도 붙지 않게)
-    if (Math.hypot(piece.dx, piece.dy) < piece.size * 0.8 + vb.w * 0.05) piece.dx += piece.size * 0.8 + vb.w * 0.08;
+    // 조각의 '가운데'는 이름표 자리(it.x, it.y)로 봄. 테두리 상자는 지도 끝에서 잘린 땅(그린란드 등) 때문에 지도 전체만큼 넓어질 수 있음
+    const b = boxOf(it.codes.map((c) => unitBy[c].el)), size = Math.hypot(b.width, b.height);
+    let tx = vb.x + vb.w / 2; const ty = vb.y + vb.h * 0.45;
+    // 진짜 자리와 너무 가까이 나오면 화면의 반대쪽으로 비켜 둠(그냥 놓기만 해도 붙지 않게, 화면 밖으로 나가지 않게)
+    if (Math.hypot(tx - it.x, ty - it.y) < Math.min(size * 0.5, vb.w * 0.3) + vb.w * 0.05) tx = vb.x + vb.w * (it.x > tx ? 0.28 : 0.72);
+    const piece = { g, it, dx: tx - it.x, dy: ty - it.y, size };
     P.piece = piece; move(); drag(piece);
     $("#ansOpts").querySelectorAll(".opt").forEach((x) => x.classList.toggle("now", P.items[+x.dataset.i] === it));
     $("#feedback").textContent = `${it.name} 조각을 끌어 제자리에 놓아요.`; $("#feedback").className = "feedback";

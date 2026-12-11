@@ -74,14 +74,21 @@
   return {
     rounds: 10, free: true, fresh: true, wait: true, unitWord: "곳", skipText: "정답 보기",
     ready: () => ["korea", "world"].some((k) => ((window.SPOTS || {})[k] || []).length > 0),
-    scope: () => cat(),
+    scope: () => cat() + (G.spotPlain ? ".plain" : ""),
     project, tm, dist: distKm, fitInfo: () => fit,
+    // 지형 지도(높낮이 그림)를 깔고, 강줄기는 이름 없이 파란 선으로 보여 줌(어느 강인지는 학생이 가려냄). '백지도'를 고르면 끔
+    relief: () => !G.spotPlain,
+    reliefExtra(g) {
+      items().filter((s) => s.line && s.cat.includes("강")).forEach((s) => g.append(el("path", { d: "M" + shape(s).map(({ p }) => p.map((v) => v.toFixed(1)).join(" ")).join("L"), class: "relief-river" })));
+    },
     menu(box) {
       const L = items(), cats = ["전체", ...new Set(L.map((s) => s.cat))];
       if (!cats.includes(cat())) G.spotCat = "전체";
       box.innerHTML = `<div><p class="label">무엇을 찾을까요?</p><div class="chips" id="spotCats">${cats.map((c) => `<button class="chip" data-c="${c}" aria-pressed="${c === cat()}">${c} <small>${c === "전체" ? L.length : L.filter((s) => s.cat === c).length}</small></button>`).join("")}</div>
-        <p class="hint">${M.id === "world" ? "바다(대양)나 사막처럼 넓은 곳은 그 안 어디를 눌러도 돼요." : "산맥·강은 줄기 어디를 눌러도 되고, 바다·평야는 그 안 어디를 눌러도 돼요."}</p></div>`;
+        <p class="hint">${M.id === "world" ? "바다(대양)나 사막처럼 넓은 곳은 그 안 어디를 눌러도 돼요." : "산맥·강은 줄기 어디를 눌러도 되고, 바다·평야는 그 안 어디를 눌러도 돼요."}</p></div>
+        <div><p class="label">지도 모양</p><div class="chips seg" id="spotMap"><button class="chip" data-v="0" aria-pressed="${!G.spotPlain}">지형 지도</button><button class="chip" data-v="1" aria-pressed="${!!G.spotPlain}">백지도(어려움)</button></div></div>`;
       $("#spotCats").onclick = (e) => { const b = e.target.closest("button"); if (b) { G.spotCat = b.dataset.c; paintMenu(); } };
+      $("#spotMap").onclick = (e) => { const b = e.target.closest("button"); if (b) { G.spotPlain = b.dataset.v === "1"; paintMenu(); } };
     },
     pool() {
       return items().filter((s) => cat() === "전체" || s.cat === cat())

@@ -3,9 +3,12 @@
 우리나라 시도·시군구 이름과 지리 사실을 지도에서 찾는 초등 사회 지리 게임입니다.
 서버 없이 돌아가는 정적 웹페이지이고, GitHub Pages로 배포합니다.
 
-## 첫 화면 (안 C: 놀이 방식으로 묶고, 교과서 연결은 수업 코스로)
-- **지도 탐험**: 모든 게임을 놀이 방식으로 묶음 — 위치 · 이름 · 추리 · 비교 · 퍼즐 · 오늘의 문제
-- **교과서 탐구**: 학년·단원별 수업 코스(`js/courses.js`). 단계를 누르면 그 게임이 미리 고른 설정으로 열리고, 끝낸 단계에 ✓. 성취기준은 코스를 짜는 기준으로만 쓰고 화면에 코드는 없음. 선생님 도구(우리 고장 문제 만들기)
+## 첫 화면 (2026-12-11 재구성)
+화면 전체를 쓰는 허브예요. 맨 위에 **오늘의 문제 · 이어서 하기 · 알고 있나요(팁)**, 그 아래 탭 3개. 게임을 끝까지 하면 별(1~3개)이 타일에 남고, 맨 위에 모은 별 수가 보여요(이 기기에 저장).
+- **지도 탐험**: 모든 게임을 놀이 방식으로 묶음 — 위치 · 이름 · 추리 · 비교 · 퍼즐
+- **교과서 탐구**: 학기·단원별 수업 코스(`js/courses.js`). 단계를 누르면 그 게임이 미리 고른 설정으로 열리고, 끝낸 단계에 ✓. 선생님 도구(우리 고장 문제 만들기)
+  - **원칙: 교과서 탐구는 2022 개정 사회과 교육과정(교육부 고시 제2022-33호 별책 7)의 성취기준에 근거해서만 짠다.** 코스 하나 = 교육과정 단원 하나. 성취기준에 없는 활동(국기·수도, 도시별 기후 등)은 「더 해 보기」로 뺀다. 교육과정이 이름 외우기를 피하라고 한 곳(산맥·하천 이름, 낯선 지명)은 지도에서 위치·분포를 살피는 활동으로 짠다. 성취기준 코드는 `js/courses.js` 주석에만 적고 화면에는 보이지 않는다.
+  - 아직 못 다루는 성취기준(자료·게임 없음): 계절별 기후와 자연재해(5-1), 세계의 인구(6-2), 지도의 기호와 범례(3~4학년). 억지로 채우지 않았어요.
 - **역사 탐방**: 시대 익히기(연표 놓기·어느 시대일까) + 시대별 역사의 현장 문제(120문제)
 
 ## 게임 목록
@@ -57,7 +60,9 @@
 ## 파일
 | 파일 | 하는 일 |
 |---|---|
-| `index.html` | 화면·지도·공통 엔진(이름 찾기, 빈 지도, 문제 읽고 찾기), 게임 목록(GAMES·THEMES), 첫 화면, 설정 |
+| `index.html` | 화면·지도·공통 엔진(이름 찾기, 빈 지도, 문제 읽고 찾기), 게임 목록(GAMES·THEMES), 첫 화면, 설정, 별 기록 |
+| `css/app.css`, `css/shell.css` | 지도·게임 부품·색 값 / 화면 뼈대(첫 화면 허브·뜬 진행판·단추 모양·로딩 화면). 원칙은 `DESIGN.md` 「화면 재구성」 |
+| `js/icons.js`, `js/tips.js` | 아이콘 묶음(Phosphor, `tools/icons/build.py`로 자동 생성) / 로딩 화면·첫 화면 팁(확인된 자료에서만) |
 | `js/shape.js` | 단서 게임(모양·국기·수도)의 답하는 방법(지도·보기·쓰기) |
 | `js/hot.js`, `js/route.js`, `js/nbr.js` | 숨은 고장 찾기, 이웃 따라 여행, 이웃 모두 찾기 |
 | `js/latlon.js`, `js/climate.js` | 위도·경도 찾기, 기후 그래프 보고 찾기 |
@@ -70,10 +75,10 @@
 | `data/geo.js`, `data/history.js`, `data/products.js` | 국토 지리 문제, 역사의 현장 문제, 지리적표시 특산물(문제마다 출처) |
 | `data/capitals.js`, `data/climate.js`, `data/stats.js` | 세계 수도(외교부 표기), 도시 기후 평년값, 시도·시군구 인구(2026.11 주민등록)·면적(지적통계)·시도청 |
 | `flags/` | 국기 그림(flag-icons, MIT) |
-| `tools/` | 지도집 만들기(`make_map.sh`, `make_world.sh`, `make_dong.sh` 등), 로고 원본(`tools/logo/`) |
-| `assets/` | 로고(지구본)·아이콘·배너·놀이 묶음 그림·도장 질감 |
+| `tools/` | 지도집 만들기(`make_map.sh`, `make_world.sh`, `make_dong.sh` 등), 로고 원본(`tools/logo/`), 아이콘 묶음(`tools/icons/`), 지형 그림(`tools/relief/`) |
+| `assets/` | 로고(지구본)·아이콘·도장 질감, 지형 그림 `relief_korea.webp`·`relief_world.webp`(자연 지형 찾기에서만 불러옴) |
 | `tests/check_questions.js` | 문제 은행 점검(국토 지리·역사·특산물) |
-| `tests/*_test.js` | 자동 플레이 점검: play·fill·world·ime(한글 입력)·games(숨은 고장·여행·우리 고장 링크)·names(이름 알아듣기·모양 답하기·지도 이어 붙이기)·more_games(재편 뒤 새 게임들)·quiz(넷째 인자로 주제: quiz·histmap·product·local) |
+| `tests/*_test.js` | 자동 플레이 점검: play·fill·world·ime(한글 입력)·games(숨은 고장·여행·우리 고장 링크)·names(이름 알아듣기·모양 답하기·지도 이어 붙이기)·more_games(재편 뒤 새 게임들)·quiz(넷째 인자로 주제: quiz·histmap·product·local)·new_games·shell(로딩 화면·첫 화면·별·코스 64단계·지형 지도·키보드로 지도 고르기) |
 
 ## 출처
 - 우리나라 경계: 통계청 SGIS 행정동 경계를 [vuski/admdongkor](https://github.com/vuski/admdongkor)(MIT)가 정리한 ver20260701 자료를 가공
@@ -81,7 +86,11 @@
 - 수도: 외교부 국가·지역 정보 표기 / 기후: 기상청 평년값, WMO 1991~2020 평년값
 - 국기: [flag-icons](https://github.com/lipis/flag-icons)(MIT)
 - 세계 경계: [Natural Earth](https://www.naturalearthdata.com/)(퍼블릭 도메인) 한국 시각판 `ne_10m_admin_0_countries_kor`
+- 강줄기·봉우리 좌표: © [OpenStreetMap](https://www.openstreetmap.org/copyright) 기여자(ODbL) / 산맥 정의: 한국민족문화대백과
+- 지형 그림(높낮이): [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/)(Mapzen 고도 자료 묶음)
+- 아이콘: [Phosphor Icons](https://phosphoricons.com)(MIT)
 - 글꼴: Black Han Sans, Noto Sans KR(SIL OFL, Google Fonts)
+- 교육과정: 국가교육과정정보센터(NCIC) 2022 개정 사회과 교육과정 원문
 
 ## 배포 때 꼭 만들 것 (선생님 요청, 2026-12-10)
 지금은 기록이 모두 이 기기(브라우저)에만 남아요. 정식으로 배포할 때는 아래를 함께 만들어야 해요.
