@@ -1,12 +1,17 @@
 // 비교 놀이 두 가지
 //   bigger(어느 쪽이 더 넓을까): 두 곳 중 넓이(또는 인구)가 더 큰 쪽 고르기. 차이가 1.2배보다 작은 짝은 내지 않음
-//     세계 넓이: 지도 경계로 계산한 값(data/world.js의 km2). 우리나라 넓이·인구: data/stats.js(공식 통계, 출처는 그 파일)
+//     세계 넓이: 지도 경계로 계산한 값(data/world.js의 km2). 세계 인구: data/wpop.js(세계은행). 우리나라 넓이·인구: data/stats.js(공식 통계, 출처는 그 파일)
 //   dist(거리 어림하기): 두 곳 사이 직선거리를 보기 4개 중에서 고르기. 우리나라는 시군구 가운데끼리, 세계는 수도끼리(없으면 나라 가운데)
 (() => {
   const E = (window.ENGINES = window.ENGINES || {});
   const S = () => window.KSTATS || {};
+  // 세계 인구(세계은행, data/wpop.js). 없으면 null
+  const wpop = (c) => ((window.WPOP || {}).v || {})[c]?.[0] || null;
+  const WP_NOTE = window.WPOP ? `${WPOP.src} ${WPOP.year}년 자료` : "";
+  window.wpop = wpop; window.WP_NOTE = WP_NOTE;
   const fmtArea = (v) => (v >= 10000 ? `약 ${(v / 10000).toFixed(v >= 1e6 ? 0 : 1)}만 ㎢` : `약 ${Math.round(v).toLocaleString("ko-KR")}㎢`);
-  const fmtPop = (v) => (v >= 10000 ? `약 ${(v / 10000).toFixed(v >= 1e6 ? 0 : 1)}만 명` : `약 ${Math.round(v).toLocaleString("ko-KR")}명`);
+  const fmtPop = (v) => (v >= 1e8 ? `약 ${(v / 1e8).toFixed(v >= 1e9 ? 1 : 2).replace(/\.?0+$/, "")}억 명` : v >= 10000 ? `약 ${(v / 10000).toFixed(v >= 1e6 ? 0 : 1)}만 명` : `약 ${Math.round(v).toLocaleString("ko-KR")}명`);
+  window.fmtPop = fmtPop;
   // 두 곳을 A(주황)·B(파랑)로 칠하고 이름표
   function markAB(a, b) {
     elsOf(a.codes).forEach((e) => e.classList.add("here")); elsOf(b.codes).forEach((e) => e.classList.add("bside"));
@@ -23,11 +28,11 @@
   const lock = (right) => $("#ansOpts").querySelectorAll(".opt").forEach((b) => { b.disabled = true; if (+b.dataset.i === right) b.classList.add("right"); });
 
   // ───── 어느 쪽이 더 넓을까 ─────
-  const metric = () => (M.id === "world" ? "area" : G.metric || "area");
+  const metric = () => (G.metric === "pop" ? "pop" : "area"); // 색깔 지도 읽기의 "dens"가 남아 있어도 넓이로
   function itemsB() {
     const m = metric(), st = S();
     const val = (kind, key) => { const r = kind === "sido" ? (st.sido || {})[key] : (st.unit || {})[key]; return r ? (m === "pop" ? r.pop : r.km2) : null; };
-    if (M.id === "world") return (G.lv === 2 ? unitsOf(curGrp()) : M.units).filter((u) => isQuiz(u) && u.km2).map((u) => ({ key: u.c, name: u.n, codes: [u.c], x: u.x, y: u.y, val: u.km2 }));
+    if (M.id === "world") return (G.lv === 2 ? unitsOf(curGrp()) : M.units).map((u) => ({ key: u.c, name: u.n, codes: [u.c], x: u.x, y: u.y, val: m === "pop" ? wpop(u.c) : u.km2, q: isQuiz(u) })).filter((x) => x.q && x.val);
     if (G.lv === 1) return M.groups.filter(isQuiz).map((s) => ({ key: s.c, name: s.n, codes: unitsOf(s.c).map((u) => u.c), x: s.x, y: s.y, val: val("sido", s.n) })).filter((x) => x.val);
     return M.units.filter(isQuiz).map((u) => ({ key: u.c, name: dupLabel(u), codes: [u.c], x: u.x, y: u.y, val: val("unit", dupLabel(u)) })).filter((x) => x.val);
   }
@@ -37,7 +42,13 @@
     lvs: () => (M.id === "world" ? [2, 3] : S().unit ? [1, 3] : [1]),
     scope: () => metric(),
     menu(box) {
-      if (M.id === "world") { box.innerHTML = '<p class="hint">세계 나라의 넓이는 지도 경계로 계산한 값이라 공식 넓이와 조금 달라요.</p>'; return; }
+      if (M.id === "world") {
+        box.innerHTML = `<div><p class="label">무엇을 견줄까요?</p><div class="chips seg" id="metSeg"><button class="chip" data-m="area">넓이</button><button class="chip" data-m="pop" ${window.WPOP ? "" : "disabled"}>인구</button></div>
+          <p class="hint">${metric() === "pop" ? `인구: ${WP_NOTE}` : "세계 나라의 넓이는 지도 경계로 계산한 값이라 공식 넓이와 조금 달라요."}</p></div>`;
+        pressed($("#metSeg"), "m", metric());
+        $("#metSeg").onclick = (e) => { const b = e.target.closest("button"); if (b && !b.disabled) { G.metric = b.dataset.m; paintMenu(); } };
+        return;
+      }
       const st = S();
       box.innerHTML = `<div><p class="label">무엇을 견줄까요?</p><div class="chips seg" id="metSeg"><button class="chip" data-m="area">넓이</button><button class="chip" data-m="pop" ${st.sido ? "" : "disabled"}>인구</button></div>
         <p class="hint">${st.asOf ? `넓이: ${st.asOf.area} · 인구: ${st.asOf.pop}` : "우리나라 통계 자료를 준비 중이에요."}</p></div>`;

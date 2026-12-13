@@ -1,4 +1,5 @@
 <meta charset="utf-8">
+<script>document.documentElement.lang = "ko";</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>지도 마스터 코리아</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -273,6 +274,8 @@
 <script src="data/climate.js"></script>
 <script src="data/capitals.js"></script>
 <script src="data/stats.js"></script>
+<script src="data/wpop.js"></script>
+<script src="data/season.js"></script>
 <!-- 게임 엔진(본체 스크립트가 쓰는 함수만 정의) -->
 <script src="js/hot.js"></script>
 <script src="js/route.js"></script>
@@ -284,8 +287,10 @@
 <script src="js/latlon.js"></script>
 <script src="js/nbr.js"></script>
 <script src="js/compare.js"></script>
+<script src="js/choro.js"></script>
 <script src="js/puzzle.js"></script>
 <script src="js/climate.js"></script>
+<script src="js/season.js"></script>
 <script src="js/more.js"></script>
 <script src="data/spots.js"></script>
 <script src="js/spot.js"></script>
@@ -571,33 +576,35 @@ const KINDS = [
   { id: "pos", title: "위치", desc: "지도에서 찾아 눌러요" },
   { id: "name", title: "이름", desc: "이름을 쓰거나 맞혀요" },
   { id: "clue", title: "추리", desc: "단서를 모아 좁혀 가요" },
-  { id: "cmp", title: "비교", desc: "넓이·인구·거리·방위를 견줘요" },
+  { id: "cmp", title: "비교", desc: "넓이·인구·거리·방위를 견주고 자료 지도를 읽어요" },
   { id: "puz", title: "퍼즐", desc: "조각을 맞춰 지도를 완성해요" },
   { id: "day", title: "오늘의 문제", desc: "날마다 새로 나오는 문제" },
 ];
 const KD = ["korea", "dong", "world"];
 const GAMES = [
-  { id: "find", kind: "pos", engine: "name", atlases: KD, title: "이름 찾기", desc: "이름을 보고 지도에서 찾아요. 시도·시군구·읍면동, 세계 대륙·나라." },
-  { id: "quiz", kind: "pos", engine: "quiz", atlases: ["korea"], themed: true, title: "문제로 찾기", desc: "국토 지리·특산물·역사·우리 고장 문제를 읽고 지도에서 정답을 찾아요." },
+  { id: "find", kind: "pos", engine: "name", atlases: KD, title: "이름 찾기", desc: "이름을 보고 지도에서 찾아요. 시도부터 세계 나라까지." },
+  { id: "quiz", kind: "pos", engine: "quiz", atlases: ["korea"], themed: true, title: "문제로 찾기", desc: "지리·특산물·역사 문제를 읽고 지도에서 정답을 찾아요." },
   { id: "latlon", kind: "pos", engine: "latlon", atlases: ["korea", "world"], title: "위도·경도 찾기", desc: "위도와 경도를 보고 지도에서 그 자리를 콕 짚어요." },
-  { id: "spot", kind: "pos", engine: "spot", atlases: ["korea", "world"], title: "자연 지형 찾기", desc: "산·산맥·강·평야·바다·섬, 세계의 대양·사막·큰 강을 지도에서 짚어요." },
+  { id: "spot", kind: "pos", engine: "spot", atlases: ["korea", "world"], title: "자연 지형 찾기", desc: "산·강·평야·바다, 세계의 대양과 사막을 지도에서 짚어요." },
   { id: "nbr", kind: "pos", engine: "nbr", atlases: KD, lvs: () => (M.id === "world" ? [2, 3] : [1, 2, 3]), title: "이웃 모두 찾기", desc: "한 곳과 맞닿은 이웃을 지도에서 모두 찾아요." },
   { id: "fill", kind: "name", engine: "fill", atlases: KD, title: "빈 지도 채우기", desc: "생각나는 이름을 써서 빈 지도를 모두 채워요." },
-  { id: "shape", kind: "name", engine: "name", clue: "shape", atlases: KD, title: "모양 보고 맞히기", desc: "땅 모양만 보고 어디인지 맞혀요. 지도에서 찾기·보기 고르기·이름 쓰기." },
+  { id: "shape", kind: "name", engine: "name", clue: "shape", atlases: KD, title: "모양 보고 맞히기", desc: "땅 모양만 보고 어디인지 맞혀요." },
   { id: "where", kind: "name", engine: "name", clue: "where", atlases: KD, title: "칠한 곳 이름 맞히기", desc: "지도에 칠한 곳이 어디인지 이름을 고르거나 써요." },
   { id: "flagpick", kind: "name", engine: "flagpick", atlases: ["world"], title: "국기 고르기", desc: "지도에 칠한 나라의 국기를 보기 4개 중에서 골라요." },
   { id: "flag", kind: "name", engine: "name", clue: "flag", atlases: ["world"], lvs: () => [2, 3], title: "국기 보고 맞히기", desc: "국기를 보고 어느 나라인지 맞혀요." },
   { id: "capital", kind: "name", engine: "name", clue: "capital", atlases: ["world"], lvs: () => [2, 3], title: "수도 보고 맞히기", desc: "수도 이름을 보고 어느 나라인지 맞혀요." },
   { id: "rush", kind: "pos", engine: "rush", atlases: KD, note: (log) => `60초 동안 ${log.filter((l) => l.ok).length}곳을 찾았어요!${log.some((l) => !l.ok) ? ` (넘긴 곳 ${log.filter((l) => !l.ok).length}곳)` : ""}`, title: "60초 빨리 찾기", desc: "60초 동안 나오는 이름을 지도에서 최대한 많이 찾아요." },
   { id: "hot", kind: "clue", engine: "hot", atlases: KD, title: "숨은 고장 찾기", desc: "누른 곳이 숨은 곳과 가까울수록 붉게, 멀수록 파랗게 칠해져요." },
-  { id: "route", kind: "clue", engine: "route", atlases: KD, lvs: () => (M.id === "world" ? [2, 3] : [1, 2, 3]), title: "이웃 따라 여행", desc: "맞닿은 곳만 지나서 목적지까지 가요. 짧은 길일수록 점수가 높아요." },
+  { id: "route", kind: "clue", engine: "route", atlases: KD, lvs: () => (M.id === "world" ? [2, 3] : [1, 2, 3]), title: "이웃 따라 여행", desc: "맞닿은 곳만 지나서 목적지까지 가요. 짧을수록 점수가 높아요." },
   { id: "climate", kind: "clue", engine: "climate", atlases: ["korea", "world"], title: "기후 그래프 보고 찾기", desc: "기온·강수량 그래프를 보고 어느 도시인지 지도에서 찾아요." },
+  { id: "season", kind: "clue", engine: "season", atlases: ["korea"], title: "계절과 날씨", desc: "기상청 자료 그래프를 읽고 계절별 날씨와 자연재해를 알아봐요." },
   { id: "bigger", kind: "cmp", engine: "bigger", atlases: ["korea", "world"], title: "어느 쪽이 더 넓을까", desc: "두 곳 중 더 넓은 곳, 사람이 더 많은 곳을 골라요." },
   { id: "dist", kind: "cmp", engine: "dist", atlases: ["korea", "world"], title: "거리 어림하기", desc: "두 곳 사이 직선거리가 약 몇 km인지 어림해요." },
   { id: "order", kind: "cmp", engine: "order", atlases: ["korea", "world"], title: "순서대로 놓기", desc: "네 곳을 넓이나 인구가 큰 차례로 줄 세워요." },
+  { id: "choro", kind: "cmp", engine: "choro", atlases: ["korea", "world"], title: "색깔 지도 읽기", desc: "인구를 색으로 나타낸 지도를 범례와 함께 읽어요." },
   { id: "dir", kind: "cmp", engine: "dir", atlases: ["korea", "world"], title: "방위 맞히기", desc: "한 곳에서 보면 다른 곳이 어느 쪽인지 4방위·8방위로 골라요." },
   { id: "cont", kind: "name", engine: "cont", atlases: ["world"], title: "어느 대륙일까", desc: "지도에 칠한 나라가 6대륙 중 어디에 있는지 골라요." },
-  { id: "hemi", kind: "name", engine: "hemi", atlases: ["world"], title: "어느 반구일까", desc: "적도·본초 자오선을 보고 칠한 나라가 북반구·남반구(동반구·서반구)인지 골라요." },
+  { id: "hemi", kind: "name", engine: "hemi", atlases: ["world"], title: "어느 반구일까", desc: "칠한 나라가 적도와 본초 자오선의 어느 쪽에 있는지 골라요." },
   { id: "belong", kind: "name", engine: "cont", atlases: ["korea"], title: "어느 시도일까", desc: "지도에 칠한 시군구가 어느 시도에 속하는지 골라요." },
   { id: "era", kind: "hist", icon: "clue", engine: "era", atlases: ["korea"], title: "어느 시대일까", desc: "유적·사건 이름과 지도 속 자리를 보고 일곱 시대 중 언제인지 골라요." },
   { id: "odd", kind: "hist", icon: "clue", engine: "odd", atlases: ["korea"], title: "시대가 다른 하나", desc: "역사의 현장 넷 가운데 시대가 다른 하나를 골라요. 셋은 같은 시대예요." },
@@ -645,7 +652,7 @@ const starRow = (n, cls = "") => `<span class="starrow ${cls}" role="img" aria-l
 
 // ── 첫 화면(허브) ──
 // 게임 아이콘(Phosphor)과 놀이 묶음 색. 새 게임을 넣을 때 여기에 아이콘 이름 하나만 더하면 됨(tools/icons/build.py의 NAMES에도)
-const GICON = { find: "magnifying-glass", quiz: "chat-circle-text", latlon: "crosshair", spot: "mountains", nbr: "circles-three-plus", fill: "pencil-simple-line", shape: "polygon", where: "paint-bucket",
+const GICON = { choro: "palette", season: "cloud-lightning", find: "magnifying-glass", quiz: "chat-circle-text", latlon: "crosshair", spot: "mountains", nbr: "circles-three-plus", fill: "pencil-simple-line", shape: "polygon", where: "paint-bucket",
   flagpick: "flag-banner", flag: "flag", capital: "bank", rush: "timer", hot: "thermometer-hot", route: "path", climate: "cloud-sun", bigger: "scales", dist: "ruler", order: "sort-ascending", dir: "compass",
   cont: "globe-hemisphere-east", hemi: "circle-half", belong: "tree-structure", era: "hourglass-medium", odd: "detective", timeline: "calendar-dots", puzzle: "puzzle-piece", daily: "calendar-star" };
 const TAB_ICON = { play: "map-trifold", course: "books", hist: "scroll" };
@@ -705,7 +712,7 @@ function paintCourses() {
       <ol class="steps">${c.steps.map((st, i) => { const g = gameBy[st.g], ok = g && ready(g), dn = done[c.id + "." + i]; return `<li><button class="step${dn ? " done" : ""}" data-c="${c.id}" data-i="${i}" ${ok ? "" : "disabled"}>
         <span class="step-n" aria-hidden="true">${dn ? icon("check") : i + 1}</span><b>${st.t}</b><span>${g ? g.title : ""}${ok ? "" : " · 준비 중"}${dn ? " · 해 봤어요" : ""}</span></button></li>`; }).join("")}</ol>
       ${c.more ? `<div class="course-more"><p>더 해 보기 <small>교과서 밖까지 넓혀 보고 싶을 때</small></p><ul>${c.more.map((st, i) => { const g = gameBy[st.g], ok = g && ready(g); return `<li><button class="step more" data-c="${c.id}" data-m="${i}" ${ok ? "" : "disabled"}>${icon("plus")}<b>${st.t}</b></button></li>`; }).join("")}</ul></div>` : ""}</article>`; }).join("")}</div></section>`).join("")
-    + `<section class="term teacher"><h3 class="term-h">선생님 도구</h3><div class="gtiles">${tile(gameBy.quiz, "theme=local", { title: "우리 고장 문제 만들기", desc: "우리 고장 문제를 시군구·읍면동 지도로 만들고, 링크 하나로 학생에게 나눠 줘요.", meta: "문제 만들기 · 링크 나누기", stars: false, icon: `<span class="gicon" data-k="teach" aria-hidden="true">${icon("chalkboard-teacher")}</span>` })}</div>
+    + `<section class="term teacher"><h3 class="term-h">선생님 도구</h3><div class="gtiles">${tile(gameBy.quiz, "theme=local", { title: "우리 고장 문제 만들기", desc: "우리 고장 문제를 만들어 링크로 학생에게 나눠 줘요.", meta: "문제 만들기 · 링크 나누기", stars: false, icon: `<span class="gicon" data-k="teach" aria-hidden="true">${icon("chalkboard-teacher")}</span>` })}</div>
       <p class="hint">설정 화면의 '같이 하기 → 두 팀 대결'을 고르면 전자칠판 한 화면에서 두 팀이 번갈아 풀어요.</p></section>`;
 }
 // 역사 탐방: 시대 익히기 게임 3가지 + 시대별 역사의 현장(문제로 찾기 · 역사 주제)
@@ -926,6 +933,7 @@ function preview() {
     home = boxOf(unitsOf(curGrp()).map((u) => u.el));
   } else home = { x: 0, y: 0, width: M.w, height: M.h };
   fitHome();
+  if (ENG().preview) ENG().preview(); // 색깔 지도처럼 설정 화면에서 지도를 미리 칠하는 게임
 }
 
 // ───────── 문제 만들기 ─────────
@@ -1162,7 +1170,7 @@ function stampResult(ratio) {
   // 별: 90% 넘으면 3개, 60% 넘으면 2개, 끝까지 하면 1개. 이 게임에서 받은 가장 많은 별을 기록(첫 화면에 보임)
   const r = recPlay(G.game, ratio);
   box.setAttribute("aria-label", `별 ${r.stars}개`);
-  box.innerHTML = [0, 1, 2].map((i) => `<span class="rstar${i < r.stars ? " on" : ""}" style="--i:${i}">${icon("star")}</span>`).join("") + (r.up ? '<span class="newrec">별 기록 갱신!</span>' : "");
+  box.innerHTML = [0, 1, 2].map((i) => `<span class="rstar${i < r.stars ? " on" : ""}" style="--i:${i}">${icon("star")}</span>`).join("") + (r.up ? '<span class="newrec">별 기록 갱신</span>' : "");
   if (!matchMedia("(prefers-reduced-motion: reduce)").matches) for (let i = 0; i < r.stars; i++) setTimeout(() => sfx.star(i), 350 + i * 260);
 }
 function resultLabels(unit, first, ok, best, review) {

@@ -8,7 +8,7 @@
   const S = () => window.KSTATS || {};
   const rnd = (a) => a[(Math.random() * a.length) | 0];
   const fmtArea = (v) => (v >= 10000 ? `약 ${(v / 10000).toFixed(v >= 1e6 ? 0 : 1)}만 ㎢` : `약 ${Math.round(v).toLocaleString("ko-KR")}㎢`);
-  const fmtPop = (v) => (v >= 10000 ? `약 ${(v / 10000).toFixed(v >= 1e6 ? 0 : 1)}만 명` : `약 ${Math.round(v).toLocaleString("ko-KR")}명`);
+  const fmtPop = (v) => (v >= 1e8 ? `약 ${(v / 1e8).toFixed(v >= 1e9 ? 1 : 2).replace(/\.?0+$/, "")}억 명` : v >= 10000 ? `약 ${(v / 10000).toFixed(v >= 1e6 ? 0 : 1)}만 명` : `약 ${Math.round(v).toLocaleString("ko-KR")}명`);
   const optsBox = (html, onClick) => {
     $("#ansBox").hidden = false; $("#ansType").hidden = true; $("#ansOpts").hidden = false;
     $("#ansOpts").innerHTML = html; $("#ansOpts").onclick = (e) => { const b = e.target.closest("button"); if (b && !b.disabled && G.on && !busy) onClick(b); };
@@ -91,11 +91,11 @@
 
   // ───── 순서대로 놓기 ─────
   const ordScope = () => (M.id === "world" ? "unit" : G.ordScope || "sido");
-  const ordMetric = () => (M.id === "world" ? "area" : G.metric || "area");
+  const ordMetric = () => (G.metric === "pop" ? "pop" : "area");
   function ordItems() {
     const st = S(), m = ordMetric(), pop = m === "pop";
     return places(ordScope()).map((p) => {
-      if (M.id === "world") return { ...p, val: p.km2 };
+      if (M.id === "world") return { ...p, val: pop ? wpop(p.codes[0]) : p.km2 };
       const r = ordScope() === "sido" ? (st.sido || {})[p.name] : (st.unit || {})[p.name];
       return { ...p, val: r ? (pop ? r.pop : r.km2) : null };
     }).filter((p) => p.val);
@@ -105,7 +105,10 @@
     rounds: 6, free: true, fresh: true, wait: true, unitWord: "문제", ready: () => true,
     scope: () => `${ordScope()}${ordMetric()}`,
     menu(box) {
-      if (M.id === "world") { box.innerHTML = '<p class="hint">세계 나라의 넓이는 지도 경계로 계산한 값이라 공식 넓이와 조금 달라요.</p>'; return; }
+      if (M.id === "world") {
+        const w = seg("ordMet", "무엇으로 줄 세울까요?", [["area", "넓이"], ["pop", "인구"]], ordMetric(), (v) => (G.metric = v));
+        box.innerHTML = w.h + `<p class="hint">${ordMetric() === "pop" ? `인구: ${WP_NOTE}` : "세계 나라의 넓이는 지도 경계로 계산한 값이라 공식 넓이와 조금 달라요."}</p>`; w.bind(); return;
+      }
       const st = S();
       const a = seg("ordMet", "무엇으로 줄 세울까요?", [["area", "넓이"], ["pop", "인구"]], ordMetric(), (v) => (G.metric = v));
       const b = seg("ordScopeSeg", "어디끼리 견줄까요?", [["sido", "시도"], ["unit", "시군구"]], ordScope(), (v) => (G.ordScope = v));

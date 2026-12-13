@@ -47,7 +47,7 @@
     $("#pAsk").textContent = "그래프를 읽고, 지도의 도시 가운데 어느 곳인지 그곳을 눌러요.";
     pins(); fitHome();
   }
-  return { rounds: 8, fresh: true, pool, ask, ready: () => (window.CLIMATE || []).length > 0, unitWord: "문제",
+  return { rounds: 8, fresh: true, pool, ask, chart, where, ready: () => (window.CLIMATE || []).length > 0, unitWord: "문제",
     groupsLabel: (q) => q.label,
     how: "문제 카드의 그래프에서 막대는 달마다 내린 비의 양(mm), 선은 달마다의 평균 기온(℃)이에요. 그래프를 읽고 지도에 점으로 표시한 도시 가운데 어느 곳인지 골라 그 도시가 있는 곳을 눌러요. 한 문제에 기회는 세 번이에요. 값은 1991~2020년 평년값이에요." };
 })();
