@@ -10,7 +10,7 @@ const U = "http://localhost:8140/index.html";
 // 게임 설정 · 푸는 방법(kind)
 const GAMES = [
   ["#find?atlas=korea&lv=1", "grp"], ["#find?atlas=korea&lv=3", "grp"], ["#find?atlas=world&lv=1", "grp"], ["#find?atlas=world&lv=3", "grp"], ["#find?atlas=dong11&lv=2", "grp"],
-  ["#quiz?theme=geo", "grp"], ["#quiz?theme=hist", "grp"], ["#quiz?theme=product", "grp"], ["#daily", "grp"],
+  ["#quiz?theme=geo", "grp"], ["#quiz?theme=world", "grp"], ["#quiz?theme=hist", "grp"], ["#quiz?theme=product", "grp"], ["#daily", "grp"],
   ["#shape?atlas=korea&lv=1&ans=map", "grp"], ["#shape?atlas=world&lv=3&ans=map", "grp"], ["#flag?atlas=world&lv=2&ans=map", "grp"], // 칠한 곳 이름 맞히기는 지도로 답하는 방식이 없음(보기·쓰기만)
   ["#nbr?atlas=korea&lv=1", "nbr"], ["#nbr?atlas=world&lv=3", "nbr"],
   ["#climate?atlas=korea", "grp"], ["#climate?atlas=world", "grp"],
