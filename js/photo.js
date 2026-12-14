@@ -9,7 +9,7 @@ const histPhoto = (id) => (id && window.HIST_PHOTO ? window.HIST_PHOTO[id] : nul
 //   core ask()가 문제마다 showPhoto(null)로 먼저 지움(앞 문제 사진이 남지 않게)
 function showPhoto(id, o = {}) {
   const f = $("#pPhoto"), img = $("#pPhotoImg"), p = histPhoto(id);
-  f.classList.remove("zoom", "small"); $("#pPhotoBtn").setAttribute("aria-expanded", "false");
+  f.classList.remove("small"); closePhotoBox();
   if (!p) { f.hidden = true; img.removeAttribute("src"); $("#pPhotoCap").textContent = ""; return; }
   f.hidden = false; f.dataset.id = id;
   img.src = HIST_PHOTO_DIR + p.f;
@@ -20,9 +20,21 @@ function photoCap(id, name) {
   $("#pPhotoImg").alt = name ? p.w : "역사 사진(무엇인지 맞혀 보세요)";
   $("#pPhotoCap").innerHTML = `${name ? `<b>${esc(p.w)}</b> ` : ""}<a href="${esc(p.u)}" target="_blank" rel="noopener">사진: ${esc(p.by)} · ${esc(p.lic)}</a>`;
 }
+// 사진 크게 보기: 화면 전체를 어둡게 하고 가운데에 사진을 크게. 설명·출처는 문제 칸과 같게(답하기 전이면 이름은 숨김)
+//   주의: 문제 칸 안에서 키우던 예전 방식은 class "zoom"이 지도 확대 단추(.zoom)의 위치 규칙과 겹쳐 사진이 칸 밖으로 튀어나왔음
+function openPhotoBox() {
+  const d = $("#photoBox"); if (!d || d.open || $("#pPhoto").hidden) return;
+  $("#photoBoxImg").src = $("#pPhotoImg").src; $("#photoBoxImg").alt = $("#pPhotoImg").alt;
+  $("#photoBoxCap").innerHTML = $("#pPhotoCap").innerHTML;
+  d.showModal(); $("#photoBoxClose").focus();
+}
+function closePhotoBox() { const d = $("#photoBox"); if (d && d.open) d.close(); }
 document.addEventListener("DOMContentLoaded", () => {
-  // 사진을 누르면 크게(다시 누르면 작게)
-  $("#pPhotoBtn").onclick = () => { const z = $("#pPhoto").classList.toggle("zoom"); $("#pPhotoBtn").setAttribute("aria-expanded", String(z)); };
+  $("#pPhotoBtn").onclick = openPhotoBox;
+  $("#photoBoxClose").onclick = closePhotoBox;
+  // 사진·바깥(어두운 곳)을 눌러도 닫힘. 출처 링크는 그대로 열림
+  $("#photoBox").onclick = (e) => { if (!e.target.closest("a")) closePhotoBox(); };
+  $("#photoBox").addEventListener("close", () => { if (!$("#pPhoto").hidden) $("#pPhotoBtn").focus({ preventScroll: true }); });
 });
 
 // 사진으로 보는 역사: 역사의 현장 사진을 보고 이름(보기 넷) 또는 시대(일곱 시대)를 고르기. 답하면 지도에 그 자리가 나옴

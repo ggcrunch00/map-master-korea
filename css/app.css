@@ -454,11 +454,25 @@ h1, h2, h3, .prompt .name { text-wrap: balance; }
 .cont-opts.wide { grid-template-columns: 1fr; }
 /* 역사 사진: 문제 칸 안. 세로 사진도 잘리지 않게 contain. 누르면 크게 */
 .pphoto { margin: 10px 0 0; }
-.pphoto-btn { display: block; width: 100%; padding: 0; border: 0; border-radius: 10px; overflow: hidden; background: rgb(255 255 255 / .08); cursor: zoom-in; }
+.pphoto-btn { position: relative; display: block; width: 100%; padding: 0; border: 0; border-radius: 10px; overflow: hidden; background: rgb(255 255 255 / .08); cursor: zoom-in; }
 .pphoto img { display: block; width: 100%; height: clamp(120px, 24vh, 220px); object-fit: contain; }
-.pphoto.zoom .pphoto-btn { cursor: zoom-out; }
-.pphoto.zoom img { height: min(70vh, 520px); }
+.pphoto-hint { position: absolute; right: 6px; bottom: 6px; display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px 3px 6px; border-radius: 999px; background: rgb(0 0 0 / .6); color: #fff; font-size: 0.75rem; font-weight: 700; line-height: 1.2; pointer-events: none; }
+.pphoto-hint .ic { width: 14px; height: 14px; }
+.pphoto-btn:focus-visible { outline: 3px solid var(--accent, #e0592a); outline-offset: 2px; }
 .pphoto figcaption { font-size: 0.75rem; line-height: 1.4; margin-top: 4px; opacity: 0.8; word-break: keep-all; }
 .pphoto figcaption b { font-weight: 700; }
 .pphoto figcaption a { color: inherit; }
-@media (max-width: 760px) { .pphoto { margin-top: 8px; } .pphoto img { height: clamp(84px, 14dvh, 130px); } .pphoto.small img { height: clamp(70px, 10dvh, 100px); } .pphoto.zoom img { height: 40dvh; } }
+@media (max-width: 760px) { .pphoto { margin-top: 8px; } .pphoto img { height: clamp(84px, 14dvh, 130px); } .pphoto.small img { height: clamp(70px, 10dvh, 100px); } }
+/* 사진 크게 보기(전체 화면 창). 이름표는 .zoom(지도 확대 단추)과 겹치지 않게 lightbox로 */
+.lightbox { padding: 0; border: 0; background: transparent; max-width: 100vw; max-height: 100dvh; width: 100vw; height: 100dvh; margin: 0; overflow: hidden; }
+.lightbox[open] { display: flex; align-items: center; justify-content: center; }
+.lightbox::backdrop { background: rgb(10 14 18 / .88); }
+.lightbox figure { margin: 0; padding: 56px 16px 16px; display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 100%; max-height: 100%; cursor: zoom-out; }
+.lightbox img { display: block; max-width: min(100%, 960px); max-height: calc(100dvh - 140px); width: auto; height: auto; object-fit: contain; border-radius: 12px; box-shadow: 0 10px 40px rgb(0 0 0 / .5); background: #222; }
+.lightbox figcaption { color: #f2f2f2; font-size: 0.9375rem; line-height: 1.5; text-align: center; max-width: 720px; word-break: keep-all; }
+.lightbox figcaption b { display: block; font-size: 1.0625rem; margin-bottom: 2px; }
+.lightbox figcaption a { color: #cfe3ff; }
+.lb-close { position: fixed; top: max(12px, env(safe-area-inset-top, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); width: 48px; height: 48px; border-radius: 50%; border: 0; background: rgb(255 255 255 / .16); color: #fff; display: grid; place-items: center; cursor: pointer; }
+.lb-close .ic { width: 26px; height: 26px; }
+.lb-close:hover { background: rgb(255 255 255 / .28); }
+.lb-close:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }

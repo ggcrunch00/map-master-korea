@@ -162,7 +162,7 @@
       <div class="prompt" aria-live="polite">
         <p class="sub" id="pSub"></p>
         <p class="name" id="pName"></p>
-        <figure class="pphoto" id="pPhoto" hidden><button class="pphoto-btn" id="pPhotoBtn" type="button" aria-label="사진 크게 보기" aria-expanded="false"><img id="pPhotoImg" alt="" decoding="async"></button><figcaption id="pPhotoCap"></figcaption></figure>
+        <figure class="pphoto" id="pPhoto" hidden><button class="pphoto-btn" id="pPhotoBtn" type="button" aria-label="사진 크게 보기" aria-haspopup="dialog"><img id="pPhotoImg" alt="" decoding="async"><span class="pphoto-hint" aria-hidden="true"><svg class="ic"><use href="#i-magnifying-glass"/></svg>크게 보기</span></button><figcaption id="pPhotoCap"></figcaption></figure>
         <p class="ask" id="pAsk">어디에 있을까요? 지도에서 눌러요.</p>
         <div class="tries" id="tries" aria-label="남은 기회"><i></i><i></i><i></i><span id="triesT">기회 3번</span></div>
         <div id="ansBox" class="ans-box" hidden>
@@ -267,6 +267,11 @@
       <button class="icon-btn" id="zFit" aria-label="전체 보기"><svg class="ic" aria-hidden="true"><use href="#i-corners-out"/></svg></button>
     </div>
   </main>
+  <!-- 사진 크게 보기: 화면 가운데 큰 사진. 닫기 단추·바깥·사진 누르기·Esc로 닫힘 -->
+  <dialog class="lightbox" id="photoBox" aria-label="사진 크게 보기">
+    <figure><img id="photoBoxImg" alt=""><figcaption id="photoBoxCap"></figcaption></figure>
+    <button class="lb-close" id="photoBoxClose" type="button" aria-label="닫기"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </dialog>
 </div>
 
 <script src="data/korea.js"></script>
@@ -1177,7 +1182,7 @@ function endRound(r) {
 $("#skipBtn").onclick = () => { if (!G.on || busy) return; if (ENG().skip) return ENG().skip(); tries = 3; paintTries(); sfx.no(); miss(); };
 $("#quitBtn").onclick = () => { if (G.on) finish(true); };
 $("#nextBtn").onclick = () => { if (G.on && busy) { gTags.innerHTML = ""; next(); } };
-document.addEventListener("keydown", (e) => { if (e.defaultPrevented || e.target === svg) return; if (e.key === "Enter" && !$("#nextBtn").hidden && G.on) { e.preventDefault(); $("#nextBtn").click(); } });
+document.addEventListener("keydown", (e) => { if (e.defaultPrevented || e.target === svg || $("#photoBox").open) return; if (e.key === "Enter" && !$("#nextBtn").hidden && G.on) { e.preventDefault(); $("#nextBtn").click(); } });
 function next() { qi++; if (qi >= Q.length) finish(); else ask(); }
 
 // 결과의 '다시 볼 곳' 한 줄: 이름 · 상태 배지 · 지도로 가는 표시. 누른 줄은 aria-current로 표시
