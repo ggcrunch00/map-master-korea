@@ -452,3 +452,13 @@ h1, h2, h3, .prompt .name { text-wrap: balance; }
 .figs div { display: grid; gap: 2px; padding: 12px 8px; border-radius: 10px; background: rgb(255 255 255 / .1); text-align: center; }
 .figs b { font-family: var(--display); font-size: 1.75rem; line-height: 1.1; } .figs span { font-size: 0.8125rem; opacity: .85; }
 .cont-opts.wide { grid-template-columns: 1fr; }
+/* 역사 사진: 문제 칸 안. 세로 사진도 잘리지 않게 contain. 누르면 크게 */
+.pphoto { margin: 10px 0 0; }
+.pphoto-btn { display: block; width: 100%; padding: 0; border: 0; border-radius: 10px; overflow: hidden; background: rgb(255 255 255 / .08); cursor: zoom-in; }
+.pphoto img { display: block; width: 100%; height: clamp(120px, 24vh, 220px); object-fit: contain; }
+.pphoto.zoom .pphoto-btn { cursor: zoom-out; }
+.pphoto.zoom img { height: min(70vh, 520px); }
+.pphoto figcaption { font-size: 0.75rem; line-height: 1.4; margin-top: 4px; opacity: 0.8; word-break: keep-all; }
+.pphoto figcaption b { font-weight: 700; }
+.pphoto figcaption a { color: inherit; }
+@media (max-width: 760px) { .pphoto img { height: clamp(96px, 17dvh, 150px); } .pphoto.zoom img { height: 40dvh; } }

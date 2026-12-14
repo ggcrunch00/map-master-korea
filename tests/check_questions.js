@@ -7,7 +7,10 @@ require("../data/korea.js");
 require("../data/geo.js");
 require("../data/history.js");
 require("../data/products.js");
-const M = window.ATLAS.korea;
+require("../data/worldq.js");
+require("../data/photos.js");
+const KR = window.ATLAS.korea; delete window.ATLAS; require("../data/world.js"); const WD = window.ATLAS.world; window.ATLAS.korea = KR;
+const M = KR;
 const sidoNames = new Set(M.groups.map((s) => s.n));
 const shortOf = Object.fromEntries(M.groups.map((s) => [s.c, s.short]));
 const byName = {};
@@ -44,7 +47,7 @@ function checkBank(name, list, catKey, cats, fields) {
   const cnt = {}; list.forEach((q) => (cnt[q[catKey]] = (cnt[q[catKey]] || 0) + 1));
   console.log(`${name} ${list.length}개`, cnt);
 }
-checkBank("국토 지리 문제", window.GEO_Q, "cat", ["산·강·호수", "바다·섬·갯벌", "도시·행정", "가장 ~한 곳"], ["q", "k", "ex"]);
+checkBank("국토 지리 문제", window.GEO_Q, "cat", ["국토의 끝", "산·강·호수", "바다·섬·갯벌", "도시·행정", "교통·산업", "가장 ~한 곳"], ["q", "k", "ex"]);
 checkBank("역사의 현장", window.HIST_Q, "era", ["선사", "삼국·가야", "남북국", "고려", "조선", "개항·일제 강점기", "광복 이후"], ["q", "k", "ex", "y"]);
 for (const q of window.HIST_Q) for (const a of q.a) {
   const base = a.split(" ").pop().replace(/(시|군|구|광역시|특별시|특별자치도|통합특별시)$/, "");
@@ -52,5 +55,27 @@ for (const q of window.HIST_Q) for (const a of q.a) {
 }
 checkBank("특산물", window.PRODUCTS, "kind", ["곡물", "과일", "채소", "인삼·약초", "차", "축산", "수산", "가공식품", "임산물"], ["n", "ex"]);
 for (const p of window.PRODUCTS) if (!/^\S+ \S/.test(p.n)) err(p, "이름은 '고장 품목' 꼴이어야 해요: " + p.n);
+// 세계 지리: 정답이 세계 지도의 대륙(sido) 또는 문제로 내는 나라(unit)인지
+const W = window.WORLD_Q || [], wCont = new Set(WD.groups.map((g) => g.n)), wUnit = new Set(WD.units.filter((u) => u.quiz !== false).map((u) => u.n));
+for (const q of W) {
+  if (ids.has(q.id)) err(q, "번호가 겹쳐요"); ids.add(q.id);
+  for (const k of ["q", "k", "ex", "cat"]) if (!q[k]) err(q, k + " 이(가) 비었어요");
+  if (!Array.isArray(q.a) || !q.a.length) { err(q, "정답이 없어요"); continue; }
+  if (q.all && q.a.length < 2) err(q, "all은 정답이 2곳 이상일 때만");
+  for (const a of q.a) if (!(q.lv === "sido" ? wCont : wUnit).has(a)) err(q, `세계 지도에 없는 ${q.lv === "sido" ? "대륙" : "나라"}: ${a}`);
+}
+{ const cnt = {}; W.forEach((q) => (cnt[q.cat] = (cnt[q.cat] || 0) + 1)); console.log(`세계 지리 ${W.length}개`, cnt); }
+// 역사 사진: 문제가 있는지, 파일이 있는지, 배포해도 되는 이용 허락인지
+const fs = require("fs"), path = require("path");
+const LIC = /^(Public domain|PD|CC0|CC BY( \d\.\d)?|CC BY-SA( \d\.\d)?|KOGL Type 1)/i;
+const histIds = new Set(window.HIST_Q.map((q) => q.id));
+for (const [id, p] of Object.entries(window.HIST_PHOTO || {})) {
+  const q = { id: "사진 " + id };
+  if (!histIds.has(id)) err(q, "이 번호의 역사 문제가 없어요");
+  if (!fs.existsSync(path.join(__dirname, "../img/hist", p.f))) err(q, "사진 파일이 없어요: " + p.f);
+  if (!LIC.test(p.lic) || /NC|ND/.test(p.lic)) err(q, "배포하기 어려운 이용 허락: " + p.lic);
+  if (!p.by || !p.u || !p.w) err(q, "찍은 사람·원본 주소·설명이 필요해요");
+}
+console.log(`역사 사진 ${Object.keys(window.HIST_PHOTO || {}).length}장`);
 console.log(bad ? `문제 ${bad}건 — 고쳐 주세요` : "모두 통과");
 process.exit(bad ? 1 : 0);

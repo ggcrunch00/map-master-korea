@@ -24,7 +24,7 @@ function localBank() {
 }
 const localScope = () => curPack().id + ".";
 // 꾸러미가 쓰는 지도: 우리나라(시군구) 또는 시도 하나의 읍면동
-const themeAtlas = () => (G.theme === "local" ? curPack().atlas || "korea" : "korea");
+const themeAtlas = () => (G.theme === "local" ? curPack().atlas || "korea" : G.theme === "world" ? "world" : "korea");
 const packAtlasName = (p) => { const a = p.atlas || "korea"; if (a === "korea") return "시군구"; const d = (typeof DONG_SIDO !== "undefined" ? DONG_SIDO : []).find(([c]) => "dong" + c === a); return (d ? d[1] : "") + " 읍면동"; };
 
 // ── 링크에 담기(압축 + base64url) ──

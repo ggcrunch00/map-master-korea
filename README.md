@@ -46,7 +46,7 @@
 | (역사 탐방) | 시대가 다른 하나 `#odd` | 우리나라 | 역사의 현장 넷 중 시대가 다른 하나 고르기(셋은 같은 시대, 다른 하나는 두 시대 넘게 떨어진 시대) |
 
 같이 하기: 이름 찾기·문제로 찾기·단서 게임·오늘의 문제는 **두 팀 대결**(문제마다 번갈아, 전자칠판 한 화면)도 돼요.
-새 게임은 `index.html`의 `GAMES` 목록에 한 줄을 더하면 그 놀이 묶음에 나타나요. 디자인 원칙은 `DESIGN.md`.
+새 게임은 `index.html`의 `GAMES` 목록에 한 줄을 더하면 그 놀이 묶음에 나타나요. 디자인 원칙은 `DESIGN.md`, **새 게임을 만들 때 주의점(지금까지 나온 버그와 막는 규칙, 확인 목록)은 `DEVNOTES.md`**.
 
 ## 지도집 구조
 우리나라와 세계 지도는 같은 꼴(`window.ATLAS.<이름>`)이에요: 묶음(`groups`: 시도·대륙) → 단위(`units`: 시군구·나라), 경계선(`uline`, `sline`). 경위선(`grat`)도 들어 있지만 기본 지도에는 그리지 않아요(나중에 위도·경도 게임에서 씀).
@@ -82,7 +82,7 @@
 | `tools/` | 지도집 만들기(`make_map.sh`, `make_world.sh`, `make_dong.sh` 등), 로고 원본(`tools/logo/`), 아이콘 묶음(`tools/icons/`), 지형 그림(`tools/relief/`) |
 | `assets/` | 로고(지구본)·아이콘·도장 질감, 지형 그림 `relief_korea.webp`·`relief_world.webp`(자연 지형 찾기에서만 불러옴) |
 | `tests/check_questions.js` | 문제 은행 점검(국토 지리·역사·특산물) |
-| `tests/*_test.js` | 자동 플레이 점검: play·fill·world·ime(한글 입력)·games(숨은 고장·여행·우리 고장 링크)·names(이름 알아듣기·모양 답하기·지도 이어 붙이기)·more_games(재편 뒤 새 게임들)·quiz(넷째 인자로 주제: quiz·histmap·product·local)·new_games·data_games(색깔 지도 읽기·계절과 날씨)·options(보기를 쓰는 게임 41가지를 한 페이지에서 섞어 이어 하며 보기가 눌리는지, 약 15분)·shell(로딩 화면·첫 화면·별·코스 64단계·지형 지도·키보드로 지도 고르기) |
+| `tests/*_test.js` | 자동 플레이 점검: play·fill·world·ime(한글 입력)·games(숨은 고장·여행·우리 고장 링크)·names(이름 알아듣기·모양 답하기·지도 이어 붙이기)·more_games(재편 뒤 새 게임들)·quiz(넷째 인자로 주제: quiz·histmap·product·local)·new_games·data_games(색깔 지도 읽기·계절과 날씨)·options(보기를 쓰는 게임 41가지를 한 페이지에서 섞어 이어 하며 보기가 눌리는지, 약 15분)·switch(지도 누르기 게임 25가지를 섞어 이어 하며 정답·결과·틀린 곳만·다시 하기, 약 15분)·shell(로딩 화면·첫 화면·별·코스 64단계·지형 지도·키보드로 지도 고르기) |
 
 ## 출처
 - 우리나라 경계: 통계청 SGIS 행정동 경계를 [vuski/admdongkor](https://github.com/vuski/admdongkor)(MIT)가 정리한 ver20260701 자료를 가공

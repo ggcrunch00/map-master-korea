@@ -72,7 +72,7 @@
     els.forEach((e) => { e.removeAttribute("style"); e.classList.add("reveal"); });
     tag(t.name, t.x, t.y, "");
     const b = boxOf(els); if (b.x < vb.x || b.y < vb.y || b.x + b.width > vb.x + vb.w || b.y + b.height > vb.y + vb.h) fitHome();
-    setTimeout(() => els.forEach((e) => { e.classList.remove("reveal"); e.classList.add("g0"); }), 2000);
+    later(() => els.forEach((e) => { e.classList.remove("reveal"); e.classList.add("g0"); }), 2000); // 다음 문제로 넘어갔으면 안 칠함
     sfx.no(); endRound({ pts: 0, ok: false, tries: st.tried.size, badge: ["miss", "✕ 못 찾음"], msg, kind: "no" });
   }
   function skip() { reveal(`숨은 곳은 깜빡이는 ${josa(cur().hot.t.name, "이에요", "예요")}.`); }

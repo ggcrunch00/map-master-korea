@@ -72,6 +72,7 @@
       <p>우리나라 지도: 2026년 7월 1일 행정구역(전남광주통합특별시, 인천 제물포구·영종구·서해구·검단구 반영). 경계는 통계청 SGIS 행정동 경계를 admdongkor(MIT)가 정리한 자료를 가공했어요.</p>
       <p>세계 지도: Natural Earth 한국 시각판(퍼블릭 도메인, 독도는 대한민국 영역).</p>
       <p>강줄기: © OpenStreetMap 기여자(ODbL). 지형 그림: AWS Terrain Tiles의 공개 고도 자료(SRTM 등)로 만들었어요.</p>
+      <p>역사 사진: 위키미디어 공용(Wikimedia Commons)의 퍼블릭 도메인·CC0·CC BY·CC BY-SA 사진과 공공누리 제1유형 자료. 사진마다 찍은 사람과 이용 허락을 사진 아래에 적었어요(전체 목록: img/hist/CREDITS.md).</p>
       <p>통계: 행정안전부 주민등록 인구통계, 국토교통부 지적통계. 국기: flag-icons(MIT). 아이콘: Phosphor Icons(MIT). 글꼴: Black Han Sans, Noto Sans KR(OFL).</p>
     </details>
   </div>
@@ -161,6 +162,7 @@
       <div class="prompt" aria-live="polite">
         <p class="sub" id="pSub"></p>
         <p class="name" id="pName"></p>
+        <figure class="pphoto" id="pPhoto" hidden><button class="pphoto-btn" id="pPhotoBtn" type="button" aria-label="사진 크게 보기" aria-expanded="false"><img id="pPhotoImg" alt="" decoding="async"></button><figcaption id="pPhotoCap"></figcaption></figure>
         <p class="ask" id="pAsk">어디에 있을까요? 지도에서 눌러요.</p>
         <div class="tries" id="tries" aria-label="남은 기회"><i></i><i></i><i></i><span id="triesT">기회 3번</span></div>
         <div id="ansBox" class="ans-box" hidden>
@@ -269,8 +271,10 @@
 
 <script src="data/korea.js"></script>
 <script src="data/geo.js"></script>
+<script src="data/worldq.js"></script>
 <script src="data/products.js"></script>
 <script src="data/history.js"></script>
+<script src="data/photos.js"></script>
 <script src="data/climate.js"></script>
 <script src="data/capitals.js"></script>
 <script src="data/stats.js"></script>
@@ -292,6 +296,7 @@
 <script src="js/climate.js"></script>
 <script src="js/season.js"></script>
 <script src="js/more.js"></script>
+<script src="js/photo.js"></script>
 <script src="data/spots.js"></script>
 <script src="js/spot.js"></script>
 <script>
@@ -583,7 +588,7 @@ const KINDS = [
 const KD = ["korea", "dong", "world"];
 const GAMES = [
   { id: "find", kind: "pos", engine: "name", atlases: KD, title: "이름 찾기", desc: "이름을 보고 지도에서 찾아요. 시도부터 세계 나라까지." },
-  { id: "quiz", kind: "pos", engine: "quiz", atlases: ["korea"], themed: true, title: "문제로 찾기", desc: "지리·특산물·역사 문제를 읽고 지도에서 정답을 찾아요." },
+  { id: "quiz", kind: "pos", engine: "quiz", atlases: ["korea", "world"], themed: true, title: "문제로 찾기", desc: "국토·세계 지리, 특산물, 역사 문제를 읽고 지도에서 정답을 찾아요." },
   { id: "latlon", kind: "pos", engine: "latlon", atlases: ["korea", "world"], title: "위도·경도 찾기", desc: "위도와 경도를 보고 지도에서 그 자리를 콕 짚어요." },
   { id: "spot", kind: "pos", engine: "spot", atlases: ["korea", "world"], title: "자연 지형 찾기", desc: "산·강·평야·바다, 세계의 대양과 사막을 지도에서 짚어요." },
   { id: "nbr", kind: "pos", engine: "nbr", atlases: KD, lvs: () => (M.id === "world" ? [2, 3] : [1, 2, 3]), title: "이웃 모두 찾기", desc: "한 곳과 맞닿은 이웃을 지도에서 모두 찾아요." },
@@ -608,6 +613,7 @@ const GAMES = [
   { id: "belong", kind: "name", engine: "cont", atlases: ["korea"], title: "어느 시도일까", desc: "지도에 칠한 시군구가 어느 시도에 속하는지 골라요." },
   { id: "era", kind: "hist", icon: "clue", engine: "era", atlases: ["korea"], title: "어느 시대일까", desc: "유적·사건 이름과 지도 속 자리를 보고 일곱 시대 중 언제인지 골라요." },
   { id: "odd", kind: "hist", icon: "clue", engine: "odd", atlases: ["korea"], title: "시대가 다른 하나", desc: "역사의 현장 넷 가운데 시대가 다른 하나를 골라요. 셋은 같은 시대예요." },
+  { id: "photo", kind: "hist", icon: "clue", engine: "photo", atlases: ["korea"], title: "사진으로 보는 역사", desc: "유적·유물 사진을 보고 이름이나 시대를 맞혀요. 답하면 지도에 그 자리가 나와요." },
   { id: "timeline", kind: "hist", icon: "clue", engine: "timeline", atlases: ["korea"], title: "연표 놓기", desc: "역사 속 네 가지 일을 일어난 차례대로 놓아요. 지도에 그 일이 일어난 곳이 나와요." },
   { id: "puzzle", kind: "puz", engine: "puzzle", atlases: KD, lvs: () => [1, 2], title: "지도 퍼즐", desc: "조각을 끌어 제자리에 놓아 지도를 완성해요." },
   { id: "daily", kind: "day", engine: "name", daily: true, note: dailyNote, share: dailyShare, atlases: ["korea"], title: "오늘의 문제", desc: "날마다 새로 나오는 10문제예요. 모두 같은 문제를 풀고 결과를 나눠요." },
@@ -618,12 +624,13 @@ const gameBy = Object.fromEntries(GAMES.map((g) => [g.id, g]));
 GAMES.filter((g) => g.clue).forEach((g) => Object.assign(g, { menu: shapeMenu, onStart: shapeStart, onAsk: g.clue === "where" ? whereAsk : shapeAsk, onDone: shapeDone }));
 const ENG = () => (window.ENGINES && window.ENGINES[G.mode]) || {};
 // 엔진·자료가 아직 없는 게임은 '준비 중'
-const ready = (g) => !!g.engine && (!g.engine.match(/^(latlon|nbr|bigger|dist|puzzle|climate|dir|order|cont|spot|timeline|flagpick|rush|era|hemi|odd)$/) || !!(window.ENGINES && window.ENGINES[g.engine] && (!window.ENGINES[g.engine].ready || window.ENGINES[g.engine].ready())))
+const ready = (g) => !!g.engine && (!g.engine.match(/^(latlon|nbr|bigger|dist|puzzle|climate|dir|order|cont|spot|timeline|flagpick|rush|era|hemi|odd|photo)$/) || !!(window.ENGINES && window.ENGINES[g.engine] && (!window.ENGINES[g.engine].ready || window.ENGINES[g.engine].ready())))
   && (!g.clue || g.clue === "shape" || clueReady(g.clue));
 
 // 문제로 찾기의 주제: 내용은 게임이 아니라 주제로 고름(안 C)
 const THEMES = [
   { id: "geo", title: "국토 지리", bank: () => (window.GEO_Q || []).concat(typeof hallBank === "function" ? hallBank() : []) },
+  { id: "world", title: "세계 지리", bank: () => window.WORLD_Q || [] }, // 세계 지도(대륙·나라)에서 찾기
   { id: "product", title: "특산물", bank: productBank, scope: productScope, menu: productMenu, onFound: productFound, note: productNote,
     how: "특산물 이름을 보고 그 고장을 지도에서 눌러요. 맞히면 도감에 들어가요. '고장 이름 가리기'를 고르면 고장 이름 대신 지리 힌트(기후·땅)를 보고 찾아요. 한 문제에 기회는 세 번이에요." },
   { id: "hist", title: "역사의 현장", bank: () => (window.HIST_Q || []).map((q) => ({ ...q, cat: q.era })) },
@@ -654,7 +661,7 @@ const starRow = (n, cls = "") => `<span class="starrow ${cls}" role="img" aria-l
 // 게임 아이콘(Phosphor)과 놀이 묶음 색. 새 게임을 넣을 때 여기에 아이콘 이름 하나만 더하면 됨(tools/icons/build.py의 NAMES에도)
 const GICON = { choro: "palette", season: "cloud-lightning", find: "magnifying-glass", quiz: "chat-circle-text", latlon: "crosshair", spot: "mountains", nbr: "circles-three-plus", fill: "pencil-simple-line", shape: "polygon", where: "paint-bucket",
   flagpick: "flag-banner", flag: "flag", capital: "bank", rush: "timer", hot: "thermometer-hot", route: "path", climate: "cloud-sun", bigger: "scales", dist: "ruler", order: "sort-ascending", dir: "compass",
-  cont: "globe-hemisphere-east", hemi: "circle-half", belong: "tree-structure", era: "hourglass-medium", odd: "detective", timeline: "calendar-dots", puzzle: "puzzle-piece", daily: "calendar-star" };
+  cont: "globe-hemisphere-east", hemi: "circle-half", belong: "tree-structure", era: "hourglass-medium", odd: "detective", timeline: "calendar-dots", puzzle: "puzzle-piece", daily: "calendar-star", photo: "camera" };
 const TAB_ICON = { play: "map-trifold", course: "books", hist: "scroll" };
 const ATLAS_WORD = { korea: "우리나라", dong: "읍면동", world: "세계" };
 const gicon = (g, cls = "") => `<span class="gicon ${cls}" data-k="${g.kind}" aria-hidden="true">${icon(GICON[g.id] || "map-pin")}</span>`;
@@ -722,6 +729,8 @@ function paintHistTab() {
   const tl = gameBy.timeline;
   $("#groups").innerHTML = `<section class="kind" data-k="hist"><header class="kind-head"><h3>시대 익히기</h3><p>언제 일어난 일인지 가려내요</p></header>
       <div class="gtiles">${tile(tl, "", { meta: ready(tl) ? H.filter((q) => q.t != null).length + "가지 일" : "준비 중" })}${tile(gameBy.era, "", { meta: H.length + "곳" })}${tile(gameBy.odd, "", { meta: "8문제" })}</div></section>
+    <section class="kind" data-k="hist"><header class="kind-head"><h3>사진으로 보는 역사</h3><p>유적·유물 사진을 보고 무엇인지, 언제 것인지 맞혀요</p></header>
+      <div class="gtiles">${tile(gameBy.photo, "", { meta: ready(gameBy.photo) ? Object.keys(window.HIST_PHOTO || {}).length + "장" : "준비 중" })}</div></section>
     <section class="kind" data-k="hist"><header class="kind-head"><h3>역사의 현장</h3><p>문제를 읽고 그 일이 일어난 곳을 지도에서 찾아요</p></header>
       <div class="eras">${era("전체", H.length, "선사부터 광복 이후까지 섞어서 풀어요")}${eras.map((e, i) => era(e, H.filter((q) => q.era === e).length, H.filter((q) => q.era === e).slice(0, 3).map((q) => q.k).join(" · "), i + 1)).join("")}</div></section>
     <p class="note">지도에는 대한민국(남한)만 있어서, 북한·만주에서 일어난 일은 문제로 내지 않았어요.</p>`;
@@ -780,14 +789,18 @@ function applyPreset(p) {
   if (p.dirs) G.dirN = +p.dirs; // 방위 맞히기 4·8방위
   if (p.scope) { G.dirScope = p.scope; G.ordScope = p.scope; } // 방위·순서: 시도(sido)·시군구(unit)
   if (p.era) G.tlEra = p.era; // 연표 놓기 시대
-  if (p.hide) G.contHide = +p.hide; // 어느 대륙일까: 나라 이름 가리기
-  if (p.plain) G.spotPlain = p.plain === "1"; // 자연 지형 찾기: 백지도
+  if (p.ask) G.photoAsk = String(p.ask); // 사진으로 보는 역사: name(이름)·era(시대)
+  if (p.hide != null && p.hide !== "") G.contHide = +p.hide; // 코스는 숫자 0도 넘김(if (p.hide)로는 0이 무시되던 오류) // 어느 대륙일까: 나라 이름 가리기
+  if (p.plain != null && p.plain !== "") G.spotPlain = String(p.plain) === "1"; // 코스는 숫자 1, 주소는 글자 "1" // 자연 지형 찾기: 백지도
   if (p.hemi) G.hemiMode = +p.hemi; // 어느 반구일까: 1 남북만, 2 남북+동서
 }
 async function openGame(id, preset = {}, from = null) {
   const g = gameBy[id]; if (!g || !ready(g)) return goHome();
   if (G.game !== id) { G.cat = "전체"; G.team = false; }
   G.game = id; G.mode = g.engine; G.from = from; G.tag = null;
+  // 게임마다 따로인 설정은 프리셋에 없으면 기본값·저장값으로 되돌림(앞 게임·앞 코스 단계에서 넘어오지 않게)
+  if (from && from.tab === "course") { G.spotPlain = false; G.contHide = 0; }
+  if (g.clue) G.ans = store.get("shapeAns", "map");
   applyPreset(preset);
   if (!g.atlases.includes(atlasKind(G.atlas))) G.atlas = g.atlases[0] === "dong" ? "dong" + store.get("dongSido", "11") : g.atlases[0];
   if (g.themed) G.atlas = themeAtlas(); // 우리 고장 꾸러미는 그 꾸러미의 지도(시군구·읍면동)
@@ -808,6 +821,7 @@ async function goHome(tab) {
   paintTabs(); show("home");
   await useAtlas(atlasKind(G.atlas) === "world" ? "world" : "korea");
   clearMap(); svg.classList.remove("lv1"); setRelief(false); home = { x: 0, y: 0, width: M.w, height: M.h }; fitHome();
+  const gridEl = gMain.querySelector(".grid"); if (gridEl) gridEl.remove(); // 위도·경도 찾기의 경위선
 }
 $("#home").onclick = (e) => {
   if (e.target.closest("#tipMore")) { const now = $("#hubTip").textContent; let t = now; for (let i = 0; i < 20 && t === now; i++) t = pickTip("fact").t; $("#hubTip").textContent = t; return; } // 방금 본 것은 다시 안 뽑음
@@ -1016,6 +1030,8 @@ function start(list) {
   const n = ENG().rounds || G.n;
   Q = n && !list ? all.slice(0, n) : all;
   if (!Q.length) return;
+  if (list) list.forEach((q) => delete q.newDex); // 특산물 도감: 앞 판의 '새로 넣음' 표시가 다시 세어지지 않게
+  roundId++; G.retry = !!list; // 틀린 곳만 다시 하기(list)는 기록(별·최고 점수·코스·오늘의 문제)에 넣지 않음
   qi = 0; score = 0; log = []; G.on = true; busy = false; TEAM = [0, 0]; $("#streak").dataset.k = 0;
   $("#scoreL").textContent = G.team ? "1팀 : 2팀" : "점수";
   preview();
@@ -1031,7 +1047,13 @@ function start(list) {
   timer = setInterval(() => ($("#clock").textContent = ENG().clock ? ENG().clock(performance.now() - t0) : fmtT(performance.now() - t0)), 250); // clock: 남은 시간을 보이는 게임(빨리 찾기)
   ask();
 }
+// 문제 번호표: 문제가 바뀌거나(ask) 판이 시작·끝나면(start·finish) 하나 올라감.
+// 늦게 도는 setTimeout은 자기 번호표가 지금 것과 같을 때만 일함(later) → 앞 문제·앞 판의 타이머가 새 문제에 끼어들지 않음
+let roundId = 0;
+const later = (fn, ms) => { const id = roundId; return setTimeout(() => { if (id === roundId) fn(); }, ms); };
+window.later = later;
 function ask() {
+  roundId++;
   const q = cur(); tries = 0; busy = false; found = new Set();
   $("#qNum").textContent = `${qi + 1}/${Q.length}`; $("#score").textContent = scoreText();
   $("#prog").style.width = (qi / Q.length) * 100 + "%"; paintPips();
@@ -1043,11 +1065,12 @@ function ask() {
   $("#pName").classList.toggle("shape", !!q.clue);
   $("#pSub").textContent = (G.team ? `${(qi % 2) + 1}팀 차례${q.sub ? " · " : ""}` : "") + (q.sub || "");
   paintAsk();
+  showPhoto(q.quiz && q.src && /^H\d+$/.test(q.src.id) ? q.src.id : null); // 역사 문제에 사진이 있으면 보여 줌. 사진 설명은 자리를 알려 줄 수 있어 답한 뒤에(사진 게임은 엔진이 다시 정함)
   $("#feedback").textContent = ""; $("#feedback").className = "feedback";
   $("#nextBtn").hidden = true; $("#skipBtn").disabled = false;
   // 묶음 단위 문제면 단위 경계선을 숨김
   svg.classList.toggle("lv1", q.groupLv); gTags.innerHTML = "";
-  if (q.quiz || ENG().fresh) clearMap(); // 문제마다 지도를 비움(이름 찾기는 색이 쌓임)
+  if (q.quiz || ENG().fresh) { clearMap(); if (BY_LV.includes(G.mode) && G.lv === 2) M.units.forEach((u) => u.g !== curGrp() && u.el.classList.add("off")); } // 문제마다 지도를 비움(이름 찾기는 색이 쌓임). 2단계는 바깥을 다시 흐리게
   paintTries();
   if (ENG().ask) ENG().ask(q);
   if (gameBy[G.game].onAsk) gameBy[G.game].onAsk(q);
@@ -1076,6 +1099,7 @@ function clickAt(cx, cy) {
   const u = unitAt(cx, cy); if (!u) return;
   const q = cur(); const p = toSvg(cx, cy);
   if (ENG().click) return ENG().click(u, p);
+  if (ENG().wait) return; // 보기 고르기·퍼즐처럼 자기 누름 처리가 없는 '기다리는' 게임: 지도는 보기만(누르면 채점하던 오류, 12-14)
   if (q.clue && G.ans !== "map") return; // 단서 보고 이름 고르기·쓰기: 지도는 보기만
   const gi = q.groups.findIndex((g) => g.includes(u.c));
   if (gi >= 0 && found.has(gi)) return; // 이미 찾은 곳
@@ -1119,6 +1143,7 @@ function done(msg, kind) {
   $("#feedback").className = "feedback " + kind;
   if (q.clue) $("#pSub").textContent = "정답: " + q.label + clueAfter(q);
   if (gameBy[G.game].onDone) gameBy[G.game].onDone();
+  if (!$("#pPhoto").hidden) photoCap($("#pPhoto").dataset.id, true); // 답한 뒤에는 사진 설명까지
   if (q.quiz || ENG().wait) {
     $("#feedback").innerHTML = `<b>${esc(msg)}</b>${q.ex ? `<span class="ex">${esc(q.ex)}</span>` : ""}`;
     $("#nextBtn").hidden = false; $("#skipBtn").disabled = true;
@@ -1127,7 +1152,7 @@ function done(msg, kind) {
     $("#nextBtn").scrollIntoView({ block: "nearest" });
   } else {
     $("#feedback").textContent = msg;
-    setTimeout(next, kind === "ok" ? 750 : 2000);
+    later(() => G.on && next(), kind === "ok" ? 750 : 2000);
   }
 }
 function miss() {
@@ -1139,7 +1164,7 @@ function miss() {
   if (b.x < vb.x || b.y < vb.y || b.x + b.width > vb.x + vb.w || b.y + b.height > vb.y + vb.h) fitBox(boxOf(q.groups.flat().map((c) => unitBy[c].el)), q.groupLv ? 0.3 : 1.2);
   els.forEach((e) => e.classList.add("reveal"));
   rest.forEach((i) => { const [x, y] = groupCenter(q.groups[i]); tag(groupName(q, i), x, y, "", q.quiz ? 0 : 1900); });
-  setTimeout(() => els.forEach((e) => { e.classList.remove("reveal"); e.classList.add("g0"); }), 2000);
+  later(() => els.forEach((e) => { e.classList.remove("reveal"); e.classList.add("g0"); }), 2000);
   done(q.quiz ? "정답은 깜빡이는 곳이에요." : `정답은 깜빡이는 곳이에요. ${josa(q.label, "을", "를")} 기억해 둬요.`, "no");
 }
 // 한 판(라운드)을 끝냄: 숨은 고장·이웃 여행처럼 점수를 엔진이 정하는 게임이 씀
@@ -1152,7 +1177,7 @@ function endRound(r) {
 $("#skipBtn").onclick = () => { if (!G.on || busy) return; if (ENG().skip) return ENG().skip(); tries = 3; paintTries(); sfx.no(); miss(); };
 $("#quitBtn").onclick = () => { if (G.on) finish(true); };
 $("#nextBtn").onclick = () => { if (G.on && busy) { gTags.innerHTML = ""; next(); } };
-document.addEventListener("keydown", (e) => { if (e.key === "Enter" && !$("#nextBtn").hidden && G.on) { e.preventDefault(); $("#nextBtn").click(); } });
+document.addEventListener("keydown", (e) => { if (e.defaultPrevented || e.target === svg) return; if (e.key === "Enter" && !$("#nextBtn").hidden && G.on) { e.preventDefault(); $("#nextBtn").click(); } });
 function next() { qi++; if (qi >= Q.length) finish(); else ask(); }
 
 // 결과의 '다시 볼 곳' 한 줄: 이름 · 상태 배지 · 지도로 가는 표시. 누른 줄은 aria-current로 표시
@@ -1170,7 +1195,7 @@ function stampResult(ratio) {
   $("#stampT").textContent = ratio >= 0.9 ? "참\n잘했어요" : ratio >= 0.6 ? "잘했어요" : "힘내요";
   void st.offsetWidth; st.classList.add("pressed");
   // 별: 90% 넘으면 3개, 60% 넘으면 2개, 끝까지 하면 1개. 이 게임에서 받은 가장 많은 별을 기록(첫 화면에 보임)
-  const r = recPlay(G.game, ratio);
+  const r = G.retry ? { stars: starsOf(ratio), up: false } : recPlay(G.game, ratio); // 틀린 곳만 다시 한 판은 별 기록에 안 넣음
   box.setAttribute("aria-label", `별 ${r.stars}개`);
   box.innerHTML = [0, 1, 2].map((i) => `<span class="rstar${i < r.stars ? " on" : ""}" style="--i:${i}">${icon("star")}</span>`).join("") + (r.up ? '<span class="newrec">별 기록 갱신</span>' : "");
   if (!matchMedia("(prefers-reduced-motion: reduce)").matches) for (let i = 0; i < r.stars; i++) setTimeout(() => sfx.star(i), 350 + i * 260);
@@ -1180,9 +1205,11 @@ function resultLabels(unit, first, ok, best, review) {
   $("#rUnit").textContent = unit; $("#rFirstL").textContent = first; $("#rOkL").textContent = ok; $("#rBestL").textContent = best; $("#reviewL").textContent = review;
 }
 function finish(quit) {
+  roundId++; // 아직 남은 타이머(저절로 넘어가기 등)는 이제 일하지 않음
   if (ENG().cleanup) ENG().cleanup();
   G.on = false; clearInterval(timer); busy = false; svg.classList.remove("play"); $("#nextBtn").hidden = true;
   if (Q.length && (Q[0].quiz || ENG().fresh)) { clearMap(); fitHome(); }
+  else M.units.forEach((u) => u.el.classList.remove("here")); // 칠한 곳 이름 맞히기의 표시
   const t = performance.now() - t0; $("#prog").style.width = "100%"; paintPips(); $("#streak").hidden = true; $("#streak").dataset.k = 0;
   const n = log.length, max = n * 100;
   $("#rTitle").textContent = quit ? "그만한 곳까지 결과" : "결과";
@@ -1192,18 +1219,18 @@ function finish(quit) {
   $("#rOk").textContent = `${log.filter((l) => l.ok).length} / ${n}`;
   $("#rTime").textContent = fmtT(t);
   const key = bestKey(), best = store.get(key, null);
-  if (!quit && n && !G.team && (!best || score > best.score || (score === best.score && t < best.t))) store.set(key, { score, of: n, t });
-  const g = gameBy[G.game]; $("#rNote").textContent = g.note ? g.note(log) : "";
+  if (!quit && !G.retry && n && !G.team && (!best || score > best.score || (score === best.score && t < best.t))) store.set(key, { score, of: n, t });
+  const g = gameBy[G.game]; $("#rNote").textContent = g.note ? g.note(log, { quit, retry: G.retry }) : "";
   if (G.team) { // 두 팀 대결: 이긴 팀
     $("#rTitle").textContent = (quit ? "그만한 곳까지 · " : "") + (TEAM[0] === TEAM[1] ? "비겼어요!" : `${TEAM[0] > TEAM[1] ? 1 : 2}팀이 이겼어요!`);
     $("#rScore").textContent = `${TEAM[0]} : ${TEAM[1]}`; $("#rMax").textContent = ""; $("#rUnit").textContent = "점 (1팀 : 2팀)"; $("#rSlash").hidden = true;
   }
-  $("#shareBtn").hidden = !(g.share && !quit);
+  $("#shareBtn").hidden = !(g.share && !quit && !G.retry);
   if (g.share) $("#shareBtn").onclick = async () => {
     const t = g.share(log, score);
     try { await navigator.clipboard.writeText(t); $("#rNote").textContent = "복사했어요! 채팅방에 붙여 넣어 나눠요."; } catch { prompt("아래 글을 복사해 나눠요.", t); }
   };
-  if (!quit) markCourse();
+  if (!quit && !G.retry) markCourse();
   stampResult(quit || G.team ? null : max ? score / max : 0);
   const nb = store.get(key, null); $("#rBest").textContent = nb ? `${nb.score}점` : "-";
   const wrong = log.filter((l) => !l.ok || l.tries > 0);

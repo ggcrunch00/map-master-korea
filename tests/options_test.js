@@ -15,7 +15,7 @@ const GAMES = [
   "#flagpick?atlas=world", "#cont?atlas=world&hide=0", "#cont?atlas=world&hide=1", "#belong?hide=0", "#belong?hide=1",
   "#hemi?atlas=world&hemi=1", "#hemi?atlas=world&hemi=2", "#dir?atlas=korea&dirs=4", "#dir?atlas=world&dirs=8",
   "#order?atlas=korea&metric=pop&scope=sido", "#order?atlas=korea&metric=area&scope=unit", "#order?atlas=world&metric=pop", "#timeline", "#timeline?era=조선",
-  "#era", "#odd", "#bigger?atlas=korea&metric=area", "#bigger?atlas=world&metric=pop", "#dist?atlas=korea", "#dist?atlas=world",
+  "#era", "#odd", "#photo?ask=name", "#photo?ask=era", "#bigger?atlas=korea&metric=area", "#bigger?atlas=world&metric=pop", "#dist?atlas=korea", "#dist?atlas=world",
   "#choro?atlas=korea&metric=dens", "#choro?atlas=world&metric=pop", "#season",
 ];
 const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
