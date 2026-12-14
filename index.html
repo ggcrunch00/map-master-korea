@@ -1074,7 +1074,7 @@ function ask() {
   paintTries();
   if (ENG().ask) ENG().ask(q);
   if (gameBy[G.game].onAsk) gameBy[G.game].onAsk(q);
-  $("#app").classList.toggle("has-opts", !$("#ansBox").hidden || !!$("#pName").querySelector("svg")); // 휴대폰: 보기 단추나 그래프가 있으면 아래 판을 더 높게
+  $("#app").classList.toggle("has-opts", !$("#ansBox").hidden || !!$("#pName").querySelector("svg") || !$("#pPhoto").hidden); // 휴대폰: 보기 단추·그래프·사진이 있으면 아래 판을 더 높게
 }
 function paintAsk() {
   const q = cur();

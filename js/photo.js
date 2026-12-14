@@ -9,7 +9,7 @@ const histPhoto = (id) => (id && window.HIST_PHOTO ? window.HIST_PHOTO[id] : nul
 //   core ask()가 문제마다 showPhoto(null)로 먼저 지움(앞 문제 사진이 남지 않게)
 function showPhoto(id, o = {}) {
   const f = $("#pPhoto"), img = $("#pPhotoImg"), p = histPhoto(id);
-  f.classList.remove("zoom"); $("#pPhotoBtn").setAttribute("aria-expanded", "false");
+  f.classList.remove("zoom", "small"); $("#pPhotoBtn").setAttribute("aria-expanded", "false");
   if (!p) { f.hidden = true; img.removeAttribute("src"); $("#pPhotoCap").textContent = ""; return; }
   f.hidden = false; f.dataset.id = id;
   img.src = HIST_PHOTO_DIR + p.f;
@@ -55,6 +55,7 @@ document.addEventListener("DOMContentLoaded", () => {
     ask(q) {
       const era = ask() === "era";
       showPhoto(q.ph.id, { name: era });
+      $("#pPhoto").classList.toggle("small", era); // 보기가 일곱이라 휴대폰에서는 사진을 작게
       $("#pName").classList.toggle("mid", era && q.ph.k.length > 8);
       $("#pAsk").textContent = era ? "사진 속 장소·유물은 어느 시대와 관련 있을까요?" : "알맞은 이름을 골라요. 답하면 지도에 그 자리가 나와요.";
       $("#triesT").textContent = "한 번에 하나만 골라요";

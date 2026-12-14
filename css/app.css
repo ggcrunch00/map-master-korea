@@ -461,4 +461,4 @@ h1, h2, h3, .prompt .name { text-wrap: balance; }
 .pphoto figcaption { font-size: 0.75rem; line-height: 1.4; margin-top: 4px; opacity: 0.8; word-break: keep-all; }
 .pphoto figcaption b { font-weight: 700; }
 .pphoto figcaption a { color: inherit; }
-@media (max-width: 760px) { .pphoto img { height: clamp(96px, 17dvh, 150px); } .pphoto.zoom img { height: 40dvh; } }
+@media (max-width: 760px) { .pphoto { margin-top: 8px; } .pphoto img { height: clamp(84px, 14dvh, 130px); } .pphoto.small img { height: clamp(70px, 10dvh, 100px); } .pphoto.zoom img { height: 40dvh; } }

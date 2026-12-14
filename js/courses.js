@@ -53,6 +53,7 @@ window.COURSES = [
   ], more: [
     { g: "spot", t: "백지도에서 지형 찾기(어려움)", p: { atlas: "korea", cat: "전체", plain: 1 } },
     { g: "latlon", t: "위도·경도로 우리 국토 위치 짚기", p: { atlas: "korea" } },
+    { g: "quiz", t: "우리 국토의 동서남북 끝 찾기", p: { theme: "geo", cat: "국토의 끝" } },
   ] },
   // (2) 우리나라 지리 탐구 · 6사02-01 계절별 기후 특징, 기후변화와 자연재해
   //   교육과정: "기상청 누리집의 기후 관련 통계 자료와 그래프 활용", "기후·인구의 사실적 지식 습득 평가 지양",
@@ -82,6 +83,8 @@ window.COURSES = [
     { g: "quiz", t: "삼국과 가야의 유적", p: { theme: "hist", cat: "삼국·가야" } },
     { g: "quiz", t: "통일 신라와 발해 때의 유적", p: { theme: "hist", cat: "남북국" } },
     { g: "quiz", t: "고려의 유적과 유물", p: { theme: "hist", cat: "고려" } },
+  ], more: [
+    { g: "photo", t: "사진 보고 유적·유물 이름 맞히기", p: { ask: "name" } },
   ] },
   // (5) 달라지는 시대, 변화하는 생활 모습 · 6사05-01 조선과 유교 문화, 6사05-02 조선 후기 변화와 개항기 근대 문물
   { id: "c52b", grade: "5학년 2학기", unit: "달라지는 시대, 변화하는 생활 모습", title: "조선에서 개항까지", desc: "조선 시대 사람들의 생활이 담긴 곳과, 개항 뒤 새 문물이 들어온 곳을 찾아가요.", steps: [
@@ -96,6 +99,7 @@ window.COURSES = [
     { g: "timeline", t: "연표 놓기로 일어난 차례 정리하기", p: { era: "전체" } },
     { g: "era", t: "유적·사건이 어느 시대인지 고르기", p: {} },
     { g: "odd", t: "시대가 다른 하나 골라내기", p: {} },
+    { g: "photo", t: "사진 보고 어느 시대인지 고르기", p: { ask: "era" } },
   ] },
 
   // ── 6학년 1학기 ──
@@ -127,6 +131,8 @@ window.COURSES = [
     { g: "flag", t: "국기 보고 나라 맞히기", p: { atlas: "world", lv: 3, ans: "pick" } },
     { g: "capital", t: "수도 보고 나라 맞히기", p: { atlas: "world", lv: 3, ans: "pick" } },
     { g: "order", t: "넓은 차례로 나라 줄 세우기", p: { atlas: "world" } },
+    { g: "quiz", t: "대륙과 대양 문제 풀기", p: { theme: "world", cat: "대륙과 대양" } },
+    { g: "quiz", t: "우리나라와 이웃 나라 문제 풀기", p: { theme: "world", cat: "우리나라와 이웃 나라" } },
   ] },
 
   // ── 6학년 2학기 ──
@@ -137,11 +143,16 @@ window.COURSES = [
     { g: "spot", t: "세계의 큰 강", p: { atlas: "world", cat: "강" } },
     { g: "spot", t: "세계의 넓은 사막", p: { atlas: "world", cat: "사막" } },
     { g: "spot", t: "세계의 지형 모두 찾기", p: { atlas: "world", cat: "전체" } },
+  ], more: [
+    { g: "quiz", t: "세계의 산·강·사막 문제 풀기", p: { theme: "world", cat: "산·강·사막" } },
+    { g: "quiz", t: "세계 유산과 랜드마크 문제 풀기", p: { theme: "world", cat: "세계 유산·랜드마크" } },
   ] },
   // (10) 세계의 자연환경 · 6사10-02 세계의 다양한 기후와 인간 생활
   { id: "c62b", grade: "6학년 2학기", unit: "세계의 자연환경", title: "세계의 기후", desc: "기온과 강수량 그래프를 읽고, 더운 곳·추운 곳·비가 적은 곳이 어디인지 찾아봐요.", steps: [
     { g: "climate", t: "기후 그래프 보고 세계 도시 찾기", p: { atlas: "world" } },
     { g: "hemi", t: "북반구·남반구 가르기(두 곳은 계절이 서로 반대예요)", p: { atlas: "world", hemi: 1 } },
+  ], more: [
+    { g: "quiz", t: "기후와 생활 문제 풀기", p: { theme: "world", cat: "기후와 생활" } },
   ] },
   // (12) 지구촌 사람들 · 6사12-01 세계의 인구 분포(인구 수·인구 밀도 지도와 통계)
   //   교육과정: "특정 국가에 대한 편견을 가지지 않도록 유의" → 많다·적다를 자료로 읽기만 하고 좋고 나쁨을 묻지 않음
@@ -151,5 +162,7 @@ window.COURSES = [
     { g: "choro", t: "인구 밀도 색깔 지도 읽기", p: { atlas: "world", metric: "dens" } },
     { g: "bigger", t: "인구가 더 많은 나라 고르기", p: { atlas: "world", metric: "pop" } },
     { g: "order", t: "인구가 많은 차례로 나라 줄 세우기", p: { atlas: "world", metric: "pop" } },
+  ], more: [
+    { g: "quiz", t: "인구와 넓이 문제 풀기", p: { theme: "world", cat: "인구와 넓이" } },
   ] },
 ];
