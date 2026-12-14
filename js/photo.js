@@ -56,7 +56,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const era = ask() === "era";
       showPhoto(q.ph.id, { name: era });
       $("#pName").classList.toggle("mid", era && q.ph.k.length > 8);
-      $("#pAsk").textContent = era ? "사진 속 유적·유물은 어느 시대의 것일까요?" : "알맞은 이름을 골라요. 답하면 지도에 그 자리가 나와요.";
+      $("#pAsk").textContent = era ? "사진 속 장소·유물은 어느 시대와 관련 있을까요?" : "알맞은 이름을 골라요. 답하면 지도에 그 자리가 나와요.";
       $("#triesT").textContent = "한 번에 하나만 골라요";
       if (era) this.mark(q);
       $("#ansBox").hidden = false; $("#ansType").hidden = true; $("#ansOpts").hidden = false;
