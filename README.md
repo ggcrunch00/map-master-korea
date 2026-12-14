@@ -82,7 +82,7 @@
 | `tools/` | 지도집 만들기(`make_map.sh`, `make_world.sh`, `make_dong.sh` 등), 로고 원본(`tools/logo/`), 아이콘 묶음(`tools/icons/`), 지형 그림(`tools/relief/`) |
 | `assets/` | 로고(지구본)·아이콘·도장 질감, 지형 그림 `relief_korea.webp`·`relief_world.webp`(자연 지형 찾기에서만 불러옴) |
 | `tests/check_questions.js` | 문제 은행 점검(국토 지리·역사·특산물) |
-| `tests/*_test.js` | 자동 플레이 점검: play·fill·world·ime(한글 입력)·games(숨은 고장·여행·우리 고장 링크)·names(이름 알아듣기·모양 답하기·지도 이어 붙이기)·more_games(재편 뒤 새 게임들)·quiz(넷째 인자로 주제: quiz·histmap·product·local)·new_games·data_games(색깔 지도 읽기·계절과 날씨)·shell(로딩 화면·첫 화면·별·코스 64단계·지형 지도·키보드로 지도 고르기) |
+| `tests/*_test.js` | 자동 플레이 점검: play·fill·world·ime(한글 입력)·games(숨은 고장·여행·우리 고장 링크)·names(이름 알아듣기·모양 답하기·지도 이어 붙이기)·more_games(재편 뒤 새 게임들)·quiz(넷째 인자로 주제: quiz·histmap·product·local)·new_games·data_games(색깔 지도 읽기·계절과 날씨)·options(보기를 쓰는 게임 41가지를 한 페이지에서 섞어 이어 하며 보기가 눌리는지, 약 15분)·shell(로딩 화면·첫 화면·별·코스 64단계·지형 지도·키보드로 지도 고르기) |
 
 ## 출처
 - 우리나라 경계: 통계청 SGIS 행정동 경계를 [vuski/admdongkor](https://github.com/vuski/admdongkor)(MIT)가 정리한 ver20260701 자료를 가공

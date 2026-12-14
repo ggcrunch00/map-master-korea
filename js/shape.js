@@ -23,6 +23,8 @@ function shapeStart() {
   $("#ansBox").hidden = G.ans === "map";
   $("#ansOpts").hidden = G.ans !== "pick"; $("#ansType").hidden = G.ans !== "type";
   if (G.ans === "map") return;
+  // 보기 누름 처리는 게임을 시작할 때마다 연결(국기 고르기·어느 대륙일까 등이 같은 칸을 쓰며 덮어쓰기 때문)
+  $("#ansOpts").onclick = (e) => { const b = e.target.closest(".opt"); if (b && !b.disabled) shapeChoose(+b.dataset.i); };
   SH.items = G.lv === 1
     ? M.groups.filter(isQuiz).map((s) => ({ key: s.c, codes: unitsOf(s.c).map((u) => u.c), name: s.n, keys: groupKeys(s), u: unitsOf(s.c)[0], x: s.x, y: s.y, nb: groupNb(s.c) }))
     : (G.lv === 2 ? unitsOf(curGrp()) : M.units).filter(isQuiz).map((u) => ({ key: u.c, codes: [u.c], name: G.lv === 3 ? dupLabel(u) : u.n, keys: unitKeys(u), u, x: u.x, y: u.y, nb: u.nb }));
@@ -67,7 +69,6 @@ function shapeType() {
   shapeChoose(right ? SH.ans : r.idx[0], r.fuzzy ? ` ('${t}'${josa(t, "은", "는").slice(t.length)} ${josa(name, "으로", "로")} 알아들었어요.)` : "");
 }
 document.addEventListener("DOMContentLoaded", () => {
-  $("#ansOpts").onclick = (e) => { const b = e.target.closest(".opt"); if (b && !b.disabled) shapeChoose(+b.dataset.i); };
   bindEnter($("#sInput"), shapeType);
   $("#sOk").onclick = () => { shapeType(); if (G.on && !busy) $("#sInput").focus({ preventScroll: true }); };
 });

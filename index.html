@@ -1023,6 +1023,8 @@ function start(list) {
   $("#legend").innerHTML = ENG().legend || LEGEND; $("#legend").hidden = false;
   $("#skipBtn").textContent = ENG().skipText || "모르겠어요";
   $("#tries").classList.toggle("free", !!ENG().free);
+  // 보기 칸은 여러 게임이 같이 씀 → 앞 게임의 보기·누름 처리가 남지 않게 비우고, 게임마다 시작(onStart)이나 문제(ask)에서 다시 연결
+  const ao = $("#ansOpts"); ao.onclick = null; ao.innerHTML = ""; ao.className = "opts4"; ao.hidden = false;
   $("#ansBox").hidden = true; const gh = gameBy[G.game]; if (gh.onStart) gh.onStart();
   const gridEl = gMain.querySelector(".grid"); if (gridEl && G.mode !== "latlon") gridEl.remove();
   t0 = performance.now(); clearInterval(timer);
