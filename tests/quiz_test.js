@@ -1,6 +1,7 @@
 // 문제 읽고 찾기 게임 자동 점검: 모든 문제를 (1) 한 번 틀리고 맞히기 (2) '모르겠어요'로 넘기기를 번갈아 하며 끝까지 풀어 봄
 // 사용: python3 -m http.server 8140 을 켠 뒤 node tests/quiz_test.js <사진 저장 폴더> [가로] [세로] [주제: quiz(국토 지리)|histmap|product|local]
 const { chromium } = require("playwright");
+const PORT = process.env.MMK_PORT || 8140; // 다른 포트에서 돌릴 때: MMK_PORT=8141 node tests/…
 const [OUT, VW = "1280", VH = "800", GAME = "quiz"] = process.argv.slice(2);
 (async () => {
   const b = await chromium.launch();
@@ -9,7 +10,7 @@ const [OUT, VW = "1280", VH = "800", GAME = "quiz"] = process.argv.slice(2);
   p.on("pageerror", (e) => errs.push(e.message));
   // 문제로 찾기의 주제(예전 게임 이름도 받음): quiz → 국토 지리, histmap → 역사, product → 특산물, local → 우리 고장
   const theme = { quiz: "geo", histmap: "hist", product: "product", local: "local" }[GAME] || GAME;
-  await p.goto(`http://localhost:8140/index.html#quiz?theme=${theme}`);
+  await p.goto(`http://localhost:${PORT}/index.html#quiz?theme=${theme}`);
   await p.waitForTimeout(900);
   await p.click('#countSeg [data-n="0"]');
   await p.click("#goBtn");

@@ -5,12 +5,13 @@
 //  - 확인 단추: 조합 중에 단추를 누름(포커스가 빠지며 확정)
 // 사용: python3 -m http.server 8140 을 켠 뒤 node tests/ime_test.js
 const { chromium } = require("playwright");
+const PORT = process.env.MMK_PORT || 8140; // 다른 포트에서 돌릴 때: MMK_PORT=8141 node tests/…
 (async () => {
   const b = await chromium.launch();
   const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
   const errs = [];
   p.on("pageerror", (e) => errs.push(e.message));
-  await p.goto("http://localhost:8140/index.html#fill");
+  await p.goto(`http://localhost:${PORT}/index.html#fill`);
   await p.waitForTimeout(700);
   await p.click('#atlasSeg [data-a="korea"]'); await p.waitForTimeout(300);
   await p.click('.stage[data-lv="1"]'); await p.click("#goBtn"); await p.waitForTimeout(200);

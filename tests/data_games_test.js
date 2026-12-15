@@ -2,8 +2,9 @@
 //   모든 문제를 정답으로 풀면 1000점, 한 판에 오류 없이 끝나는지. 계절과 날씨는 장마 지도 문제(mo1)가 나올 때까지 다시 시작해 지도 누르기도 점검
 // 사용: (저장소 폴더에서) python3 -m http.server 8140 을 켠 뒤 node tests/data_games_test.js <사진 저장 폴더>
 const { chromium } = require("playwright");
+const PORT = process.env.MMK_PORT || 8140; // 다른 포트에서 돌릴 때: MMK_PORT=8141 node tests/…
 const OUT = process.argv[2] || ".";
-const U = "http://localhost:8140/index.html";
+const U = `http://localhost:${PORT}/index.html`;
 (async () => {
   const b = await chromium.launch(); const errs = []; const say = (...a) => console.log(...a);
   for (const [vw, vh] of [[1280, 800], [390, 844]]) {

@@ -1,6 +1,7 @@
 // 세계 지도 자동 점검: 지명 찾기(대륙·전체 나라), 빈 지도(대륙 6, 흔히 쓰는 이름, 예전 이름 알림)
 // 사용: python3 -m http.server 8140 을 켠 뒤 node tests/world_test.js <사진 저장 폴더> [가로] [세로]
 const { chromium } = require("playwright");
+const PORT = process.env.MMK_PORT || 8140; // 다른 포트에서 돌릴 때: MMK_PORT=8141 node tests/…
 const [OUT, VW = "1280", VH = "800"] = process.argv.slice(2);
 (async () => {
   const b = await chromium.launch();
@@ -8,7 +9,7 @@ const [OUT, VW = "1280", VH = "800"] = process.argv.slice(2);
   const errs = [];
   p.on("pageerror", (e) => errs.push(e.message));
   p.on("console", (m) => m.type() === "error" && errs.push("console: " + m.text()));
-  await p.goto("http://localhost:8140/index.html#find");
+  await p.goto(`http://localhost:${PORT}/index.html#find`);
   await p.waitForTimeout(600);
   await p.click('#atlasSeg [data-a="world"]'); await p.waitForTimeout(800);
   const atlas = await p.evaluate(() => ({ id: M.id, units: M.units.length, quiz: M.units.filter(isQuiz).length, groups: M.groups.filter(isQuiz).map((g) => g.n) }));

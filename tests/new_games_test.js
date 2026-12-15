@@ -2,8 +2,9 @@
 //   60초 빨리 찾기, 연표 놓기, 어느 시대일까, 자연 지형 찾기(자료가 있으면)
 // 사용: (저장소 폴더에서) python3 -m http.server 8140 을 켠 뒤 node tests/new_games_test.js <사진 저장 폴더>
 const { chromium } = require("playwright");
+const PORT = process.env.MMK_PORT || 8140; // 다른 포트에서 돌릴 때: MMK_PORT=8141 node tests/…
 const OUT = process.argv[2] || ".";
-const U = "http://localhost:8140/index.html";
+const U = `http://localhost:${PORT}/index.html`;
 (async () => {
   const b = await chromium.launch(); const errs = []; const say = (...a) => console.log(...a);
   for (const [vw, vh] of [[1280, 800], [390, 844]]) {

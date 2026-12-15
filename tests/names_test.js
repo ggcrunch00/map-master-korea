@@ -1,10 +1,11 @@
 // 이름 알아듣기·모양 보고 이름 맞히기·세계 지도 좌우 이어 붙이기 점검
 // 사용: (저장소 폴더에서) python3 -m http.server 8140 을 켠 뒤 node tests/names_test.js
 const { chromium } = require("playwright");
+const PORT = process.env.MMK_PORT || 8140; // 다른 포트에서 돌릴 때: MMK_PORT=8141 node tests/…
 (async () => {
   const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1280, height: 800 } }); const errs = [];
   p.on("pageerror", (e) => errs.push(e.message));
-  await p.goto("http://localhost:8140/index.html#fill"); await p.waitForTimeout(700);
+  await p.goto(`http://localhost:${PORT}/index.html#fill`); await p.waitForTimeout(700);
   const find = (atlas, lv, words) => p.evaluate(async ([atlas, lv, words]) => {
     await useAtlas(atlas); G.lv = lv;
     const items = lv === 1 ? M.groups.filter(isQuiz).map((s) => ({ name: s.n, keys: groupKeys(s) })) : M.units.filter(isQuiz).map((u) => ({ name: lv === 3 ? dupLabel(u) : u.n, keys: unitKeys(u) }));
@@ -23,7 +24,7 @@ const { chromium } = require("playwright");
   }
   console.log("이름 알아듣기", Object.values(expect).reduce((a, x) => a + Object.keys(x).length, 0), "개 확인");
 
-  const open = async (h) => { await p.goto("about:blank"); await p.goto("http://localhost:8140/index.html#" + h); await p.waitForTimeout(700); };
+  const open = async (h) => { await p.goto("about:blank"); await p.goto(`http://localhost:${PORT}/index.html#` + h); await p.waitForTimeout(700); };
   // 모양: 보기에서 고르기(틀리고 맞히기)
   await open("shape"); await p.click('#atlasSeg [data-a="world"]'); await p.waitForTimeout(1200); await p.click('#stages [data-lv="3"]'); await p.click('#ansSeg [data-a="pick"]'); await p.click("#goBtn"); await p.waitForTimeout(300);
   if ((await p.$$("#ansOpts .opt")).length !== 4) errs.push("보기가 4개가 아님");

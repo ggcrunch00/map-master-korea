@@ -4,14 +4,15 @@
 //   - 선생님 학급 기록에 학생 기록이 보이는지
 // 사용: (저장소 폴더에서) python3 -m http.server 8140 을 켠 뒤 node tests/account_test.js <사진 저장 폴더> [390|1280]
 const { chromium } = require('playwright');
+const PORT = process.env.MMK_PORT || 8140; // 다른 포트에서 돌릴 때: MMK_PORT=8141 node tests/…
 const OUT = process.argv[2], W = +(process.argv[3] || 390);
 (async () => { const b = await chromium.launch(); const p = await b.newPage({ viewport: W < 500 ? { width: 390, height: 844 } : { width: 1280, height: 800 }, deviceScaleFactor: 2 });
  const errs = [], bad = [], ok = (c, m) => { if (!c) bad.push(m); }; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && errs.push(m.text()));
  const shot = (n) => p.screenshot({ path: `${OUT}/${n}_${W}.png` });
- await p.goto('http://localhost:8140/index.html'); await p.waitForTimeout(2500);
+ await p.goto(`http://localhost:${PORT}/index.html`); await p.waitForTimeout(2500);
  await shot('home');
  // 한 판: 이름 찾기 1단계 우리나라를 엔진 답으로 빨리 풀기
- await p.goto('about:blank'); await p.goto('http://localhost:8140/index.html#find?atlas=korea&lv=1'); await p.waitForTimeout(2500);
+ await p.goto('about:blank'); await p.goto(`http://localhost:${PORT}/index.html#find?atlas=korea&lv=1`); await p.waitForTimeout(2500);
  await p.click('#goBtn'); await p.waitForTimeout(600);
  for (let i = 0; i < 40; i++) {
    const st = await p.evaluate(() => { if (!G.on) return 'end'; if (busy) return 'busy'; const q = cur(); const gi = q.groups.findIndex((g, i) => !found.has(i)); const c = q.groups[gi][0]; const u = unitBy[c]; const r = u.el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height, c]; });

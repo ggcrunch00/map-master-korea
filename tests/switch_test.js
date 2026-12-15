@@ -4,9 +4,10 @@
 //   - 그만두거나 다른 게임으로 옮긴 뒤 앞 게임의 시간 재기·이름표·색칠이 새 게임에 남지 않는지
 // 사용: (저장소 폴더에서) python3 -m http.server 8140 을 켠 뒤 node tests/switch_test.js <사진 저장 폴더> [게임 꼴]
 const { chromium } = require("playwright");
+const PORT = process.env.MMK_PORT || 8140; // 다른 포트에서 돌릴 때: MMK_PORT=8141 node tests/…
 const OUT = process.argv[2] || ".";
 const ONLY = process.argv[3] ? new RegExp(process.argv[3]) : null;
-const U = "http://localhost:8140/index.html";
+const U = `http://localhost:${PORT}/index.html`;
 // 게임 설정 · 푸는 방법(kind)
 const GAMES = [
   ["#find?atlas=korea&lv=1", "grp"], ["#find?atlas=korea&lv=3", "grp"], ["#find?atlas=world&lv=1", "grp"], ["#find?atlas=world&lv=3", "grp"], ["#find?atlas=dong11&lv=2", "grp"],

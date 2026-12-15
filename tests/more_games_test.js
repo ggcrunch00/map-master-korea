@@ -1,11 +1,12 @@
 // 안 C 재편 뒤 게임 점검: 첫 화면 세 갈래·수업 코스, 읍면동 지도, 위도·경도, 이웃 모두, 넓이·인구 비교, 거리, 퍼즐, 기후, 국기·수도, 오늘의 문제, 두 팀 대결, 시도청 문제
 // 사용: (저장소 폴더에서) python3 -m http.server 8140 을 켠 뒤 node tests/more_games_test.js [사진 폴더]
 const { chromium } = require("playwright");
+const PORT = process.env.MMK_PORT || 8140; // 다른 포트에서 돌릴 때: MMK_PORT=8141 node tests/…
 const OUT = process.argv[2];
 (async () => {
   const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1280, height: 800 } }); const errs = [];
   p.on("pageerror", (e) => errs.push(e.message)); p.on("requestfailed", (r) => errs.push("못 받음 " + r.url()));
-  const open = async (h) => { await p.goto("about:blank"); await p.goto("http://localhost:8140/index.html#" + h); await p.waitForTimeout(1300); };
+  const open = async (h) => { await p.goto("about:blank"); await p.goto(`http://localhost:${PORT}/index.html#` + h); await p.waitForTimeout(1300); };
   const snap = async (n) => OUT && p.screenshot({ path: `${OUT}/${n}.png` });
   const clickUnit = async (c) => {
     const pt = await p.evaluate((c) => { fitBox(boxOf([unitBy[c].el]), 2); const e = unitBy[c].el, r = e.getBoundingClientRect(); for (let i = 0; i < 500; i++) { const x = r.left + Math.random() * r.width, y = r.top + Math.random() * r.height; if (document.elementFromPoint(x, y) === e) return [x, y]; } return null; }, c);

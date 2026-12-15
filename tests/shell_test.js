@@ -1,8 +1,9 @@
 // 화면 짜임 점검(2026-12-11 재구성): 로딩 화면, 첫 화면(허브), 별 기록, 교과서 탐구 코스의 모든 단계, 키보드로 지도 고르기, 지형 지도
 // 사용: (저장소 폴더에서) python3 -m http.server 8140 을 켠 뒤 node tests/shell_test.js <사진 저장 폴더>
 const { chromium } = require("playwright");
+const PORT = process.env.MMK_PORT || 8140; // 다른 포트에서 돌릴 때: MMK_PORT=8141 node tests/…
 const OUT = process.argv[2] || ".";
-const U = "http://localhost:8140/index.html";
+const U = `http://localhost:${PORT}/index.html`;
 (async () => {
   const b = await chromium.launch();
   const errs = [];

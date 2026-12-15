@@ -1,6 +1,7 @@
 // 자동 플레이 점검: 단계별로 문제를 풀어 보고 오류·결과를 확인
 // 사용: (저장소 폴더에서) python3 -m http.server 8140 을 켠 뒤 node tests/play_test.js <사진 저장 폴더>
 const { chromium } = require("playwright");
+const PORT = process.env.MMK_PORT || 8140; // 다른 포트에서 돌릴 때: MMK_PORT=8141 node tests/…
 const OUT = process.argv[2];
 (async () => {
   const b = await chromium.launch();
@@ -9,7 +10,7 @@ const OUT = process.argv[2];
     const p = await b.newPage({ viewport: { width: vw, height: vh } });
     p.on("pageerror", (e) => errs.push(lv + ": " + e.message));
     p.on("console", (m) => m.type() === "error" && errs.push(lv + " console: " + m.text()));
-    await p.goto("http://localhost:8140/index.html");
+    await p.goto(`http://localhost:${PORT}/index.html`);
     await p.waitForTimeout(600);
     await p.click('.card[data-g="find"]'); await p.waitForTimeout(300);
     await p.click(`.stage[data-lv="${lv}"]`);

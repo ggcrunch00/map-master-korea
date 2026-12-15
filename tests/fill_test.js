@@ -1,13 +1,14 @@
 // 빈 지도 채우기 자동 점검: 시도 16곳을 여러 꼴(전체 이름·줄임말+Enter)로 채우고, 틀린 이름·바뀐 이름 알림, 시군구 단계 일부 채우고 그만하기
 // 사용: python3 -m http.server 8140 을 켠 뒤 node tests/fill_test.js <사진 저장 폴더> [가로] [세로]
 const { chromium } = require("playwright");
+const PORT = process.env.MMK_PORT || 8140; // 다른 포트에서 돌릴 때: MMK_PORT=8141 node tests/…
 const [OUT, VW = "1280", VH = "800"] = process.argv.slice(2);
 (async () => {
   const b = await chromium.launch();
   const p = await b.newPage({ viewport: { width: +VW, height: +VH } });
   const errs = [];
   p.on("pageerror", (e) => errs.push(e.message));
-  await p.goto("http://localhost:8140/index.html#fill");
+  await p.goto(`http://localhost:${PORT}/index.html#fill`);
   await p.waitForTimeout(600);
   await p.click('.stage[data-lv="1"]');
   await p.click("#goBtn");

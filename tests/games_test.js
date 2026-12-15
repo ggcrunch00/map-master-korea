@@ -1,12 +1,13 @@
 // 새 게임 자동 점검: 모양 보고 맞히기, 숨은 고장 찾기, 이웃 따라 여행(우리나라·세계), 우리 고장(문제 만들기 → 링크 → 다른 기기에서 풀기)
 // 사용: (저장소 폴더에서) python3 -m http.server 8140 을 켠 뒤 node tests/games_test.js <사진 저장 폴더>
 const { chromium } = require("playwright");
+const PORT = process.env.MMK_PORT || 8140; // 다른 포트에서 돌릴 때: MMK_PORT=8141 node tests/…
 const OUT = process.argv[2] || ".";
-const U = "http://localhost:8140/index.html";
+const U = `http://localhost:${PORT}/index.html`;
 (async () => {
   const b = await chromium.launch(); const errs = [], log = (...a) => console.log(...a);
   const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
-  await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: "http://localhost:8140" });
+  await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: `http://localhost:${PORT}` });
   const p = await ctx.newPage();
   p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => m.type() === "error" && errs.push("console " + m.text())); p.on("dialog", (d) => d.accept());
   // 단위(시군구·나라) 안쪽 한 점을 찾아 누름. 화면 밖이면 그곳으로 옮김(학생이 지도를 끌어 옮기는 것과 같음)

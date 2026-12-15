@@ -4,10 +4,11 @@
 // 사용: (저장소 폴더에서) python3 -m http.server 8140 을 켠 뒤 node tests/options_test.js <사진 저장 폴더> [돌릴 횟수=1] [게임 꼴]
 //   한 번에 약 15분(게임 41가지 × PC·휴대폰)
 const { chromium } = require("playwright");
+const PORT = process.env.MMK_PORT || 8140; // 다른 포트에서 돌릴 때: MMK_PORT=8141 node tests/…
 const OUT = process.argv[2] || ".";
 const RUNS = +(process.argv[3] || 1);
 const ONLY = process.argv[4] ? new RegExp(process.argv[4]) : null; // 다섯째 인자: 이 꼴에 맞는 게임만(예: "choro|flag")
-const U = "http://localhost:8140/index.html";
+const U = `http://localhost:${PORT}/index.html`;
 const GAMES = [
   ...["korea", "world"].flatMap((a) => (a === "korea" ? [1, 2, 3] : [2, 3]).flatMap((lv) => ["shape", "where"].map((g) => `#${g}?atlas=${a}&lv=${lv}&ans=pick`))),
   "#shape?atlas=dong&grp=50&lv=2&ans=pick", "#where?atlas=dong&grp=50&lv=2&ans=pick",
