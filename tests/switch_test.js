@@ -5,7 +5,7 @@
 // 사용: (저장소 폴더에서) python3 -m http.server 8140 을 켠 뒤 node tests/switch_test.js <사진 저장 폴더> [게임 꼴]
 const { chromium } = require("playwright");
 const PORT = process.env.MMK_PORT || 8140; // 다른 포트에서 돌릴 때: MMK_PORT=8141 node tests/…
-const OUT = process.argv[2] || ".";
+const OUT = process.argv[2] || require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'mmk-shots-')); // 사진 폴더를 안 주면 임시 폴더에
 const ONLY = process.argv[3] ? new RegExp(process.argv[3]) : null;
 const U = `http://localhost:${PORT}/index.html`;
 // 게임 설정 · 푸는 방법(kind)
@@ -31,7 +31,7 @@ const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) {
 (async () => {
   const b = await chromium.launch(); const errs = []; const say = (...a) => console.log(...a);
   for (const [vw, vh] of [[1280, 800], [390, 844]]) {
-    const p = await b.newPage({ viewport: { width: vw, height: vh }, hasTouch: vw < 500 });
+    const p = await b.newPage({ viewport: { width: vw, height: vh }, hasTouch: vw < 500 }); await require("./_page")(p);
     p.on("pageerror", (e) => errs.push(`${vw} ${e.message}`)); p.on("console", (m) => m.type() === "error" && errs.push(`${vw} console ${m.text()}`));
     p.on("dialog", (d) => d.dismiss());
     await p.goto(U); await p.waitForTimeout(1500);

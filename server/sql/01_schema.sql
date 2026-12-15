@@ -58,10 +58,13 @@ create table if not exists mmk.codes (atlas text not null check (atlas in ('kore
 -- 선생님: Supabase Auth 의 사용자(auth.users.id)와 1:1. 전자우편 주소는 여기에 따로 두지 않아요(auth.users 한 곳에만).
 -- verified 는 운영자가 확인한 선생님(학교 순위에 들어가고, 같은 학교의 다른 선생님 학급과 함께 보이는 조건).
 -- Auth 에서 사용자를 지우면 선생님 줄·학급·학생·기록이 줄줄이 함께 지워져요(on delete cascade).
+-- hold 는 운영자가 거는 멈춤: 확인된 도메인의 주소라도 다시 저절로 확인되지 않아요(이상한 학급을 학교 순위에서 빼 둘 때).
 create table if not exists mmk.teachers (
   uid uuid primary key references auth.users (id) on delete cascade,
   verified boolean not null default false,
+  hold boolean not null default false,
   created_at timestamptz not null default now());
+alter table mmk.teachers add column if not exists hold boolean not null default false; -- 먼저 올린 서버에 다시 돌릴 때
 -- 이 도메인의 전자우편으로 들어온 선생님은 저절로 verified (예: 교육청 메일). 비워 두면 운영자가 손으로 확인해요
 create table if not exists mmk.verified_domains (domain text primary key check (domain = lower(domain) and domain !~ '@'), note text not null default '');
 
@@ -86,7 +89,9 @@ create table if not exists mmk.students (
   bundle_bytes int not null default 0,          -- 묶음 크기(학급 전체 상한을 싸게 살피려고)
   last_day date,                                -- 마지막으로 판을 올린 날
   kg text[] not null default '{}', ku text[] not null default '{}', wg text[] not null default '{}', wu text[] not null default '{}', -- 맞힌 곳(우리나라 시도·시군구, 세계 대륙·나라)
+  gen int not null default 0,                   -- 기록 세대 번호: 선생님이 이 번호의 기록을 지울 때마다 +1 (기기에 남은 옛 사본이 다시 올라오지 못하게 화면이 견줌)
   primary key (code, num));
+alter table mmk.students add column if not exists gen int not null default 0; -- 먼저 올린 서버에 다시 돌릴 때
 
 -- 틀린 횟수·잠금. 없는 학급·번호로 틀려도 똑같이 세요(있는지 없는지 드러나지 않게). 오래된 줄은 mmk.cleanup() 이 지워요
 create table if not exists mmk.login_fail (

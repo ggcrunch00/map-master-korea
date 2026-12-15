@@ -253,21 +253,32 @@
     const cnt = (x) => { const n = Math.floor(+x); return Number.isFinite(n) && n > 0 ? Math.min(n, 1e9) : 0; };
     const row = (r) => {
       const p = r.prog && typeof r.prog === "object" ? r.prog : null, num = cnt(r.num), lock = r.locked ? `<span class="tag-lock">${icon("lock-simple")}잠김</span>` : "";
-      const btn = `<button class="link-btn" data-n="${num}">새 비밀번호</button>`;
-      if (!p) return `<tr class="none"><td>${num}</td><td colspan="4">아직 안 들어옴 ${lock}</td><td>${btn}</td></tr>`;
+      const btn = `<button class="link-btn" data-n="${num}">새 비밀번호</button>`, wipe = `<button class="link-btn" data-wipe="${num}">지우기</button>`;
+      if (!p) return `<tr class="none"><td>${num}</td><td colspan="4">아직 안 들어옴 ${lock}</td><td>${btn}</td><td>${r.last ? wipe : ""}</td></tr>`;
       const L = PROG.levelOf(cnt(p.xp)), ach = p.ach && typeof p.ach === "object" ? Math.min(Object.keys(p.ach).length, N) : 0;
-      return `<tr><td>${num}</td><td>Lv ${cnt(L.lv)} <small>${esc(PROG.titleOf(L.lv).replace(" 탐험가", ""))}</small> ${lock}</td><td>${cnt(p.plays)}</td><td>${ach} / ${N}</td><td>${/^\d{4}-\d{2}-\d{2}$/.test(r.last || "") ? r.last.slice(5).replace("-", ".") : "-"}</td><td>${btn}</td></tr>`;
+      return `<tr><td>${num}</td><td>Lv ${cnt(L.lv)} <small>${esc(PROG.titleOf(L.lv).replace(" 탐험가", ""))}</small> ${lock}</td><td>${cnt(p.plays)}</td><td>${ach} / ${N}</td><td>${/^\d{4}-\d{2}-\d{2}$/.test(r.last || "") ? r.last.slice(5).replace("-", ".") : "-"}</td><td>${btn}</td><td>${wipe}</td></tr>`;
     };
     const v = $("#clsView");
     v.innerHTML = `<div class="cls-view"><p class="acct-h">${esc(c.label)} 학급 기록</p>
       <p class="pin-new" id="pinNew" aria-live="polite" hidden></p>
-      <div class="tbl-wrap"><table class="roster"><thead><tr><th>번호</th><th>레벨</th><th>판</th><th>도전과제</th><th>마지막</th><th>비밀번호</th></tr></thead><tbody>${rows.map(row).join("")}</tbody></table></div>
-      <p class="hint">학생이 나가기를 누르거나 판이 끝날 때 기록이 올라와요. ‘잠김’은 비밀번호를 여러 번 틀려 잠깐 막힌 번호예요(새 비밀번호를 만들면 풀려요).</p></div>`;
+      <div class="tbl-wrap"><table class="roster"><thead><tr><th>번호</th><th>레벨</th><th>판</th><th>도전과제</th><th>마지막</th><th>비밀번호</th><th>기록</th></tr></thead><tbody>${rows.map(row).join("")}</tbody></table></div>
+      <p class="hint">학생이 나가기를 누르거나 판이 끝날 때 기록이 올라와요. ‘잠김’은 비밀번호를 여러 번 틀려 잠깐 막힌 번호예요(새 비밀번호를 만들면 풀려요).</p>
+      <p class="hint">‘지우기’는 그 번호의 기록(경험치·도전과제·올린 판)을 서버에서 모두 지워요. 보호자가 지워 달라고 하거나, 전학 간 번호를 새 학생에게 줄 때 써요.</p></div>`;
     v.querySelectorAll("[data-n]").forEach((b) => (b.onclick = async () => {
       const n = +b.dataset.n;
       if (!confirm(`${n}번 비밀번호를 새로 만들까요? 예전 비밀번호로는 들어올 수 없게 돼요.`)) return;
       try { const r = await B().resetPin(c.code, n); await showRoster(c); const box = $("#pinNew"); box.hidden = false; box.innerHTML = `${icon("key")}${esc(c.label)} <b>${n}번</b>의 새 비밀번호는 <b class="pin-num">${esc(r.pin)}</b>이에요. 지금만 보여요.`; }
       catch (e) { alert(say(e)); }
+    }));
+    v.querySelectorAll("[data-wipe]").forEach((b) => (b.onclick = async () => {
+      const n = +b.dataset.wipe;
+      if (!confirm(`${n}번의 기록(경험치·도전과제·올린 판)을 모두 지울까요? 되돌릴 수 없어요.\n비밀번호도 새로 만들어져요.`)) return;
+      try {
+        // 이 기기에서 그 번호로 들어와 있으면 먼저 내보내요(남은 사본이 다시 올라가지 않게)
+        if (ACCOUNT.me && ACCOUNT.me.uid === `${c.code}-${n}`) await ACCOUNT.logout();
+        const r = await B().clearStudent(c.code, n); await showRoster(c);
+        const box = $("#pinNew"); box.hidden = false; box.innerHTML = `${icon("check")}${esc(c.label)} <b>${n}번</b>의 기록을 지웠어요. 새 비밀번호는 <b class="pin-num">${esc(r.pin)}</b>이에요. 지금만 보여요.`;
+      } catch (e) { alert(say(e)); }
     }));
     v.scrollIntoView({ block: "start", behavior: "smooth" });
   }

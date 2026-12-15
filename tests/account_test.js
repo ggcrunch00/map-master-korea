@@ -7,8 +7,8 @@
 // 사용: (저장소 폴더에서) python3 -m http.server 8140 을 켠 뒤 node tests/account_test.js <사진 저장 폴더> [390|1280]
 const { chromium } = require('playwright');
 const PORT = process.env.MMK_PORT || 8140; // 다른 포트에서 돌릴 때: MMK_PORT=8141 node tests/…
-const OUT = process.argv[2], W = +(process.argv[3] || 390);
-(async () => { const b = await chromium.launch(); const p = await b.newPage({ viewport: W < 500 ? { width: 390, height: 844 } : { width: 1280, height: 800 }, deviceScaleFactor: 2 });
+const OUT = process.argv[2] || require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'mmk-shots-')), W = +(process.argv[3] || 390); // 사진 폴더를 안 주면 임시 폴더에
+(async () => { const b = await chromium.launch(); const p = await b.newPage({ viewport: W < 500 ? { width: 390, height: 844 } : { width: 1280, height: 800 }, deviceScaleFactor: 2 }); await require("./_page")(p);
  const errs = [], bad = [], ok = (c, m) => { if (!c) { bad.push(m); console.log('  ✗', m); } }; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && errs.push(m.text()));
  p.on('dialog', d => d.accept());
  const shot = (n) => OUT ? p.screenshot({ path: `${OUT}/${n}_${W}.png` }) : null;
@@ -115,6 +115,24 @@ const OUT = process.argv[2], W = +(process.argv[3] || 390);
  const r2 = await p.evaluate(() => document.querySelectorAll('.roster tbody tr')[1].textContent); console.log('학급 기록 2번 줄:', r2.replace(/\s+/g, ' ').trim()); ok(/Lv \d/.test(r2), '학급 기록에 2번 레벨');
  await p.click('.roster .link-btn[data-n="4"]'); await p.waitForTimeout(500);
  ok(/4번.*새 비밀번호는\s*\d{4}/.test((await p.textContent('#pinNew')).replace(/\s+/g, ' ')), '새 비밀번호는 한 번 보여 줌');
+ // 한 번호의 기록 지우기: 서버 사본이 사라지고 새 비밀번호가 보임. 옛 로그인은 끝나고, 기기에 남은 옛 사본·못 올린 판은 다시 올라가지 않음
+ const had = await p.evaluate((u) => !!localStorage.getItem('mmk.mock.data.' + u) && !!localStorage.getItem('mmk.mock.st.' + u), uid);
+ await p.click('.roster .link-btn[data-wipe="2"]'); await p.waitForTimeout(800); await shot('roster_wiped');
+ const wp = await p.evaluate((u) => ({ note: document.querySelector('#pinNew').textContent.replace(/\s+/g, ' '), srv: localStorage.getItem('mmk.mock.data.' + u), st: localStorage.getItem('mmk.mock.st.' + u), row: document.querySelectorAll('.roster tbody tr')[1].textContent }), uid);
+ const wpin = (wp.note.match(/새 비밀번호는 ?(\d{4})/) || [])[1];
+ console.log('기록 지우기:', JSON.stringify(wp));
+ ok(had && /2번의 기록을 지웠어요/.test(wp.note) && !!wpin && !wp.srv && !wp.st && /아직 안 들어옴/.test(wp.row), '기록 지우기: 서버 사본이 사라지고 새 비밀번호를 보여 줌');
+ const stale = await p.evaluate(async ([code, u, oldPin, pin]) => {
+   let old = 'ok'; try { await ACCOUNT.backend.studentLogin(code, 2, oldPin); } catch (e) { old = e.code; }
+   let res = 'ok'; try { await ACCOUNT.backend.resume({ uid: u, code, num: 2, gen: 0 }); } catch (e) { res = e.code; }
+   localStorage.setItem('mmk.u.' + u + '.prog', JSON.stringify({ xp: 777, plays: 9 })); localStorage.setItem('mmk.dirty.' + u, '1');
+   localStorage.setItem('mmk.q.' + u, JSON.stringify([{ id: 'stale-play-0000000001', at: Date.now(), game: 'find', kind: 'pos', atlas: 'korea', lv: 1, n: 10, ok: 10, first: 10, fill: null, quit: false, retry: false, team: false, daily: false, ms: 60000, g: [], u: [] }]));
+   const r = await ACCOUNT.login(code, 2, pin); await ACCOUNT.flush(); await new Promise((x) => setTimeout(x, 600));
+   const out = { old, res, empty: r.empty, gen: ACCOUNT.me.gen, xp: PROG.load().xp, q: localStorage.getItem('mmk.q.' + u), st: localStorage.getItem('mmk.mock.st.' + u), srvXp: ((JSON.parse(localStorage.getItem('mmk.mock.data.' + u) || '{}').prog) || {}).xp || 0 };
+   await ACCOUNT.logout(); return out;
+ }, [pins.code, uid, np, wpin]);
+ console.log('지운 뒤 다시 들어옴:', JSON.stringify(stale));
+ ok((stale.old === 'bad' || np === wpin) && stale.res === 'auth' && stale.empty === true && stale.gen === 1 && stale.xp === 0 && !stale.q && !stale.st && stale.srvXp === 0, '지운 기록은 옛 비밀번호·옛 로그인·기기에 남은 옛 사본으로 되살아나지 않음');
  // 학급 고치기: 순위표 끄기
  await p.click(`.cls[data-c="${pins.code}"] [data-act="edit"]`); await p.waitForTimeout(400); await p.uncheck('#eBoard'); await p.fill('#eName', '3'); await p.click('#editForm .go'); await p.waitForTimeout(700);
  ok(await p.evaluate(async (code) => (await ACCOUNT.backend.classes()).find((c) => c.code === code).board === false, pins.code), '학급 고치기로 순위표 끄기');

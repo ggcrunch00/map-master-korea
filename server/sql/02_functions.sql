@@ -122,7 +122,7 @@ begin
   -- 한 번호에 살아 있는 세션은 5개까지(오래된 것부터 지움): 같은 번호를 여러 기기에 켜 두고 잊는 일이 쌓이지 않게
   delete from mmk.sessions where th in (select th from mmk.sessions where code = v_code and num = p_num order by at desc offset 4);
   insert into mmk.sessions (th, code, num, exp, at) values (mmk.th(v_tok), v_code, p_num, v_exp, v_now);
-  return mmk.ok(mmk.acct_json(c, p_num) || jsonb_build_object('token', v_tok, 'exp', floor(extract(epoch from v_exp) * 1000)::bigint));
+  return mmk.ok(mmk.acct_json(c, p_num) || jsonb_build_object('gen', s.gen, 'token', v_tok, 'exp', floor(extract(epoch from v_exp) * 1000)::bigint));
 end $$;
 
 -- 토큰 → 학생. 틀리거나 끝난 토큰이면 code 가 null
@@ -413,7 +413,7 @@ begin
   if v_email is null then return null; end if; -- 전자우편을 확인하지 않은 사용자(익명 로그인 등)는 선생님이 아님
   insert into mmk.teachers as x (uid, verified, created_at)
     values (v_uid, exists (select 1 from mmk.verified_domains d where d.domain = split_part(v_email, '@', 2)), mmk.now())
-    on conflict (uid) do update set verified = x.verified or excluded.verified
+    on conflict (uid) do update set verified = (x.verified or excluded.verified) and not x.hold -- 운영자가 멈춰 둔(hold) 선생님은 다시 확인되지 않음
     returning * into t;
   return t;
 end $$;
@@ -549,6 +549,28 @@ begin
   return mmk.ok(jsonb_build_object('pins', v_pins));
 end $$;
 -- 내 학급이 아니거나 없는 코드면 아무 일도 하지 않고 똑같이 대답해요(그 코드가 있는지 떠볼 수 없게)
+-- 한 번호의 기록을 모두 지우기(보호자가 지워 달라고 하거나, 전학 간 번호를 새 학생에게 줄 때). 번호는 남고 새 비밀번호가 나와요
+create or replace function mmk.student_clear(p_code text, p_num int) returns jsonb language plpgsql volatile set search_path = '' as $$
+declare t mmk.teachers := mmk.me_teacher(); c mmk.classes; v_pin text;
+begin
+  if t.uid is null then return mmk.err('auth'); end if;
+  c := mmk.own(t.uid, p_code); if c.code is null then return mmk.err('forbidden'); end if;
+  if mmk.hit('tw:' || t.uid, 3600, mmk.cfg('teacher_write_per_h')) then return mmk.err('limit'); end if;
+  if p_num is null or p_num not between 1 and c.size then return mmk.err('invalid'); end if;
+  v_pin := mmk.new_pin();
+  delete from mmk.sessions where code = c.code and num = p_num;   -- 들어와 있던 기기는 나가짐(그 기기가 옛 기록을 다시 올리지 못하게 먼저)
+  delete from mmk.plays where code = c.code and num = p_num;
+  delete from mmk.days where code = c.code and num = p_num;       -- 순위표에 보탠 숫자도 함께 빠져요
+  delete from mmk.reps where code = c.code and num = p_num;
+  delete from mmk.tried where code = c.code and num = p_num;
+  delete from mmk.login_fail where code = c.code and num = p_num;
+  delete from mmk.rate where k in ('push:' || c.code || '-' || p_num, 'pull:' || c.code || '-' || p_num);
+  update mmk.students set pin_hash = mmk.pin_hash(v_pin), bundle = null, bundle_at = null, bundle_bytes = 0, last_day = null, kg = '{}', ku = '{}', wg = '{}', wu = '{}',
+      gen = gen + 1 -- 기기에 남은 옛 사본·못 올린 판을 화면이 버리게(js/account.js 의 login)
+    where code = c.code and num = p_num;
+  return mmk.ok(jsonb_build_object('pin', v_pin));
+end $$;
+
 create or replace function mmk.class_delete(p_code text) returns jsonb language plpgsql volatile set search_path = '' as $$
 declare t mmk.teachers := mmk.me_teacher(); c mmk.classes;
 begin

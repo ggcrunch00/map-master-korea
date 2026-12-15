@@ -169,6 +169,7 @@
       async roster(code) { return (await rpcT("mmk_roster", { code: String(code || "") })) || []; },
       async resetPin(code, num) { return rpcT("mmk_pin_reset", { code: String(code || ""), num: int(num) }); },
       async resetPins(code) { return rpcT("mmk_pins_reset", { code: String(code || "") }); },
+      async clearStudent(code, num) { return rpcT("mmk_student_clear", { code: String(code || ""), num: int(num) }); },
       async deleteClass(code) { await rpcT("mmk_class_delete", { code: String(code || "") }); },
     };
   };

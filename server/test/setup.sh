@@ -10,7 +10,7 @@ if [ "$(id -u)" = 0 ]; then run() { (cd /tmp && su postgres -c "$1"); }; else ru
 P="psql -X -q -v ON_ERROR_STOP=1"
 run "$P -c 'drop database if exists $DB' -c 'create database $DB'" 2>&1 | grep -v 'does not exist, skipping' || true
 for f in test/00_local.sql sql/01_schema.sql test/01_clock.sql sql/02_functions.sql sql/03_api.sql sql/04_cron.sql sql/05_codes.sql; do
-  run "$P -d $DB -f $R/$f" || { echo "!! 실패: $f"; exit 1; }
+  run "$P -d $DB -c 'set client_min_messages = warning' -f $R/$f" || { echo "!! 실패: $f"; exit 1; }
 done
 node "$R/../tools/schools/seed.js" --sql mmk.schools | run "$P -d $DB"
 run "$P -d $DB -c \"insert into mmk.verified_domains (domain, note) values ('school.test', '시험용') on conflict do nothing\""

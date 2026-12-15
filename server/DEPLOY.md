@@ -1,0 +1,293 @@
+# 배포 순서 (실제 서버와 함께 올리기)
+
+「지도 마스터 코리아」를 학생 로그인·순위표까지 켜서 올리는 차례예요.
+무엇을 왜 막는지는 [SECURITY.md](SECURITY.md), 개인정보·학교 절차는 [PRIVACY.md](PRIVACY.md)에 있어요.
+
+> **먼저 알아 둘 것**
+> - 이 차례는 **실제 Supabase 프로젝트에서 한 번도 해 보지 못했어요.** 서버 규칙은 로컬 PostgreSQL 16 과 Supabase 흉내 서버에서만 돌려 봤어요.
+>   그래서 [7. 올린 뒤 점검표](#7-올린-뒤-점검표)가 이 문서에서 가장 중요해요. 학생에게 열기 전에 꼭 끝까지 해 주세요.
+> - Supabase·Cloudflare 의 메뉴 이름과 한도는 **2026-12-15 에 읽은 공식 문서** 기준이에요. 자주 바뀌니, 다르면 비슷한 이름을 찾아 주세요.
+> - 서버 없이 올릴 수도 있어요(로그인·순위표는 그 기기 안에서만 흉내). 그때는 [6. 화면 올리기](#6-화면-올리기)만 하면 돼요.
+> - 학생 로그인을 켜기 전에 [PRIVACY.md](PRIVACY.md)의 학교 절차(동의·학교운영위원회 심의 등)를 먼저 확인해 주세요. 기술 준비보다 오래 걸릴 수 있어요.
+
+## 1. 그림과 준비물
+
+```
+학생·선생님 브라우저
+   │  ① 화면 파일(HTML·JS·지도)         ② 기록·로그인
+   ▼                                     ▼
+정적 호스팅(Cloudflare Pages 권장)      Supabase (서울 리전)
+   dist/ 폴더를 올림                      ├─ Auth: 선생님 전자우편 6자리 숫자
+                                          ├─ Data API: public.mmk_* 함수 18개
+                                          └─ PostgreSQL: 비공개 스키마 mmk
+                                                ▲
+                                   ③ 선생님 로그인 메일: 직접 고른 SMTP 서비스
+```
+
+| 준비물 | 왜 |
+|---|---|
+| Supabase 계정(2단계 인증 켜기) | 서버. 무료 요금제로 시작할 수 있어요(한계는 [8. 운영](#8-운영)) |
+| 메일 보내기(SMTP) 서비스 계정과 보내는 주소 | Supabase 기본 메일은 **프로젝트 팀원 주소로만, 한 시간에 2통**이라 실제로는 못 써요 |
+| Cloudflare 계정(또는 Netlify) | 화면 파일을 올리고 보안 머리말을 붙여요. GitHub Pages 는 머리말을 못 붙여요 |
+| 이 저장소, Python 3, Node | 배포본 만들기·점검 |
+
+이 앱은 **관리 키(secret·service_role)를 쓰지 않아요.** 어디에도 붙여 넣을 일이 없어요. 누가 달라고 하면 주지 마세요.
+
+## 2. Supabase 프로젝트 만들기
+
+1. 새 프로젝트를 만들어요. **리전은 Northeast Asia (Seoul)** 을 골라요(만든 뒤에는 못 바꿔요. 자료가 국내에 저장돼요 — 그래도 운영 회사는 외국 회사라 [PRIVACY.md](PRIVACY.md)의 국외 이전 항목을 봐 주세요).
+2. 데이터베이스 비밀번호는 길고 무작위로 만들어 비밀번호 관리자에만 둬요.
+3. Database Settings 에서 **Enforce SSL on incoming connections** 를 켜요(데이터베이스에 직접 이을 때만 해당. API 는 늘 HTTPS).
+4. Data API 설정에서 **노출 스키마(Exposed schemas)가 `public`(과 기본으로 들어 있는 `graphql_public`)뿐인지** 확인해요. `mmk` 는 절대 넣지 않아요.
+5. 쓰지 않는 기능은 꺼 둬요(선택): Database > Extensions 에서 `pg_graphql`. 이 앱은 Storage·Realtime·Edge Functions 도 쓰지 않아요.
+6. Settings > API Keys 에서 **Publishable key**(`sb_publishable_…`)와 프로젝트 주소(`https://….supabase.co`)를 적어 둬요. 이 둘만 화면에 들어가요.
+
+## 3. SQL 올리기
+
+SQL Editor 에서 아래 차례로 **파일 하나씩 통째로** 붙여 넣고 돌려요. 여러 번 돌려도 되게 썼어요.
+
+| 차례 | 파일 | 하는 일 |
+|---|---|---|
+| 1 | `server/sql/01_schema.sql` | 비공개 스키마 `mmk`, 표 14개, 조절값, 권한 거두기·RLS |
+| 2 | `server/sql/02_functions.sql` | 진짜 일을 하는 함수(로그인·판·순위표·선생님) |
+| 3 | `server/sql/03_api.sql` | 바깥 문 `public.mmk_*` 18개와 권한 |
+| 4 | `server/sql/04_cron.sql` | 치우기 함수 `mmk.cleanup()` |
+| 5 | `server/sql/05_codes.sql` | 지도 코드 495개('함께 찾은 곳'에 가짜 코드가 못 섞이게) |
+| 6 | 학교 목록(아래) | 학교 12,004곳 |
+
+`server/test/` 아래의 SQL(`00_local.sql`, `01_clock.sql`)은 **로컬 시험 전용**이에요. 실제 서버에는 절대 돌리지 않아요(시계를 옮기는 함수가 들어 있어요).
+
+**학교 목록.** 화면의 학교 찾기와 같은 자료(공공데이터포털 「전국초중등학교위치표준데이터」)를 서버 표에 넣어요.
+
+```bash
+node tools/schools/seed.js --sql mmk.schools > schools_seed.sql
+```
+
+만들어진 파일은 900KB쯤이고 500줄짜리 INSERT 25개예요. SQL Editor 에 한꺼번에 안 들어가면 INSERT 몇 개씩 나눠 붙여요.
+또는 `psql` 로 한 번에 넣어요(이음 문자열은 대시보드의 Connect 에서. 비밀번호가 들어 있으니 터미널 기록에 남기지 않게 조심):
+
+```bash
+psql "<이음 문자열>" -v ON_ERROR_STOP=1 -f schools_seed.sql
+```
+
+끝나면 확인해요.
+
+```sql
+select (select count(*) from mmk.schools) as schools,            -- 12004
+       (select count(*) from mmk.codes) as codes,                -- 495
+       (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+         where n.nspname = 'public' and p.proname like 'mmk\_%') as doors;   -- 18
+```
+
+### 정렬 규칙(ko-x-icu)
+
+순위표에서 같은 등수를 이름 가나다순으로 놓을 때 ICU 한국어 정렬(`ko-x-icu`)을 써요(화면과 끝자리까지 같게).
+`01_schema.sql` 이 "ko-x-icu 정렬 규칙이 없어요"라며 멈추면 그 데이터베이스는 ICU 없이 만든 거예요.
+Supabase 의 PostgreSQL 에는 ICU 가 들어 있다고 알고 있지만 **직접 확인하지는 못했어요.** 멈추면:
+
+1. `select collname from pg_collation where collname like 'ko%';` 로 있는 이름을 봐요.
+2. `ko-KR-x-icu` 만 있으면 `02_functions.sql` 의 `collate "ko-x-icu"` 두 곳을 그 이름으로 바꾸고, `01_schema.sql` 의 검사 줄도 같이 바꿔요.
+3. 아무것도 없으면 `collate "C"` 로 바꿔도 돌아가요. 다만 같은 등수끼리의 줄 차례가 화면 시험용과 달라질 수 있어요(등수·점수는 같음).
+
+## 4. 로그인(Auth) 설정
+
+선생님만 Supabase Auth 로 로그인해요(전자우편으로 받은 6자리 숫자). 학생은 Auth 를 쓰지 않아요.
+
+| 어디 | 무엇을 | 왜 |
+|---|---|---|
+| Authentication > Sign In / Providers > Email | Email 켜기, **Confirm email 켜기**, Email OTP 길이 6, **Email OTP Expiration 600초** | 전자우편을 확인한 사람만 선생님으로 쳐요(`email_confirmed_at`). 기본 1시간은 길어요 |
+| 같은 곳 | **Allow anonymous sign-ins 끄기**(기본 꺼짐) | 익명 사용자는 어차피 선생님 함수가 거절하지만, 쓸 일이 없어요 |
+| Authentication > Emails(템플릿) | **Magic Link** 와 **Confirm signup** 두 템플릿 모두 링크(`{{ .ConfirmationURL }}`)를 빼고 `{{ .Token }}` 을 넣기 | 화면은 숫자만 받아요. 메일 보안 검사기가 링크를 먼저 눌러 써 버리는 일도 피해요 |
+| Authentication > Emails > SMTP Settings | 직접 고른 SMTP 서비스 넣기(보내는 주소·이름 포함) | 기본 메일은 팀원 주소로만·시간당 2통. 무료 요금제에서 2026-06-03 뒤에 만든 프로젝트는 기본 메일을 쓰는 동안 템플릿도 못 고쳐요 |
+| Authentication > Rate Limits | 메일 보내기 한도(직접 SMTP 를 켜면 시간당 30통부터)를 쓰임새에 맞게 | 연수 때 선생님 수십 명이 한꺼번에 가입하면 모자랄 수 있어요 |
+| Authentication > URL Configuration | Site URL 을 올린 주소로 | 숫자 로그인에는 쓰이지 않지만 기본값(localhost)을 남겨 두지 않아요 |
+| Attack Protection(CAPTCHA) | **켜지 않기** | 화면이 아직 CAPTCHA 토큰을 보내지 않아서, 켜면 선생님 로그인이 막혀요 |
+
+템플릿 예(두 템플릿에 같은 내용):
+
+```html
+<h2>지도 마스터 코리아 · 선생님 로그인</h2>
+<p>아래 숫자를 화면에 넣어 주세요. 10분 동안만 쓸 수 있어요.</p>
+<p style="font-size:28px;letter-spacing:4px"><b>{{ .Token }}</b></p>
+<p>요청한 적이 없다면 이 편지는 지워 주세요.</p>
+```
+
+**시험 운영 동안은 가입을 닫아 두는 방법도 있어요.** Authentication > Sign In / Providers 의 "Allow new users to sign up"을 끄고,
+쓸 선생님만 Authentication > Users 에서 손으로 넣어요(Auto Confirm 켜고). 그러면 모르는 사람이 선생님 계정을 만들 수 없어요.
+※ 이렇게 넣은 사용자가 숫자 로그인으로 잘 들어오는지는 실제 서버에서 확인해야 해요.
+
+## 5. 확인된 선생님
+
+확인된(verified) 선생님의 학급만 **학교 순위**에 들어가고, 같은 학교 다른 선생님의 '우리 학교' 화면에 나와요.
+확인 전 선생님도 학급을 만들고 학생과 쓰는 데에는 아무 문제가 없어요.
+
+**방법 1 — 도메인으로 저절로.** 교직원만 받는 전자우편 도메인을 넣어 두면 그 주소로 들어온 선생님은 저절로 확인돼요.
+
+```sql
+insert into mmk.verified_domains (domain, note) values ('<교육청-교직원-메일-도메인>', '○○교육청 교직원 메일');
+```
+
+- 도메인은 **직접 확인한 것만** 넣어요. 이 문서에 교육청 도메인을 적어 두지 않은 까닭은, 제가 목록을 확인하지 못해서예요(지어내지 않았어요).
+- **학생도 주소를 받는 도메인은 넣지 마세요**(학교 구글 워크스페이스 등). 학생이 '확인된 선생님'이 될 수 있어요.
+- `gmail.com` 같은 누구나 만드는 도메인도 넣지 않아요.
+
+**방법 2 — 손으로.** 아는 선생님을 한 명씩 확인해요.
+
+```sql
+update mmk.teachers t set verified = true from auth.users u where u.id = t.uid and lower(u.email) = '<선생님 주소>';
+```
+
+되돌리기·멈춰 두기는 [SECURITY.md 의 "일이 났을 때"](SECURITY.md#6-일이-났을-때)에 있어요.
+
+## 6. 화면 올리기
+
+### 배포본 만들기
+
+```bash
+# 실제 서버에 이을 때 (키는 Publishable key 만. 관리 키를 넣으면 도구가 멈춰요)
+MMK_SUPABASE_URL="https://<프로젝트>.supabase.co" MMK_SUPABASE_KEY="sb_publishable_…" \
+  python3 tools/make_deploy.py --backend supabase
+
+# 서버 없이 올릴 때
+python3 tools/make_deploy.py
+```
+
+- `dist/` 폴더가 생겨요(370여 개 파일, 15MB쯤). 시험·도구·서버 규칙·문서는 들어가지 않아요.
+- `dist/js/config.js` 에 서버 주소와 공개용 키가 들어가요. 공개돼도 되는 값이에요.
+- `dist/_headers` 에 보안 머리말(CSP·HSTS·틀 금지 등)이 들어가요. 보안 머리말의 `connect-src` 에는 방금 넣은 서버 주소 하나만 들어가요.
+- 교실에서 배경음이 한꺼번에 울리는 것이 걱정되면 `--bgm off`, 저절로 나가는 시간은 `--idle-min 20`(분)으로 바꿔요.
+- 올리기 전에 한 번 살펴요: `node tests/deploy_test.js` (로컬에서 머리말이 실제로 막는지까지 봄).
+
+### 올리기
+
+**Cloudflare Pages(권장).** `dist/` 폴더를 그대로 올려요(대시보드의 Pages > 직접 올리기, 또는 Wrangler). `_headers` 를 읽어 응답 머리말을 붙여 줘요.
+**Netlify** 도 같은 `_headers` 를 읽어요.
+
+**GitHub Pages(차선).** 응답 머리말을 정할 수 없어요. `<meta>` 로 넣은 보안 머리말과 틀 막기 스크립트는 듣지만, HSTS·`nosniff`·권한 끄기·`frame-ancestors` 는 빠져요.
+GitHub 도움말도 Pages 를 비밀번호 같은 민감한 처리에 쓰지 말라고 해요. 학생 로그인을 켠다면 Cloudflare Pages 를 권해요.
+
+주소를 정하면(예: `https://<이름>.pages.dev` 또는 내 도메인) Supabase 의 Site URL 도 그 주소로 맞춰요.
+
+## 7. 올린 뒤 점검표
+
+학생에게 열기 전에 차례대로 해요. `URL`·`KEY`·`SITE` 는 내 값으로 바꿔요.
+
+```bash
+URL="https://<프로젝트>.supabase.co"; KEY="sb_publishable_…"; SITE="https://<올린 주소>"
+H=(-H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H "Content-Type: application/json")
+```
+
+**가. 화면과 머리말**
+
+- [ ] `curl -sI "$SITE/" | grep -i -E "content-security-policy|strict-transport|x-frame|x-content-type|referrer-policy|permissions-policy"` — 여섯 가지가 모두 보임(GitHub Pages 면 안 보이는 것이 정상)
+- [ ] 휴대폰·태블릿·컴퓨터에서 첫 화면이 뜨고, 개발자 도구 Console 에 CSP 오류가 없음
+- [ ] 놀이 한 판, 배경음, 순위표 창이 열림
+
+**나. 서버의 문이 잠겨 있는지**
+
+- [ ] 표를 직접 못 읽음: `curl -s "$URL/rest/v1/students?select=*" "${H[@]}"` 와 `curl -s "$URL/rest/v1/students?select=*" "${H[@]}" -H "Accept-Profile: mmk"` — 둘 다 오류(자료가 나오면 안 됨)
+- [ ] 선생님 함수는 로그인 없이 못 부름: `curl -s -X POST "$URL/rest/v1/rpc/mmk_classes" "${H[@]}" -d '{}'` — 401/403(권한 없음)
+- [ ] 학생 함수는 대답함: `curl -s -X POST "$URL/rest/v1/rpc/mmk_login" "${H[@]}" -d '{"code":"ZZZZZZ","num":1,"pin":"0000"}'` — `{"err":{"code":"bad","left":4}}`
+- [ ] SQL Editor: `select count(*) from information_schema.role_table_grants where table_schema = 'mmk' and grantee in ('anon','authenticated','PUBLIC');` — 0
+- [ ] SQL Editor: `select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'mmk' and c.relkind = 'r' and not c.relrowsecurity;` — 0
+
+**다. 방문자 주소를 제대로 받는지** (횟수 한도가 여기에 달려 있어요)
+
+- [ ] 위의 틀린 로그인을 한 번 보낸 뒤: `select k, win, n from mmk.rate where k like 'lf:ip:%' order by win desc limit 5;` — **내 진짜 인터넷 주소**가 적혀 있음(`lf:ip:?` 이거나 Supabase 쪽 주소면 안 됨)
+- [ ] 가짜 머리말을 붙여 한 번 더: `curl -s -X POST "$URL/rest/v1/rpc/mmk_login" "${H[@]}" -H "X-Forwarded-For: 203.0.113.9" -d '{"code":"ZZZZZZ","num":2,"pin":"0000"}'` 뒤 같은 조회 — **여전히 내 진짜 주소**여야 해요.
+  `203.0.113.9` 가 적히면 주소를 속여 한도를 피할 수 있다는 뜻이에요. 그때는 학생에게 열지 말고 `mmk.ip()`(02_functions.sql)가 읽는 머리말을 고쳐야 해요.
+
+**라. 끝에서 끝까지**
+
+- [ ] 선생님: 전자우편 넣기 → 메일로 숫자 6자리 → 로그인. 틀린 숫자는 거절
+- [ ] 학급 만들기(학교 찾기 포함) → 비밀번호 카드가 보임. **60명 학급**도 만들기·'비밀번호 새로'가 몇 초 안에 끝남(시간 제한 8초)
+- [ ] 다른 기기에서 학생 로그인 → 한 판 → 선생님 '학급 기록'에 보임 → 순위표에 숫자가 오름
+- [ ] 틀린 비밀번호 5번 → 잠김 안내 → 선생님이 '새 비밀번호' → 바로 풀림
+- [ ] 학급 기록의 '지우기'로 한 번호의 기록이 사라짐
+- [ ] 선생님 '계정 지우기' → Authentication > Users 에서도 사라짐(안 사라지면 그 사용자를 손으로 지워요 — 서버 함수에 `auth.users` 를 지울 권한이 없는 경우)
+- [ ] `select * from mmk.cfg order by k;` 의 값이 [SECURITY.md 의 한도 표](SECURITY.md#3-무엇을-어떻게-막나)와 같음
+
+**마. 기록(로그)에 비밀번호가 남지 않는지**
+
+- [ ] SQL Editor: `show log_statement;` 가 `none` 또는 `ddl` 인지, `show log_min_duration_statement;` 가 `-1`(꺼짐)인지 봄
+- [ ] 둘 중 하나라도 다르면(모든 문장이나 느린 문장을 기록하는 설정이면) 요청 본문(비밀번호 4자리 포함)이 기록에 남을 수 있어요. 그때는 `alter role authenticator set log_parameter_max_length = 0;` 을 돌려요(`anon`·`authenticated` 에도 같이). ※ 이 설정이 Supabase 에서 그대로 듣는지는 확인하지 못했어요. 바꾼 뒤 로그인 한 번 하고 Logs 에서 직접 찾아봐 주세요.
+- [ ] Logs 에서 방금 한 로그인 요청을 찾아 주소(URL)와 본문에 비밀번호·토큰이 보이지 않는지 봄
+
+**바. 치우기 예약**
+
+- [ ] Integrations > Cron(또는 Database > Extensions 에서 `pg_cron`)을 켠 뒤 `04_cron.sql` 끝의 두 줄을 돌림:
+
+```sql
+select cron.schedule('mmk-cleanup', '17 18 * * *', 'select mmk.cleanup()');   -- 날마다 한국 시간 새벽 3시 17분
+select cron.schedule('mmk-cron-log', '27 18 * * 0', $$delete from cron.job_run_details where end_time < now() - interval '14 days'$$);
+```
+
+- [ ] 한 번 손으로 돌려 봄: `select mmk.cleanup();` — 지운 줄 수가 JSON 으로 나옴
+- [ ] 다음 날 `select jobname, status, start_time from cron.job_run_details j join cron.job using (jobid) order by start_time desc limit 5;` 에 성공 기록
+
+**사. Supabase 의 Security Advisor** 를 열어 봐요. 아래는 뜻한 대로라 그냥 둬도 돼요(실제로 뜨는지는 확인하지 못했어요).
+
+- `mmk` 표에 "RLS 는 켜졌는데 정책이 없음": 일부러 그래요(정책 없음 = 바깥에서는 모두 거절).
+- `mmk` 의 작은 도우미 함수 몇 개에 "search_path 가 정해지지 않음": 바깥에서 부를 수 없는 비공개 스키마의 함수이고, 바깥 문(`public.mmk_*`)이 `search_path` 를 비운 채로만 불러요.
+- 그 밖의 경고(특히 `public` 에 내가 모르는 표·함수가 보인다, 표가 바깥에 열려 있다)는 그냥 넘기지 마세요.
+
+## 8. 운영
+
+**무료 요금제로 쓸 때 알아 둘 것**
+
+| 무엇 | 내용 | 할 일 |
+|---|---|---|
+| 프로젝트가 멈춤 | 일주일쯤 쓰임이 적으면 저절로 멈춰요(미리 메일이 와요). 방학 뒤 첫 수업에 로그인이 안 될 수 있어요 | 개학 전에 대시보드에서 되살리고 [7번 점검표](#7-올린-뒤-점검표)의 '나'를 한 번. 되살릴 수 있는 기간은 자료마다 달라요(90일이라는 글과 1년이라는 글이 있음 — 확인 필요) |
+| 자동 백업 없음 | 프로젝트를 지우면 되돌릴 수 없어요 | 달마다, 그리고 큰 변경 전에 내려받기(아래) |
+| 기록 보관 1일 | 일이 난 뒤 하루가 지나면 서버 기록이 없어요 | 이상한 일은 그날 Logs 에서 확인 |
+| 저장 공간 500MB | 올린 판 낱낱(`mmk.plays`)이 가장 커요. 어림으로 한 학급이 넉 달에 3MB쯤 | `90_analysis.sql` 의 F4 로 크기 보기. 커지면 `update mmk.cfg set v = 30 where k = 'keep_plays_days';` (순위표는 날짜별 모음만 써서 그대로예요) |
+
+**내려받기(백업).** 학생 기록이 들어 있으니 내려받은 파일도 개인정보예요. 암호를 건 곳에 두고, 필요 없어지면 지워요.
+
+```bash
+pg_dump "<이음 문자열>" --schema=mmk --no-owner --no-privileges -f mmk_$(date +%Y%m%d).sql
+```
+
+**살펴보기.** `server/sql/90_analysis.sql` 을 SQL Editor 에 한 덩어리씩 붙여 돌려요(읽기만 해요). 달마다 한 번:
+
+- F1·F2: 잠긴 번호가 유난히 많은 학급, 횟수 한도에 자주 걸리는 주소 → 장난·공격 낌새
+- F3: 학급·판이 유난히 많은 선생님 → 순위표를 노린 가짜 학급 낌새([SECURITY.md](SECURITY.md#6-일이-났을-때))
+- F4: 표 크기
+- G1: 확인 전 선생님의 도메인 → 확인 도메인에 더할지 판단
+
+**열쇠와 계정**
+
+- 화면에 들어간 공개용 키는 공개돼도 돼요. 그래도 바꾸고 싶으면 새 키로 배포본을 다시 만들어 올린 뒤 옛 키를 없애요.
+- 예전 방식의 `anon`·`service_role` 키는 없어질 예정이에요(2026년 말이라는 글과 2027년 초라는 글이 있어요 — 확인 필요). 새 프로젝트는 Publishable key 를 쓰면 영향이 없어요.
+- Supabase·Cloudflare·SMTP 계정에는 모두 2단계 인증을 켜요. 함께 관리하는 사람은 꼭 필요한 만큼만.
+
+**새 학년도.** 학급은 만든 지 550일이 지나면 저절로 통째로 지워져요(`keep_class_days`). 3월에는 새 학급을 만들고, 지난 학급은 선생님이 '지우기'로 바로 지우는 것을 권해요.
+
+**조절값 바꾸기.** 서버를 다시 올리지 않고 바꿀 수 있어요. 예: `update mmk.cfg set v = 200 where k = 'ip_fail_per_10m';` 전체 목록은 `select * from mmk.cfg order by k;`
+
+**서버 규칙을 고쳤을 때.** 로컬에서 `server/test/run.sh` 가 모두 통과한 뒤, 바뀐 SQL 파일을 [3번](#3-sql-올리기) 차례대로 다시 돌려요(다시 돌려도 되게 썼어요). 그 뒤 점검표의 '나'·'라'.
+
+**접을 때.** [SECURITY.md 의 "일이 났을 때"](SECURITY.md#6-일이-났을-때) 마지막 줄.
+
+## 9. 실제 서버에서 아직 확인하지 못한 것
+
+로컬 시험으로는 알 수 없어서 [7번 점검표](#7-올린-뒤-점검표)에 넣어 둔 것들이에요.
+
+| 무엇 | 왜 걱정인가 | 점검표 |
+|---|---|---|
+| 방문자 주소 머리말(`cf-connecting-ip`·`x-forwarded-for`)이 함수까지 오는지, 속일 수 있는지 | 주소별 횟수 한도의 바탕 | 다 |
+| 공개용 키를 `Authorization: Bearer` 에도 실어 보내는 꼴을 서버가 받는지 | 화면이 그렇게 보내요(Supabase 라이브러리와 같은 꼴) | 나 |
+| 함수 주인(`postgres`)이 `auth.users` 에서 사용자를 지울 수 있는지 | 선생님 '계정 지우기'. 안 되면 학급·기록만 지워지고 계정은 남아요 | 라 |
+| `ko-x-icu` 정렬 규칙이 있는지 | 없으면 `01_schema.sql` 이 멈춤 | 3번 |
+| 시간 제한(로그인 없는 요청 3초·로그인한 요청 8초) 안에 60명 학급의 비밀번호 해시 만들기가 끝나는지 | 로컬에서는 1초 안쪽 | 라 |
+| 서버 기록 설정 기본값 | 비밀번호가 기록에 남지 않게 | 마 |
+| 대시보드에서 손으로 넣은 사용자의 숫자 로그인 | 가입을 닫아 두는 운영 | 4번 |
+| Security Advisor 가 무엇을 알리는지 | 뜻한 것과 아닌 것을 가리기 | 사 |
+
+## 참고한 문서(2026-12-15 에 읽음)
+
+- Supabase 문서: API keys, Securing your API, Row Level Security, Database functions, Auth(Email OTP·Rate limits·SMTP·Email templates·Sessions), Cron, Platform(Regions·Backups·Pausing·Logs), Pricing — https://supabase.com/docs
+- PostgREST 문서(함수 부르기·요청 머리말·오류) — https://docs.postgrest.org
+- PostgreSQL 문서(pgcrypto·CREATE FUNCTION·Row Security·runtime-config-logging) — https://www.postgresql.org/docs/
+- Cloudflare Pages: Headers(`_headers`) — https://developers.cloudflare.com/pages/configuration/headers/
+- GitHub Pages 도움말(머리말 설정 없음·민감한 처리에 쓰지 말 것) — https://docs.github.com/pages

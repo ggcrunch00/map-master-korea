@@ -11,7 +11,7 @@
 const { chromium } = require('playwright');
 const PORT = process.env.MMK_PORT || 8140, SERVER = process.env.MMK_SERVER || '', KEY = process.env.MMK_KEY || 'sb_publishable_local_test_key';
 (async () => {
-  const b = await chromium.launch(); const p = await b.newPage();
+  const b = await chromium.launch(); const p = await b.newPage(); await require("./_page")(p);
   const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && errs.push(m.text()));
   if (SERVER) await p.route('**/js/config.js', (r) => r.fulfill({ contentType: 'text/javascript', body: `window.MMK_CONFIG = { backend: "supabase", supabase: { url: ${JSON.stringify(SERVER)}, anonKey: ${JSON.stringify(KEY)} }, testUntil: "2027-02-28", bgm: { on: false, vol: 0.3 }, idleLogoutMin: 0 };` }));
   await p.goto(`http://localhost:${PORT}/index.html`); await p.waitForTimeout(1500);

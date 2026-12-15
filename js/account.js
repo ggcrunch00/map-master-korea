@@ -21,8 +21,8 @@
   // 기기 설정: 계정과 상관없이 기기에 하나. 새 설정 키를 만들면 여기에 넣어요(안 넣으면 '내 기록'으로 여겨 계정마다 따로 담김)
   const DEVICE = new Set(["atlas", "contrast", "zoom", "help", "sound", "tab", "theme", "grp", "dongSido", "prodMode", "shapeAns", "dexOpen", "editAtlas", "packs", "pack", "acct",
     "bgm", "bgmVol", "tsess", "tSchool", "boardDemo", "boardView", "lastCode", "seen"]);
-  // mock.* 서버 흉내 자료, q.<계정> 아직 못 올린 판, dirty.<계정> 아직 못 올린 내 기록 표시
-  const isDevice = (k) => DEVICE.has(k) || k.startsWith("mock.") || k.startsWith("q.") || k.startsWith("dirty.");
+  // mock.* 서버 흉내 자료, q.<계정> 아직 못 올린 판, dirty.<계정> 아직 못 올린 내 기록 표시, gen.<계정> 이 기기가 아는 기록 세대 번호
+  const isDevice = (k) => DEVICE.has(k) || k.startsWith("mock.") || k.startsWith("q.") || k.startsWith("dirty.") || k.startsWith("gen.");
   const ls = {
     get(k) { try { return localStorage.getItem(k); } catch { return null; } },
     set(k, v) { try { localStorage.setItem(k, v); return true; } catch { return false; } },
@@ -145,7 +145,7 @@
     },
     _own(code) { const c = this._cls()[code]; if (!c) throw fail("forbidden", MSG.forbidden); return c; },
     _class(code, c) { return { code, school: c.school || null, grade: c.grade, name: c.name, label: labelOf(c.grade, c.name), size: c.size, board: !!c.board, year: c.year, at: c.at }; },
-    _acct(code, c, num) { return { uid: `${code}-${num}`, code, num, className: labelOf(c.grade, c.name), school: c.school ? { id: c.school.id, name: c.school.name } : null }; },
+    _acct(code, c, num) { return { uid: `${code}-${num}`, code, num, className: labelOf(c.grade, c.name), school: c.school ? { id: c.school.id, name: c.school.name } : null, gen: (c.gen && c.gen[num]) || 0 }; },
     _st(uid) { const s = this._get("st." + uid, null) || {}; return { ids: {}, tried: {}, daily: {}, days: {}, last: null, ...s, found: { korea: { g: {}, u: {} }, world: { g: {}, u: {} }, ...(s.found || {}) } }; },
     _need(uid) { if (!this._me || this._me.uid !== uid) throw fail("auth", MSG.auth); },
 
@@ -171,7 +171,8 @@
     },
     async resume(a) {
       const c = a && this._cls()[a.code];
-      if (!c || !(a.num >= 1 && a.num <= c.size)) { this._me = null; throw fail("auth", MSG.auth); }
+      // 선생님이 이 번호의 기록을 지웠으면(세대 번호가 달라짐) 예전 로그인은 끝난 것으로(진짜 서버가 세션을 끊는 것과 같게)
+      if (!c || !(a.num >= 1 && a.num <= c.size) || (a.gen || 0) !== ((c.gen && c.gen[a.num]) || 0)) { this._me = null; throw fail("auth", MSG.auth); }
       this._me = this._acct(a.code, c, a.num);
     },
     async studentLogout() { this._me = null; },
@@ -367,6 +368,17 @@
       this._set("classes", all); this._set("fail", F);
       return { pins };
     },
+    // 한 번호의 기록을 모두 지우고 새 비밀번호를 줌(번호는 남음)
+    async clearStudent(code, num) {
+      const all = this._cls(), c = all[code]; if (!c) throw fail("forbidden", MSG.forbidden);
+      num = Math.floor(+num); if (!(num >= 1 && num <= c.size)) throw fail("invalid", MSG.invalid);
+      const pin = newPin(), uid = `${code}-${num}`; c.pins[num] = pinRec(pin);
+      c.gen = c.gen || {}; c.gen[num] = (c.gen[num] || 0) + 1; this._set("classes", all); // 세대 번호: 기기에 남은 옛 사본이 다시 올라오지 못하게
+      if (this._me && this._me.uid === uid) this._me = null;
+      this._del("data." + uid); this._del("st." + uid);
+      const F = this._get("fail", {}); delete F[uid]; this._set("fail", F);
+      return { pin };
+    },
     async deleteClass(code) {
       const all = this._cls(), c = all[code]; if (!c) return;
       const F = this._get("fail", {});
@@ -483,6 +495,10 @@
     // 로그인: 서버의 내 기록을 받아 이 기기에 둠. 이 기기에 아직 못 올린 내 기록이 남아 있으면 그것을 올림(더 새것)
     async login(code, num, pin) {
       const a = await be().studentLogin(code, num, pin);
+      // 선생님이 이 번호의 기록을 지운 뒤라면(세대 번호가 달라짐) 이 기기에 남아 있던 옛 사본과 못 올린 판은 버려요(지운 기록이 되살아나지 않게)
+      const genKey = P + "gen." + a.uid, gen = String(a.gen || 0);
+      if ((ls.get(genKey) || "0") !== gen) { ls.del(dirtyKey(a.uid)); ls.del(qKey(a.uid)); writeBundle(a.uid, {}); }
+      ls.set(genKey, gen);
       const keep = ls.get(dirtyKey(a.uid)) && userKeys(a.uid).length > 0;
       const remote = keep ? null : await be().pull(a.uid);
       acct = a; ls.set(P + "acct", JSON.stringify(a)); ls.set(P + "lastCode", JSON.stringify(a.code));

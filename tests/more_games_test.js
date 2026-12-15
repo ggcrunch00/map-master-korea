@@ -2,9 +2,9 @@
 // 사용: (저장소 폴더에서) python3 -m http.server 8140 을 켠 뒤 node tests/more_games_test.js [사진 폴더]
 const { chromium } = require("playwright");
 const PORT = process.env.MMK_PORT || 8140; // 다른 포트에서 돌릴 때: MMK_PORT=8141 node tests/…
-const OUT = process.argv[2];
+const OUT = process.argv[2] || require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'mmk-shots-')); // 사진 폴더를 안 주면 임시 폴더에
 (async () => {
-  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1280, height: 800 } }); const errs = [];
+  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1280, height: 800 } }); await require("./_page")(p); const errs = [];
   p.on("pageerror", (e) => errs.push(e.message)); p.on("requestfailed", (r) => errs.push("못 받음 " + r.url()));
   const open = async (h) => { await p.goto("about:blank"); await p.goto(`http://localhost:${PORT}/index.html#` + h); await p.waitForTimeout(1300); };
   const snap = async (n) => OUT && p.screenshot({ path: `${OUT}/${n}.png` });

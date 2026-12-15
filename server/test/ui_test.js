@@ -84,6 +84,23 @@ const one = async (s) => { const r = await post('/_test/sql', { sql: `select to_
   await p.click(`.cls[data-c="${pins.code}"] [data-act="roster"]`); await p.waitForTimeout(1000);
   const xss = await p.evaluate(() => ({ imgs: document.querySelectorAll('#clsView img').length, flag: window.__xss || 0, row: (document.querySelector('#clsView tbody tr') || {}).textContent }));
   ok(xss.imgs === 0 && !xss.flag && /^1Lv 1/.test(xss.row || ''), '학생이 꾸민 기록이 선생님 화면에 태그로 들어가지 않음', xss); await shot('roster');
+  // ── 한 번호의 기록 지우기: 서버에서 사라지고, 기기에 남은 옛 사본으로 되살아나지 않음 ──
+  const cntSql = `select jsonb_build_array((select count(*) from mmk.plays where code = '${pins.code}' and num = 1), (select count(*) from mmk.days where code = '${pins.code}' and num = 1), (select count(*) from mmk.sessions where code = '${pins.code}' and num = 1), (select bundle is null from mmk.students where code = '${pins.code}' and num = 1), (select gen from mmk.students where code = '${pins.code}' and num = 1))`;
+  const w0 = await one(cntSql);
+  await p.click('#clsView [data-wipe="1"]'); await p.waitForTimeout(2500);
+  const wiped = await p.evaluate(() => ({ me: ACCOUNT.me, note: (document.querySelector('#pinNew') || {}).textContent || '', row: (document.querySelector('#clsView tbody tr') || {}).textContent }));
+  const newPin = (wiped.note.match(/새 비밀번호는 (\d{4})/) || [])[1], w1 = await one(cntSql);
+  ok(w0[0] > 0 && w0[2] > 0 && w0[4] === 0 && !wiped.me && !!newPin && JSON.stringify(w1) === '[0,0,0,true,1]' && /아직 안 들어옴/.test(wiped.row || ''), '기록 지우기: 서버에서 판·모음·세션·묶음이 사라지고, 이 기기에서도 나가짐', { w0, w1, wiped }); await shot('wiped');
+  // 다른 기기에 옛 사본·못 올린 판이 남아 있던 것처럼 꾸민 뒤 새 비밀번호로 들어옴 → 버려져야 함
+  const back = await p.evaluate(async ([code, pin]) => {
+    const uid = code + '-1';
+    localStorage.setItem('mmk.u.' + uid + '.prog', JSON.stringify({ xp: 777, plays: 9 })); localStorage.setItem('mmk.dirty.' + uid, '1');
+    localStorage.setItem('mmk.q.' + uid, JSON.stringify([{ id: 'stale-play-0000000001', at: Date.now(), game: 'find', kind: 'pos', atlas: 'korea', lv: 1, n: 10, ok: 10, first: 10, fill: null, quit: false, retry: false, team: false, daily: false, ms: 60000, g: [], u: [] }]));
+    const r = await ACCOUNT.login(code, 1, pin); await ACCOUNT.flush(); await new Promise((res) => setTimeout(res, 800));
+    return { empty: r.empty, me: ACCOUNT.me && ACCOUNT.me.gen, xp: (store.get('prog', {}) || {}).xp || 0, q: localStorage.getItem('mmk.q.' + uid), genKey: localStorage.getItem('mmk.gen.' + uid) };
+  }, [pins.code, newPin]);
+  const w2 = await one(`select jsonb_build_array((select count(*) from mmk.plays where code = '${pins.code}' and num = 1), (select coalesce((bundle->'prog'->>'xp')::int, 0) from mmk.students where code = '${pins.code}' and num = 1))`);
+  ok(back.empty === true && back.me === 1 && back.xp === 0 && !back.q && back.genKey === '1' && JSON.stringify(w2) === '[0,0]', '지운 기록은 기기에 남은 옛 사본·못 올린 판으로 되살아나지 않음', { back, w2 });
   await p.evaluate(() => document.querySelectorAll('dialog[open]').forEach((d) => d.close()));
   // ── 세션이 끝나면(12시간) 손님으로 ──
   NOW += 12 * 3600e3 + 5000; await post('/_test/now', { ms: NOW });
