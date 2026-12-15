@@ -330,9 +330,10 @@ body { background: var(--sea); }
 @keyframes pop { 0% { transform: scale(.6); opacity: 0; } 70% { transform: scale(1.08); } 100% { transform: scale(1); opacity: 1; } }
 
 /* 도전과제 알림 */
-.ach-toast { position: fixed; z-index: 90; left: 50%; top: max(14px, env(safe-area-inset-top, 0px)); transform: translate(-50%, -140%); display: flex; align-items: center; gap: 10px;
+/* left: 50%로 두면 너비가 화면 절반으로 줄어 글이 꺾임 → 양옆 0 + 가운데 맞춤 */
+.ach-toast { position: fixed; z-index: 90; left: 0; right: 0; margin: 0 auto; width: max-content; top: max(14px, env(safe-area-inset-top, 0px)); transform: translateY(-140%); display: flex; align-items: center; gap: 10px;
   background: var(--ink); color: var(--panel); border-radius: 14px; padding: 10px 16px 10px 10px; box-shadow: 0 10px 30px rgb(0 0 0 / .25); transition: transform .35s cubic-bezier(.2,.8,.2,1); max-width: calc(100vw - 32px); }
-.ach-toast.show { transform: translate(-50%, 0); }
+.ach-toast.show { transform: translateY(0); }
 .ach-toast small { display: block; font-size: 0.8125rem; opacity: .8; }
 .ach-toast b { font-size: 1.0625rem; }
 .ach-ic { width: 40px; height: 40px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--chip); color: var(--muted); }
