@@ -1110,7 +1110,7 @@ function clickAt(cx, cy) {
   if (window.EDIT && EDIT.on) { const u = unitAt(cx, cy); if (u) EDIT.click(u); return; } // 우리 고장 문제 만들기
   if (!G.on || busy) return;
   if (ENG().clickAny) { const p = toSvg(cx, cy); if (WRAP) p.x = ((p.x % WRAP) + WRAP) % WRAP; return ENG().clickAny(p); } // 바다도 누를 수 있는 게임(위도·경도)
-  const u = unitAt(cx, cy); if (!u) return;
+  const u = unitAt(cx, cy); if (!u) return offHint(cx, cy);
   const q = cur(); const p = toSvg(cx, cy);
   if (ENG().click) return ENG().click(u, p);
   if (ENG().wait) return; // 보기 고르기·퍼즐처럼 자기 누름 처리가 없는 '기다리는' 게임: 지도는 보기만(누르면 채점하던 오류, 12-14)
@@ -1118,6 +1118,25 @@ function clickAt(cx, cy) {
   const gi = q.groups.findIndex((g) => g.includes(u.c));
   if (gi >= 0 && found.has(gi)) return; // 이미 찾은 곳
   if (gi >= 0) answerHit(gi, p.x, p.y); else answerMiss(u, p.x, p.y);
+}
+// 흐리게 한 곳(문제 범위 밖, class off)을 누르면 아무 일도 없어서 아이가 고장 난 줄 앎(12-15) → 깎지 않고 알려만 줌
+function offHint(cx, cy) {
+  if (busy || (ENG().wait && !ENG().click) || (cur().clue && G.ans !== "map")) return; // 지도가 보기만인 게임은 그대로
+  // off는 css에서 pointer-events: none이라 elementFromPoint로는 안 잡힘 → 좌표로 찾음
+  let { x, y } = toSvg(cx, cy); if (WRAP) x = ((x % WRAP) + WRAP) % WRAP;
+  const pt = new DOMPoint(x, y);
+  const u = M.units.find((v) => { if (!v.el.classList.contains("off")) return false; const b = v.bb || (v.bb = v.el.getBBox()); return x >= b.x && x <= b.x + b.width && y >= b.y && y <= b.y + b.height && v.el.isPointInFill(pt); });
+  if (!u) return;
+  if (ENG().clickOff) return ENG().clickOff(u);
+  $("#feedback").textContent = "흐린 곳은 이번 문제의 범위 밖이에요. 밝은 곳에서 골라요."; $("#feedback").className = "feedback no";
+}
+// 보여 줄 곳(els)이 화면 밖이면, 지금 보던 자리와 그곳이 함께 보이게 넓힘(놓친 정답·남은 곳을 알려 줄 때)
+function seeEls(els) {
+  if (!els.length) return;
+  const b = boxOf(els);
+  if (b.x >= vb.x && b.y >= vb.y && b.x + b.width <= vb.x + vb.w && b.y + b.height <= vb.y + vb.h) return;
+  const x1 = Math.min(b.x, vb.x), y1 = Math.min(b.y, vb.y), x2 = Math.max(b.x + b.width, vb.x + vb.w), y2 = Math.max(b.y + b.height, vb.y + vb.h);
+  fitBox({ x: x1, y: y1, width: x2 - x1, height: y2 - y1 }, 0.04);
 }
 // 정답(gi번째 정답 묶음)을 맞힘. x, y: 이름표 자리. note: 덧붙일 말(비슷한 이름으로 알아들었을 때 등)
 function answerHit(gi, x, y, note = "") {

@@ -138,7 +138,7 @@
         out.push({ title: `${s.name}에서 ${WORDS[kd]} ${s.wordU}는?`, sub: m === "pop" ? "인구" : "넓이", groupLv: s.groupLv, groups: [w.codes], label: w.name, key: `t${s.key}${kd}`,
           ex: `${{ "area-max": "넓은", "area-min": "좁은", "pop-max": "인구가 많은", "pop-min": "인구가 적은" }[kd]} 차례로 ` + ls.slice(0, 3).map((i, n) => `${"①②③"[n]} ${i.name} ${f(val(i))}`).join(" ") + note,
           askText: s.key === "kr" || s.key === "w" ? "지도에서 정답인 곳을 눌러요." : `색칠된 범위 안에서 정답인 곳을 눌러요.${s.split ? " 두 대륙에 걸친 나라(러시아·튀르키예 등)는 빼고 견줘요." : ""}`,
-          top: { scope: s.list.flatMap((i) => i.codes), list: s.list, m, f, all: s.key === "kr" || s.key === "w" } });
+          top: { scope: s.list.flatMap((i) => i.codes), list: s.list, m, f, all: s.key === "kr" || s.key === "w", scopeName: s.name, grp: s.key } });
       }));
       return out;
     }
@@ -150,7 +150,7 @@
     }
     function click(u, p) {
       const q = cur(), T = q.top;
-      if (!T.scope.includes(u.c)) return fb("색칠된 범위 안에서 골라요.", "no");
+      if (!T.scope.includes(u.c)) return fb("색칠된 범위 안에서 골라요.", "no"); // 범위 밖은 보통 off라 본체 offHint→clickOff로 옴
       const gi = q.groups.findIndex((g) => g.includes(u.c));
       if (gi >= 0) return answerHit(gi, p.x, p.y);
       answerMiss(u, p.x, p.y);
@@ -162,6 +162,8 @@
       const [x, y] = groupCenter(q.groups[0]); tag(q.label, x, y, "ok");
     }
     return { rounds: 10, fresh: true, wait: true, unitWord: "문제", ready: () => !!window.KSTATS, pool, ask, click, review,
+      clickOff: (u) => { const T = cur().top, nm = josa(placeName(u), "은", "는");
+        fb(u.g === T.grp && window.CONT_SPLIT && CONT_SPLIT.has(u.c) ? `${nm} 두 대륙에 걸친 나라라 이번 문제에서는 빼고 견줘요.` : `${nm} 색칠된 범위 밖이에요. ${T.scopeName} 안에서 골라요.`, "no"); },
       legend: '<span><i class="k-ok"></i>○ 한 번에</span><span><i class="k-mid"></i>△ 늦게</span><span><i class="k-miss"></i>✕ 놓침</span>',
       how: "우리나라·시도·대륙 안에서 가장 넓은 곳, 인구가 가장 많은(적은) 곳을 지도에서 찾아요. 틀리면 그곳의 넓이·인구를 알려 줘요. 지도에서 보이는 크기는 실제 넓이와 다를 수 있어요. 한 판에 열 문제예요." };
   })();
@@ -261,7 +263,7 @@
       const t = st.t, els = elsOf(t.codes);
       st.shown = st.clues.length; paint();
       els.forEach((e) => e.classList.add("reveal")); tag(t.name, t.x, t.y, "");
-      const b = boxOf(els); if (b.x < vb.x || b.y < vb.y || b.x + b.width > vb.x + vb.w || b.y + b.height > vb.y + vb.h) fitHome();
+      seeEls(els);
       later(() => els.forEach((e) => { e.classList.remove("reveal"); e.classList.add("g0"); }), 2000);
       sfx.no(); endRound({ pts: 0, ok: false, tries: st.clues.length, badge: ["miss", "✕ 못 찾음"], msg, kind: "no" });
     }
@@ -345,7 +347,7 @@
     function end(all) {
       const total = st.ts.length;
       if (st.phase === "look") { clearMap(); offOutside(); $("#ansOpts").querySelectorAll(".mem-go").forEach((b) => (b.disabled = true)); }
-      if (!all) st.order.slice(st.k).forEach((t) => { elsOf(t.codes).forEach((e) => e.classList.add("way")); tag(t.name, t.x, t.y, ""); });
+      if (!all) { const rest = st.order.slice(st.k); seeEls(rest.flatMap((t) => elsOf(t.codes))); rest.forEach((t) => { elsOf(t.codes).forEach((e) => e.classList.add("way")); tag(t.name, t.x, t.y, ""); }); }
       const pts = Math.max(0, Math.round((100 * st.found) / total) - 15 * st.miss);
       paint();
       endRound({ pts, ok: all, tries: st.miss, badge: all ? (st.miss ? ["late", `△ 틀림 ${st.miss}`] : null) : ["miss", `✕ ${st.found}/${total}곳`],
