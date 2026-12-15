@@ -2,7 +2,7 @@
 //   보기를 누를 때마다 화면이 반응하는지(피드백·단추 상태가 바뀌는지), 다른 것에 가려 눌리지 않는 단추는 없는지, 끝까지 가서 결과가 나오는지 확인
 //   (12-14 고친 오류: 국기 고르기·어느 대륙일까를 한 뒤 국기·수도·모양 보기를 누르면 아무 반응이 없던 것 — 보기 칸 누름 처리를 앞 게임이 덮어씀)
 // 사용: (저장소 폴더에서) python3 -m http.server 8140 을 켠 뒤 node tests/options_test.js <사진 저장 폴더> [돌릴 횟수=1] [게임 꼴]
-//   한 번에 약 15분(게임 41가지 × PC·휴대폰)
+//   한 번에 약 15분(게임 46가지 × PC·휴대폰)
 const { chromium } = require("playwright");
 const PORT = process.env.MMK_PORT || 8140; // 다른 포트에서 돌릴 때: MMK_PORT=8141 node tests/…
 const OUT = process.argv[2] || ".";
@@ -19,6 +19,7 @@ const GAMES = [
   "#order?atlas=korea&metric=pop&scope=sido", "#order?atlas=korea&metric=area&scope=unit", "#order?atlas=world&metric=pop", "#timeline", "#timeline?era=조선",
   "#era", "#odd", "#photo?ask=name", "#photo?ask=era", "#bigger?atlas=korea&metric=area", "#bigger?atlas=world&metric=pop", "#dist?atlas=korea", "#dist?atlas=world",
   "#choro?atlas=korea&metric=dens", "#choro?atlas=world&metric=pop", "#season",
+  "#color?atlas=korea&lv=3", // 이웃은 다른 색: 보기 칸에 색 팔레트를 그림(팔레트만 눌러서는 안 끝나니 장마다 건너뛰기로 넘어감)
 ];
 const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 (async () => {
