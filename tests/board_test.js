@@ -4,16 +4,22 @@
 //   - 우리 학교: 3명 미만 학급은 순위 밖, 동점은 같은 등수, 지표별 등수, 순위표를 끈 학급(off), 학교 없는 학급
 //   - 학교 순위: 순위표 학급만·목록에 있는 학교만, 5명 미만 학교는 순위 밖, 시도 범위, 손님도 볼 수 있음
 //   - 같은 판을 두 번 올려도 한 번만, 너무 빠른 판·꼴이 틀린 판은 거절
+//   - 참여가 적은 학급·학교는 점수를 가림, 로그인 잠금(5번 → 5분, 두 배씩, 20번 → 하루)
 // 사용: (저장소 폴더에서) python3 -m http.server 8140 을 켠 뒤 node tests/board_test.js
+// 진짜 서버 규칙(server/sql)도 같은 숫자를 내는지: server/test/run.sh 가 MMK_SERVER=<흉내 서버 주소> 를 주고 이 파일을 한 번 더 돌려요
+//   (그때는 js/config.js 를 서버 쪽으로 바꿔 끼워 js/backend-supabase.js 를 거쳐요)
 const { chromium } = require('playwright');
-const PORT = process.env.MMK_PORT || 8140;
+const PORT = process.env.MMK_PORT || 8140, SERVER = process.env.MMK_SERVER || '', KEY = process.env.MMK_KEY || 'sb_publishable_local_test_key';
 (async () => {
   const b = await chromium.launch(); const p = await b.newPage();
   const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && errs.push(m.text()));
+  if (SERVER) await p.route('**/js/config.js', (r) => r.fulfill({ contentType: 'text/javascript', body: `window.MMK_CONFIG = { backend: "supabase", supabase: { url: ${JSON.stringify(SERVER)}, anonKey: ${JSON.stringify(KEY)} }, testUntil: "2027-02-28", bgm: { on: false, vol: 0.3 }, idleLogoutMin: 0 };` }));
   await p.goto(`http://localhost:${PORT}/index.html`); await p.waitForTimeout(1500);
-  const out = await p.evaluate(async () => {
-    const bad = [], eq = (m, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) bad.push(`${m}: ${JSON.stringify(got)} ≠ ${JSON.stringify(want)}`); };
+  const out = await p.evaluate(async (SV) => {
+    const canon = (v) => (Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v); // 키 차례는 따지지 않음
+    const bad = [], eq = (m, got, want) => { if (JSON.stringify(canon(got)) !== JSON.stringify(canon(want))) bad.push(`${m}: ${JSON.stringify(got)} ≠ ${JSON.stringify(want)}`); };
     const B = ACCOUNT.backend, X = (i, c) => PROG.xpOf(i, Object.assign({ firstGame: false, firstDaily: false, reps: 0 }, c)).xp;
+    if ((B.id === 'supabase') !== !!SV) return { bad: ['백엔드가 기대와 다름: ' + B.id], n: 0, id: B.id };
     // ── 판 경험치 규칙 ──
     eq('기본 10문제 모두 한 번에', X({ n: 10, ok: 10, first: 10 }), 140);
     eq('상한 150 + 끝까지 20', X({ n: 20, ok: 20, first: 20 }), 170);
@@ -29,8 +35,16 @@ const PORT = process.env.MMK_PORT || 8140;
     eq('빈 지도 반올림(반은 올림)', X({ fill: { found: 1, total: 8 } }), 34); // (200+8) div 16 = 13, +1, +20
     eq('0문제 판', X({ n: 0, ok: 0, first: 0, quit: true }), 0);
     // ── 준비: 날짜를 바꿔 가며 학급 7개에 판을 올림 ──
-    const KST = 9 * 3600e3, at = (s) => Date.parse(s + 'T12:00:00Z') - KST; let NOW = at('2026-11-25'); B._now = () => NOW;
-    await B.demoBoard(false);
+    const KST = 9 * 3600e3, at = (s) => Date.parse(s + 'T12:00:00Z') - KST; let NOW = 0;
+    // 시계 옮기기: 시험용 서버 흉내는 _now 를, 진짜 서버 규칙은 흉내 서버(shim)의 시험용 길로
+    const setMs = async (ms) => { NOW = ms; if (SV) await fetch(SV + '/_test/now', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ms }) }); };
+    const setNow = (s) => setMs(at(s));
+    B._now = () => NOW; await setNow('2026-11-25');
+    if (SV) { // 선생님 로그인(전자우편으로 받은 숫자). school.test 는 시험용 '확인된 도메인'
+      const mail = 'board-test@school.test'; await B.teacherSignIn(mail);
+      const code = (await (await fetch(SV + '/_test/otp?email=' + encodeURIComponent(mail))).json()).code;
+      eq('선생님 로그인', await B.teacherVerify(mail, code), { signedIn: true, verified: true });
+    } else await B.demoBoard(false);
     await SCHOOL.load();
     const pick = (q) => { const s = SCHOOL.search(q).rows[0]; return { id: s.id, name: s.name, sido: s.sido, sgg: s.sgg }; };
     const S1 = pick('서울교동초'), S2 = pick('부산 해운대초');
@@ -44,13 +58,13 @@ const PORT = process.env.MMK_PORT || 8140;
     const as = async (K, num) => { const a = await B.studentLogin(K.cls.code, num, K.pins[num]); return a.uid; };
     const send = async (K, num, list) => { const uid = await as(K, num), got = []; for (const o of list) got.push((await B.submitPlay(uid, play(o))).xp); return got; };
     const big = { n: 20, ok: 20, first: 15 };
-    NOW = at('2026-12-02'); eq('G 2주 전', await send(G, 1, [{ n: 20, ok: 20, first: 20 }, { n: 20, ok: 20, first: 20 }]), [200, 170]);
-    NOW = at('2026-12-09'); eq('G 지난주', await send(G, 1, [big, big]), [170, 170]);
+    await setNow('2026-12-02'); eq('G 2주 전', await send(G, 1, [{ n: 20, ok: 20, first: 20 }, { n: 20, ok: 20, first: 20 }]), [200, 170]);
+    await setNow('2026-12-09'); eq('G 지난주', await send(G, 1, [big, big]), [170, 170]);
     eq('A1 지난주(첫 도전 +30)', await send(A, 1, [big]), [200]);
-    NOW = at('2026-12-14'); eq('A1 월요일 5판(5판째 반)', await send(A, 1, [big, big, big, big, big]), [170, 170, 170, 170, 85]);
-    NOW = at('2026-12-16');
+    await setNow('2026-12-14'); eq('A1 월요일 5판(5판째 반)', await send(A, 1, [big, big, big, big, big]), [170, 170, 170, 170, 85]);
+    await setNow('2026-12-16');
     eq('A1 수요일 새 놀이', await send(A, 1, [{ game: 'quiz', kind: 'clue', g: ['11', '26'], u: ['11110'] }]), [170]);
-    eq('A2', await send(A, 2, [{ ok: 6, first: 4, g: ['11', '41'], u: ['41111', '11110'] }]), [114]);
+    eq('A2', await send(A, 2, [{ ok: 6, first: 4, g: ['11', '41'], u: ['41110', '11110'] }]), [114]);
     eq('A3 그만둠', await send(A, 3, [{ ok: 3, first: 2, quit: true }]), [32]);
     eq('A4', await send(A, 4, [{}]), [170]);
     for (const [K, n] of [[Bc, 3], [F, 3], [C, 3], [D, 5], [E, 3]]) for (let i = 1; i <= n; i++) eq(K.cls.label + ' ' + i, await send(K, i, [{}]), [170]);
@@ -107,13 +121,39 @@ const PORT = process.env.MMK_PORT || 8140;
     eq('손님: 우리 반은 로그인 필요', await (async () => { try { await B.board({ view: 'class' }); return 'ok'; } catch (e) { return e.code; } })(), 'auth');
     // 선생님이 자기 학급을 볼 때(code 지정): mine 없음
     const tA = await B.board({ view: 'class', code: A.cls.code }); eq('선생님 보기', [tA.xp, tA.mine], [1156, null]);
-    // 예시를 켜면 '예시' 줄이 섞이고 모두 demo 표시
-    await B.demoBoard(true); const dm = await B.board({ view: 'schools' });
-    eq('예시 켬: 예시 학교는 이름이 "예시 "로 시작하고 demo 표시', dm.rows.filter((r) => r.demo === true).every((r) => /^예시 /.test(r.name)) && dm.rows.some((r) => r.demo === true), true);
-    eq('예시 학교 id 는 실제 학교 번호대와 겹치지 않음', dm.rows.filter((r) => r.demo === true).length > 3, true);
-    await B.demoBoard(false);
-    return { bad, n: seq };
-  });
+    if (!SV) { // 예시를 켜면 '예시' 줄이 섞이고 모두 demo 표시(시험용 서버 흉내에만 있음)
+      await B.demoBoard(true); const dm = await B.board({ view: 'schools' });
+      eq('예시 켬: 예시 학교는 이름이 "예시 "로 시작하고 demo 표시', dm.rows.filter((r) => r.demo === true).every((r) => /^예시 /.test(r.name)) && dm.rows.some((r) => r.demo === true), true);
+      eq('예시 학교 id 는 실제 학교 번호대와 겹치지 않음', dm.rows.filter((r) => r.demo === true).length > 3, true);
+      await B.demoBoard(false);
+    }
+    // ── 참여가 적은 학급·학교는 점수를 가림 ── H: S2 의 새 학급(한 명만 참여), I: 다른 학교(두 명만 참여)
+    const H = await mk({ school: S2, grade: '6', name: '2', size: 4 }); eq('H1', await send(H, 1, [{}]), [170]);
+    await as(D, 1); const sD = await B.board({ view: 'school' });
+    eq('참여가 3명 못 되는 남의 학급: 점수 가림(사람 수만)', sD.rows.map(row), [['6학년 1반', 1, 141.7, 5, 0.833, null, null, false, true, null], ['6학년 2반', null, null, 1, null, null, null, true, false, null]]);
+    eq('가린 줄에는 경험치 합도 없음', sD.rows[1].xp, null);
+    await as(H, 1); const sH = await B.board({ view: 'school' });
+    eq('내 학급이면 참여가 적어도 내 점수는 보임(등수 없음)', sH.rows.map(row), [['6학년 1반', 1, 141.7, 5, 0.833, null, null, false, false, null], ['6학년 2반', null, 42.5, 1, 0.25, null, null, true, true, null]]);
+    const S3 = pick('제주'); const I = await mk({ school: S3, grade: '4', name: '1', size: 5 });
+    eq('I', [await send(I, 1, [{}]), await send(I, 2, [{}])], [[170], [170]]);
+    await as(I, 1); const sI = await B.board({ view: 'schools' });
+    eq('5명 못 되는 우리 학교: 순위 밖이고 점수 가림', [sI.total, sI.rows.some((r) => r.name === S3.name), sI.mine && [sI.mine.name, sI.mine.rank, sI.mine.per, sI.mine.joined, sI.mine.join, sI.mine.grow, sI.mine.classes, sI.mine.me]], [2, false, [S3.name, null, null, 2, null, null, 1, true]]);
+    // ── 로그인 잠금 ── (맨 끝에: 시계를 많이 옮김)
+    const tryPin = async (K, num, pin) => { try { await B.studentLogin(K.cls.code, num, pin); return 'ok'; } catch (e) { return e.code + (e.left != null ? e.left : '') + (e.wait != null ? e.wait : ''); } };
+    const no = (pin) => (pin === '0000' ? '0001' : '0000'), first5 = [];
+    for (let i = 0; i < 5; i++) first5.push(await tryPin(H, 2, no(H.pins[2])));
+    eq('5번 틀리면 5분 잠김(남은 횟수 알려 줌)', first5, ['bad4', 'bad3', 'bad2', 'bad1', 'locked300']);
+    eq('잠긴 동안에는 맞는 비밀번호도 안 됨', await tryPin(H, 2, H.pins[2]), 'locked300');
+    eq('없는 학급 코드도 똑같이 대답', [await tryPin({ cls: { code: 'ZZZZZZ' } }, 1, '0000'), await tryPin({ cls: { code: 'ZZZZZZ' } }, 1, '0000')], ['bad4', 'bad3']);
+    let w = 300; const ws = [];
+    for (let i = 0; i < 15; i++) { await setMs(NOW + (w + 1) * 1000); w = +(await tryPin(H, 2, no(H.pins[2]))).replace('locked', ''); ws.push(w); }
+    eq('틀릴 때마다 두 배(최대 1시간), 20번째는 하루', ws, [600, 1200, 2400, 3600, 3600, 3600, 3600, 3600, 3600, 3600, 3600, 3600, 3600, 3600, 86400]);
+    eq('하루 잠금 안내 문장', await (async () => { try { await B.studentLogin(H.cls.code, 2, H.pins[2]); return 'ok'; } catch (e) { return e.message; } })(), '너무 여러 번 틀려서 잠겼어요. 선생님께 새 비밀번호를 받아요.');
+    const np = (await B.resetPin(H.cls.code, 2)).pin;
+    eq('선생님이 새 비밀번호를 만들면 바로 풀림', [/^\d{4}$/.test(np), await tryPin(H, 2, np)], [true, 'ok']);
+    return { bad, n: seq, id: B.id };
+  }, SERVER);
+  console.log('백엔드:', out.id, SERVER ? '(진짜 서버 규칙 · ' + SERVER + ')' : '(시험용 서버 흉내)');
   console.log('올린 판', out.n, '개');
   console.log(out.bad.length ? '어긋남 ' + out.bad.length + '건:\n' + out.bad.join('\n') : '어긋남: 없음');
   console.log('오류:', errs.length ? errs.join('\n') : '없음');

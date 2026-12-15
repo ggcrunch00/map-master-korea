@@ -110,7 +110,8 @@
       <form class="acct-form" id="tForm" autocomplete="off">
         <p class="acct-h">선생님 로그인</p>
         ${email ? `<p class="hint"><b>${esc(email)}</b>(으)로 6자리 숫자를 보냈어요. 몇 분 안에 오지 않으면 스팸함을 살펴보세요.</p>
-          <label class="field"><span class="label">받은 6자리 숫자</span><input class="text-in code-in" id="tOtp" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code" required></label>`
+          <label class="field"><span class="label">받은 6자리 숫자</span><input class="text-in code-in" id="tOtp" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code" required></label>
+          <label class="check"><input type="checkbox" id="tKeep"><span>이 기기에서 로그인 유지<small>내 컴퓨터일 때만 켜세요. 끄면 이 창을 닫을 때 로그인이 풀려요</small></span></label>`
           : `<label class="field"><span class="label">전자우편 주소</span><input class="text-in" id="tMail" type="email" maxlength="120" autocomplete="email" placeholder="학교·교육청 전자우편을 권해요" required></label>`}
         <p class="feedback" id="tMsg" aria-live="polite"></p>
         <div class="row"><button class="go">${email ? icon("sign-in") + "들어가기" : icon("envelope-simple") + "숫자 받기"}</button>${email ? '<button class="ghost" type="button" id="tBack">주소 다시 쓰기</button>' : ""}</div>
@@ -122,7 +123,7 @@
       e.preventDefault();
       const msg = $("#tMsg"), go = $("#tForm .go"); msg.className = "feedback"; msg.textContent = "잠깐만요…"; go.disabled = true;
       try {
-        if (email) { await B().teacherVerify(email, $("#tOtp").value.trim()); paintTeacher(); }
+        if (email) { await B().teacherVerify(email, $("#tOtp").value.trim(), $("#tKeep").checked); paintTeacher(); }
         else { const m = $("#tMail").value.trim(); await B().teacherSignIn(m); paintSignIn(m); }
       } catch (err) { msg.className = "feedback no"; msg.textContent = say(err); go.disabled = false; }
     };
@@ -167,9 +168,16 @@
         <div class="row"><button class="ghost sm" data-act="roster">${icon("users")}학급 기록</button><button class="ghost sm" data-act="board">${icon("trophy")}순위표</button><button class="ghost sm" data-act="pins">${icon("key")}비밀번호 새로</button>
           <button class="ghost sm" data-act="add">${icon("user-plus")}번호 더하기</button><button class="ghost sm" data-act="edit">${icon("pencil-simple")}고치기</button><button class="ghost sm" data-act="del" aria-label="${esc(c.label)} 지우기">${icon("trash")}지우기</button></div></li>`).join("")}</ul>` : '<p class="hint">아직 만든 학급이 없어요.</p>'}
       <div id="clsView"></div>
-      <p class="acct-note">${icon("info")}번호가 누구인지는 선생님 명렬표에만 적어 두세요. 화면과 서버에는 번호만 남아요. 순위표는 학급·학교 단위만 보여 주고 학생 개인 순위는 없어요.</p>`;
+      <p class="acct-note">${icon("info")}번호가 누구인지는 선생님 명렬표에만 적어 두세요. 화면과 서버에는 번호만 남아요. 순위표는 학급·학교 단위만 보여 주고 학생 개인 순위는 없어요.</p>
+      ${who.email ? '<p class="acct-note t-leave"><button class="link-btn" id="tDel" type="button">선생님 계정 지우기(탈퇴)</button> 내 전자우편 주소와 만든 학급, 학생 기록이 서버에서 모두 지워져요.</p>' : ""}`;
     bindTabs();
     if ($("#tOut")) $("#tOut").onclick = async () => { try { await B().teacherSignOut(); } catch {} paintTeacher(); };
+    if ($("#tDel")) $("#tDel").onclick = async () => {
+      if (!confirm(`선생님 계정과 만든 학급 ${list.length}개, 학생 기록을 모두 지울까요?\n되돌릴 수 없어요.`)) return;
+      if ((prompt("정말 지우려면 아래 칸에 지우기 라고 적어 주세요.") || "").trim() !== "지우기") return;
+      try { await B().teacherDelete(); } catch (e) { return alert(say(e)); }
+      paintTeacher();
+    };
     SCHOOL.mount($("#schMount"), { value: picked, onChange: (s) => { picked = s; store.set("tSchool", s); } });
     const prev = () => { const ns = namesOf($("#cName").value); $("#cPrev").textContent = ns.length ? "만들 학급: " + ns.map((n) => ACCOUNT.labelOf($("#cGrade").value, n)).join(", ") : ""; };
     $("#cGrade").oninput = prev; $("#cName").oninput = prev;

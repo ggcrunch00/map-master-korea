@@ -1,0 +1,13 @@
+-- 로컬 시험 전용(실제 서버에는 절대 돌리지 않아요): Supabase 가 미리 만들어 두는 역할·auth 스키마를 흉내 내고, 시계를 옮길 수 있게 해요.
+do $$ begin
+  if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin; end if;
+  if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated nologin; end if;
+  if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role nologin bypassrls; end if;
+end $$;
+create schema if not exists auth;
+create table if not exists auth.users (id uuid primary key, email text, email_confirmed_at timestamptz);
+create or replace function auth.uid() returns uuid language sql stable as
+$$ select nullif(coalesce(nullif(current_setting('request.jwt.claim.sub', true), ''), (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')), '')::uuid $$;
+grant usage on schema auth to anon, authenticated;
+grant execute on function auth.uid() to anon, authenticated;
+grant usage on schema public to anon, authenticated;

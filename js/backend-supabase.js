@@ -1,4 +1,175 @@
 // ───────── 실제 서버(Supabase) 연결 ─────────
 // 서버 계약서(server/CONTRACT.md)의 함수 꼴을 그대로 지키는 백엔드예요.
-// js/config.js 의 backend 가 "supabase" 일 때만 쓰여요(기본은 시험용 MockBackend).
-// (자리만 잡아 둔 파일 — 내용은 server/ 작업에서 채워요)
+// js/config.js 의 backend 가 "supabase" 이고 supabase.url·anonKey 가 채워져 있을 때만 쓰여요(기본은 시험용 MockBackend).
+//
+// 서버와 주고받는 길은 두 가지뿐이에요(Supabase 라이브러리 없이 fetch 로 직접).
+//   · POST {url}/rest/v1/rpc/mmk_…  : 서버 함수(server/sql/03_api.sql). 표를 직접 읽고 쓰는 길은 서버에서 막혀 있어요.
+//   · POST {url}/auth/v1/…          : 선생님 로그인(전자우편으로 받은 6자리 숫자)
+// 지키는 것
+//   · 비밀번호·토큰은 주소(URL)에 싣지 않고 늘 POST 본문으로만 보내요(주소는 기록에 남을 수 있어서).
+//   · 여기 들어가는 열쇠(anonKey)는 공개용 열쇠예요. 서버 관리 열쇠(service_role·secret)는 절대 넣지 않아요.
+//   · 학생 세션 토큰은 계정 정보(mmk.acct)에, 선생님 세션은 이 탭(sessionStorage)에만 둬요.
+//     '이 기기에서 로그인 유지'를 고른 선생님만 localStorage(mmk.tsess)에 둬요.
+(() => {
+  "use strict";
+  const TS = "mmk.tsess", TIMEOUT = 15000;
+  const parse = (v) => { try { return JSON.parse(v); } catch { return null; } };
+
+  window.SupabaseBackend = function (cfg) {
+    const BASE = String((cfg && cfg.url) || "").replace(/\/+$/, ""), KEY = String((cfg && cfg.anonKey) || "");
+    const fail = (...a) => window.MMK_ERR.fail(...a), MSG = () => window.MMK_ERR.MSG;
+    // 서버 관리 열쇠(sb_secret_… 또는 role 이 service_role 인 JWT)가 들어 있으면 쓰지 않고 멈춰요
+    const secret = (k) => { if (/^sb_secret_/.test(k)) return true; try { return JSON.parse(atob(k.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).role === "service_role"; } catch { return false; } };
+    if (secret(KEY)) throw new Error("js/config.js 에 서버 관리 열쇠가 들어 있어요. 공개용 열쇠(anon·publishable)만 넣어야 해요. 그 열쇠는 바로 바꿔(다시 만들어) 주세요.");
+    if (location.protocol === "https:" && !/^https:\/\//.test(BASE)) throw new Error("서버 주소는 https:// 로 시작해야 해요.");
+
+    let me = null; // 지금 들어와 있는 학생(Acct, token 포함)
+
+    // 서버 함수가 돌려준 오류 { code, left?, wait?, msg? } → 화면에 그대로 보일 문장을 붙인 Error
+    function errOf(e) {
+      const M = MSG(), code = M[e.code] ? e.code : "invalid";
+      const text = e.msg || (code === "locked" ? M.locked(e.wait || 300)
+        : code === "limit" && e.wait ? `너무 여러 번 했어요. ${Math.max(1, Math.ceil(e.wait / 60))}분쯤 뒤에 다시 해 봐요.` : M[code]);
+      const x = {}; if (e.left != null) x.left = e.left; if (e.wait != null) x.wait = e.wait;
+      return fail(code, text, x);
+    }
+    async function http(path, body, bearer) {
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), TIMEOUT);
+      try {
+        return await fetch(BASE + path, { method: "POST", signal: ctl.signal, cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer",
+          headers: { apikey: KEY, Authorization: "Bearer " + (bearer || KEY), "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+      } catch { throw fail("net", MSG().net); } finally { clearTimeout(t); }
+    }
+    // 서버 함수 부르기. 함수는 { ok: 값 } 또는 { err: {…} } 를 돌려줘요
+    async function rpc(fn, args, bearer) {
+      const res = await http("/rest/v1/rpc/" + fn, args, bearer);
+      let j = null; try { j = await res.json(); } catch {}
+      if (!res.ok) {
+        if (res.status === 401 || res.status === 403) throw Object.assign(fail("auth", MSG().auth), { http: res.status });
+        if (res.status === 429) throw fail("limit", MSG().limit);
+        if (res.status === 400 || res.status === 422) throw fail("invalid", MSG().invalid);
+        throw fail("net", MSG().net); // 404(서버 함수가 아직 없음)·5xx(서버가 바쁨·시간 넘김): 나중에 다시
+      }
+      if (j && j.err) throw errOf(j.err);
+      return j && "ok" in j ? j.ok : null;
+    }
+    const need = (uid) => { if (!me || me.uid !== uid || !me.token) throw fail("auth", MSG().auth); return me.token; };
+
+    // ── 선생님 세션(전자우편 로그인) ──
+    const ts = {
+      get() { let s = null; try { s = parse(sessionStorage.getItem(TS)) || parse(localStorage.getItem(TS)); } catch {} return s && s.a && s.r ? s : null; },
+      set(s) { try { sessionStorage.removeItem(TS); localStorage.removeItem(TS); (s.keep ? localStorage : sessionStorage).setItem(TS, JSON.stringify(s)); } catch {} },
+      del() { try { sessionStorage.removeItem(TS); localStorage.removeItem(TS); } catch {} },
+    };
+    const sessOf = (j, old) => ({ a: j.access_token, r: j.refresh_token, x: Date.now() + Math.max(60, +j.expires_in || 3600) * 1000, keep: !!(old && old.keep), since: (old && old.since) || Date.now() });
+    const authSay = (res, j) => {
+      const c = (j && (j.error_code || j.code)) || "";
+      if (res.status === 429 || /rate_limit/.test(c)) return fail("limit", "조금 전에 보냈어요. 1분쯤 뒤에 다시 해 봐 주세요.");
+      if (/otp_expired|invalid_credentials|otp_disabled/.test(c) || res.status === 401 || res.status === 403) return fail("bad", "숫자가 맞지 않거나 시간이 지났어요. 다시 받아 주세요.");
+      if (/validation_failed|email_address_invalid|email_address_not_authorized/.test(c) || res.status === 400 || res.status === 422) return fail("invalid", "전자우편 주소를 다시 살펴봐 주세요.");
+      return fail("net", MSG().net);
+    };
+    let refreshing = null;
+    async function refresh(s) {
+      const res = await http("/auth/v1/token?grant_type=refresh_token", { refresh_token: s.r });
+      let j = null; try { j = await res.json(); } catch {}
+      if (!res.ok || !j || !j.access_token) { if (res.status >= 400 && res.status < 500) { ts.del(); throw fail("auth", MSG().auth); } throw fail("net", MSG().net); }
+      const n = sessOf(j, s); ts.set(n); return n;
+    }
+    // 선생님 토큰(1시간짜리). 끝나 가면 새로 받아요. 로그인한 지 30일이 지났으면 다시 로그인
+    async function teacherToken(force) {
+      let s = ts.get(); if (!s) throw fail("auth", MSG().auth);
+      if (Date.now() - (s.since || 0) > 30 * 864e5) { ts.del(); throw fail("auth", MSG().auth); }
+      if (force || Date.now() > s.x - 60000) s = await (refreshing || (refreshing = refresh(s).finally(() => (refreshing = null))));
+      return s.a;
+    }
+    async function rpcT(fn, args) {
+      try { return await rpc(fn, args, await teacherToken()); }
+      catch (e) { if (!(e && e.code === "auth" && e.http === 401)) throw e; } // 토큰이 막 끝났을 수 있음: 한 번만 새로 받아 다시
+      return rpc(fn, args, await teacherToken(true));
+    }
+    // 학교: 목록 학교는 id 만, 직접 쓴 학교는 이름만 보내요(나머지는 서버가 정함)
+    const schoolArg = (s) => (!s ? null : s.custom || !/^B\d{9}$/.test(s.id || "") ? { name: String(s.name || ""), custom: true } : { id: s.id });
+    const int = (x) => { const n = Math.floor(+x); return Number.isFinite(n) && Math.abs(n) < 1e9 ? n : 0; };
+
+    return {
+      id: "supabase", label: "서버",
+      caps: { teacherAuth: true, demo: false },
+
+      // ── 학생 ──
+      async studentLogin(code, num, pin) {
+        code = String(code || "").toUpperCase().trim(); num = int(num); pin = String(pin == null ? "" : pin);
+        if (!/^[A-Z0-9]{6}$/.test(code) || !(num >= 1 && num <= 60) || !/^\d{4}$/.test(pin)) throw fail("bad", MSG().bad);
+        return (me = await rpc("mmk_login", { code, num, pin }));
+      },
+      // 페이지를 다시 열었을 때: 저장해 둔 토큰이 아직 살아 있는지 서버에 물어봄. 서버에 닿지 못하면 일단 믿고 둠(올릴 때 다시 살핌)
+      async resume(a) {
+        if (!a || !a.token) { me = null; throw fail("auth", MSG().auth); }
+        me = a;
+        try { await rpc("mmk_resume", { token: a.token }); } catch (e) { if (e && e.code === "auth") me = null; throw e; }
+      },
+      async studentLogout() { const t = me && me.token; me = null; if (t) try { await rpc("mmk_logout", { token: t }); } catch {} },
+      async pull(uid) { return rpc("mmk_pull", { token: need(uid) }); },
+      async push(uid, b) {
+        const token = need(uid), bundle = b || {};
+        if (JSON.stringify(bundle).length > 256 * 1024) throw fail("limit", "기록이 너무 커서 올리지 못했어요.");
+        await rpc("mmk_push", { token, bundle });
+      },
+      async submitPlay(uid, play) { return rpc("mmk_play", { token: need(uid), play }); },
+
+      // ── 순위표 ──
+      async board(q) {
+        q = q || {};
+        if (q.code) return rpcT("mmk_board", { token: null, q }); // 선생님이 자기 학급을 볼 때
+        return rpc("mmk_board", { token: me ? me.token : null, q });
+      },
+
+      // ── 선생님 ──
+      async teacher() {
+        if (!ts.get()) return { signedIn: false };
+        try { const r = await rpcT("mmk_teacher", {}); if (!r || !r.signedIn) { ts.del(); return { signedIn: false }; } return r; }
+        catch (e) { if (e && e.code === "auth") { ts.del(); return { signedIn: false }; } throw e; }
+      },
+      async teacherSignIn(email) {
+        email = String(email || "").trim().toLowerCase();
+        if (email.length > 120 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw fail("invalid", "전자우편 주소를 다시 살펴봐 주세요.");
+        const res = await http("/auth/v1/otp", { email, create_user: true });
+        if (!res.ok) { let j = null; try { j = await res.json(); } catch {} throw authSay(res, j); }
+        return { sent: true };
+      },
+      // keep: 이 기기에서 로그인 유지(내 컴퓨터일 때만). 안 고르면 이 탭을 닫을 때 로그인이 풀려요
+      async teacherVerify(email, otp, keep) {
+        email = String(email || "").trim().toLowerCase(); otp = String(otp || "").trim();
+        if (!/^\d{6,10}$/.test(otp)) throw fail("bad", "받은 숫자를 다시 살펴봐 주세요.");
+        const res = await http("/auth/v1/verify", { email, token: otp, type: "email" });
+        let j = null; try { j = await res.json(); } catch {}
+        if (!res.ok || !j || !j.access_token) throw authSay(res, j);
+        ts.set(sessOf(j, { keep: !!keep }));
+        const who = await this.teacher();
+        if (!who.signedIn) throw fail("auth", MSG().auth);
+        return { signedIn: true, verified: !!who.verified };
+      },
+      async teacherSignOut() { const s = ts.get(); ts.del(); if (s) try { await http("/auth/v1/logout?scope=local", {}, s.a); } catch {} },
+      async teacherDelete() { await rpcT("mmk_teacher_delete", {}); ts.del(); },
+
+      async createClass(o) {
+        o = o || {};
+        return rpcT("mmk_class_create", { school: schoolArg(o.school), grade: String(o.grade == null ? "" : o.grade), name: String(o.name == null ? "" : o.name), size: int(o.size), board: o.board !== false });
+      },
+      async classes() { return (await rpcT("mmk_classes", {})) || []; },
+      async updateClass(code, patch) {
+        const p = {}; patch = patch || {};
+        if ("grade" in patch) p.grade = String(patch.grade == null ? "" : patch.grade);
+        if ("name" in patch) p.name = String(patch.name == null ? "" : patch.name);
+        if ("board" in patch) p.board = !!patch.board;
+        if ("school" in patch) p.school = schoolArg(patch.school);
+        return rpcT("mmk_class_update", { code: String(code || ""), patch: p });
+      },
+      async addStudents(code, n) { return rpcT("mmk_students_add", { code: String(code || ""), n: int(n) }); },
+      async roster(code) { return (await rpcT("mmk_roster", { code: String(code || "") })) || []; },
+      async resetPin(code, num) { return rpcT("mmk_pin_reset", { code: String(code || ""), num: int(num) }); },
+      async resetPins(code) { return rpcT("mmk_pins_reset", { code: String(code || "") }); },
+      async deleteClass(code) { await rpcT("mmk_class_delete", { code: String(code || "") }); },
+    };
+  };
+})();

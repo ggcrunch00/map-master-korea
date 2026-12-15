@@ -84,7 +84,11 @@
     const n = /^[0-9]+$/.test(name) ? name + "반" : /(반|학급|교실)$/.test(name) ? name : name + "반";
     return g ? g + " " + n : n;
   }
-  const r1 = (x) => Math.round(x * 10) / 10, r3 = (x) => Math.round(x * 1000) / 1000;
+  // 반올림(0.5 는 올림). 나누기 전에 먼저 곱해서 서버(SQL)와 끝자리까지 같게: a ÷ b 를 소수 첫째(q1)·셋째(q3) 자리까지
+  const q1 = (a, b) => Math.round((a * 10) / b) / 10, q3 = (a, b) => Math.round((a * 1000) / b) / 1000;
+  const r1 = (x) => Math.round(x * 10) / 10, r3 = (x) => Math.round(x * 1000) / 1000; // 예시 자료용
+  // 성장: 앞 기간 점수(소수 첫째 자리)가 30 미만이면 없음
+  const growOf = (cur, prev) => (prev >= 30 ? q3(Math.round(cur * 10) - Math.round(prev * 10), Math.round(prev * 10)) : null);
   // 시험용 해시(암호용이 아님, cyrb53): '비밀번호는 해시로만 두고 다시 볼 수 없다'는 흐름만 흉내 내요
   function h53(str) {
     let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
@@ -115,7 +119,9 @@
   //  같은 기기에서만 보이므로 '시험용'. 실제 학급 운영에는 진짜 서버가 있어야 해요.
   const MSG = {
     bad: "학급 코드, 번호, 비밀번호 가운데 맞지 않는 것이 있어요. 다시 살펴봐요.",
-    locked: (s) => `여러 번 틀려서 잠깐 잠겼어요. ${s >= 90 ? Math.ceil(s / 60) + "분" : s + "초"} 뒤에 다시 해 봐요. 비밀번호를 모르면 선생님께 말해요.`,
+    locked: (s) => (s > 7200 ? "너무 여러 번 틀려서 잠겼어요. 선생님께 새 비밀번호를 받아요."
+      : `여러 번 틀려서 잠깐 잠겼어요. ${s >= 90 ? Math.ceil(s / 60) + "분" : s + "초"} 뒤에 다시 해 봐요. 비밀번호를 모르면 선생님께 말해요.`),
+    limit: "잠깐 쉬었다가 다시 해 봐요.", net: "서버에 닿지 못했어요. 인터넷을 살펴봐요.",
     auth: "다시 로그인해 주세요.", forbidden: "내 학급이 아니에요.", invalid: "값이 맞지 않아요. 다시 살펴봐요.",
   };
   const DEMO_NAMES = ["도토리나무", "솜사탕구름", "종이배", "반딧불숲", "조약돌", "풍선껌", "딱따구리", "은하수길", "달고나", "해바라기씨", "무지개별", "구름다리", "파랑새숲", "꿈나무열매"];
@@ -154,7 +160,9 @@
       if (rec && rec[1] === h53(rec[0] + ":" + pin)) { delete F[key]; this._set("fail", F); return (this._me = this._acct(code, c, num)); }
       // 틀림: 코드가 없든 번호가 없든 비밀번호가 틀리든 똑같이 대답해요(무엇이 틀렸는지 알려 주지 않음)
       f.n++; f.t = now;
-      if (f.n >= 5) { f.lock = f.lock ? Math.min(f.lock * 2, 3600) : 300; f.until = now + f.lock * 1000; }
+      if (f.n >= 20) f.lock = 86400; // 20번 연달아 틀리면 하루 잠금(4자리 비밀번호를 끝없이 찍어 보지 못하게). 선생님이 새로 만들면 풀림
+      else if (f.n >= 5) f.lock = f.lock ? Math.min(f.lock * 2, 3600) : 300;
+      if (f.n >= 5) f.until = now + f.lock * 1000;
       F[key] = f;
       const ks = Object.keys(F); if (ks.length > 300) ks.sort((a, b) => (F[a].t || 0) - (F[b].t || 0)).slice(0, ks.length - 300).forEach((k) => delete F[k]);
       this._set("fail", F);
@@ -206,7 +214,7 @@
         Object.entries(st.days).forEach(([k, d]) => { const t = dnOf(k); if (t < a || t >= b) return; xp += Math.min(d.xp, 500); fin += d.fin; first += d.first; qn += d.qn; if (d.n) days.add(k); });
         if (fin) joined++;
       }
-      return { xp, per: r1(xp / c.size), joined, join: r3(joined / c.size), acc: qn >= 100 ? r3(first / qn) : null, days: days.size, size: c.size };
+      return { xp, per: q1(xp, c.size), joined, join: q3(joined, c.size), acc: qn >= 100 ? q3(first, qn) : null, days: days.size, size: c.size };
     },
     // 이 기기의 학급 + (예시를 켰으면) 예시 학급
     _all(mine) {
@@ -223,7 +231,6 @@
       const cls = this._cls(), mc = mineCode ? cls[mineCode] : null;
       if (mineCode && !mc) throw fail("auth", MSG.auth);
       const Pd = [0, 1, 2].map((i) => period(kind, back + i, now)); // 이번·앞·그 앞
-      const growOf = (cur, prev) => (prev >= 30 ? r3(cur / prev - 1) : null);
       const rank = (rows, val, ok) => { // 큰 순서, 같은 값은 같은 등수. 못 드는 줄은 null
         const v = rows.map((r) => (ok(r) ? val(r) : null)), sorted = v.filter((x) => x != null).sort((x, y) => y - x);
         return v.map((x) => (x == null ? null : sorted.indexOf(x) + 1));
@@ -257,8 +264,12 @@
         });
         const key = metric === "xp" ? "per" : metric, solo = !sch || off;
         const rk = rank(rows, (r) => r[key], (r) => !solo && !r.low && r[key] != null), prk = rank(rows, (r) => r._p[key], (r) => !solo && r._p.joined >= 3 && r._p[key] != null);
-        rows.forEach((r, i) => { r.rank = rk[i]; r.prevRank = prk[i]; delete r._p; });
-        rows.sort((x, y) => (x.rank == null) - (y.rank == null) || (x.rank != null ? x.rank - y.rank || x.label.localeCompare(y.label, "ko") : y.per - x.per));
+        rows.forEach((r, i) => {
+          r.rank = rk[i]; r.prevRank = prk[i]; delete r._p;
+          // 참여가 3명 못 되는 남의 학급은 점수를 주지 않아요(한두 명의 점수가 드러나지 않게). 함께한 사람 수만
+          if (r.low && !r.me) Object.assign(r, { per: null, xp: null, join: null, acc: null, grow: null, rank: null, prevRank: null });
+        });
+        rows.sort((x, y) => (x.rank == null) - (y.rank == null) || (x.rank != null && x.rank - y.rank) || x.label.localeCompare(y.label, "ko"));
         return { view, period: pub(Pd[0]), school: sch ? { id: sch.id, name: sch.name } : null, metric, rows, ...(off ? { off: true } : {}) };
       }
       // 학교 순위: 목록에 있는 학교(custom 아님)의 board 학급만
@@ -270,7 +281,7 @@
       const score = (cs, p) => { // 기간에 참여가 있는 학급만으로 학교 점수
         let xp = 0, size = 0, joined = 0, n = 0, all = 0;
         cs.forEach((c) => { const g = this._agg(c.code, c, p.a, p.b); all += g.joined; if (g.joined >= 1) { xp += g.xp; size += c.size; joined += g.joined; n++; } });
-        return { per: size ? r1(xp / size) : 0, joined, join: size ? r3(joined / size) : 0, classes: n, ok: all >= 5 };
+        return { per: size ? q1(xp, size) : 0, joined, join: size ? q3(joined, size) : 0, classes: n, ok: all >= 5 };
       };
       let rows = Object.values(by).map(({ s, cs }) => {
         const g = Pd.map((p) => score(cs, p));
@@ -279,8 +290,12 @@
       });
       const key = metric === "xp" ? "per" : metric;
       const rk = rank(rows, (r) => r[key], (r) => r._ok && r[key] != null), prk = rank(rows, (r) => r._p[key], (r) => r._p.ok && r._p[key] != null);
-      rows.forEach((r, i) => { r.rank = rk[i]; r.prevRank = prk[i]; delete r._p; delete r._ok; });
-      rows.sort((x, y) => (x.rank == null) - (y.rank == null) || (x.rank != null ? x.rank - y.rank || x.name.localeCompare(y.name, "ko") : y.per - x.per));
+      rows.forEach((r, i) => {
+        r.rank = rk[i]; r.prevRank = prk[i];
+        if (!r._ok) Object.assign(r, { per: null, join: null, grow: null, rank: null, prevRank: null }); // 함께한 사람이 5명 못 되는 학교는 점수를 주지 않아요
+        delete r._p; delete r._ok;
+      });
+      rows.sort((x, y) => (x.rank == null) - (y.rank == null) || (x.rank != null && x.rank - y.rank) || x.name.localeCompare(y.name, "ko"));
       const mine = rows.find((r) => r.me) || null, ranked = rows.filter((r) => r.rank != null);
       return { view, period: pub(Pd[0]), scope, sido: scope === "sido" ? my.sido : null, metric, rows: ranked.slice(0, 50), mine, total: ranked.length };
     },
@@ -292,6 +307,7 @@
     async teacherSignIn() { return { sent: true }; },
     async teacherVerify() { return { signedIn: true, verified: true }; },
     async teacherSignOut() {},
+    async teacherDelete() {}, // 실제 서버에만 있음(선생님 탈퇴)
     _school(s) {
       if (!s) return null;
       if (s.custom || !/^B\d{9}$/.test(s.id || "")) { const name = clean(s.name, 30); if (!name) throw fail("invalid", "학교 이름을 적어 주세요."); return { id: "X" + h53("mock:" + name), name, sido: "", sgg: "", custom: true }; }
@@ -358,6 +374,7 @@
       delete all[code]; this._set("classes", all); this._set("fail", F);
     },
   };
+  window.MMK_ERR = { fail, MSG };
   // 예시 자료: 이름에 '예시'가 붙는 가짜 학급·학교. 숫자는 학급·기간마다 정해진 흉내(볼 때마다 같음)
   const seedOf = (s) => parseInt(h53(s).slice(0, 6), 36) / 2176782336; // 0~1
   function demoAgg(c, a, b) {
@@ -385,8 +402,10 @@
   function pick() {
     const c = CFG();
     if (c.backend === "supabase") {
-      if (typeof window.SupabaseBackend === "function" && c.supabase && c.supabase.url) return window.SupabaseBackend(c.supabase);
-      console.warn("js/config.js 의 서버 설정이 비어 있어 시험용(이 기기 안)으로 열어요.");
+      if (typeof window.SupabaseBackend === "function" && c.supabase && c.supabase.url) {
+        try { return window.SupabaseBackend(c.supabase); } catch (e) { console.error(e); }
+      }
+      console.warn("js/config.js 의 서버 설정이 비었거나 맞지 않아 시험용(이 기기 안)으로 열어요.");
     }
     return MockBackend;
   }
