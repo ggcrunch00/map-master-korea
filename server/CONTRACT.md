@@ -40,12 +40,14 @@ Acct    = { uid: "Q7M2KD-7", code, num, className: Class.label, school: { id, na
             token?: "…", exp?: ms }  // token·exp 는 실제 서버만. 화면은 mmk.acct(기기 설정)에 그대로 저장
 Play    = { id: "k3f9…",             // 화면이 만든 판 id(16자 이상 무작위). 같은 id 를 두 번 올려도 한 번만 셈(멱등)
             at: 1765760000000,       // 끝난 때(화면 시계, ms). 서버는 48시간 넘게 옛날이거나 미래면 받은 때로 고쳐 씀
-            game: "find", kind: "pos", atlas: "korea", lv: 1,
-            n: 10, ok: 9, first: 7,  // 문제 수, 맞힘, 한 번에 맞힘 (0 ≤ first ≤ ok ≤ n ≤ 100)
-            fill: null | { found, total },   // 빈 지도 채우기만 (0 ≤ found ≤ total ≤ 400)
+            game: "find", kind: "pos",       // 놀이 id [a-z0-9]{1,16}, 묶음 [a-z]{1,8}
+            atlas: "korea", lv: 1,   // 지도 [a-z0-9]{1,16}("korea"·"world"·"dong11" …), 단계 0~9
+            n: 10, ok: 9, first: 7,  // 문제 수, 맞힘, 한 번에 맞힘 (0 ≤ first ≤ ok ≤ n ≤ 1000. '전부' 를 고르면 수백 문제가 될 수 있음)
+            fill: null | { found, total },   // 빈 지도 채우기만 (0 ≤ found ≤ total ≤ 1000, total ≥ 1). 이때 n·ok·first 는 0
             quit: false, retry: false, team: false, daily: false,
             ms: 93000,               // 걸린 시간
             g: ["11"], u: ["11110"] }// 이번 판에 맞힌 묶음(시도·대륙)·단위(시군구·나라) 코드. 각각 최대 300개, 코드는 [A-Za-z0-9_-]{1,12}
+                                     // 화면은 atlas 가 "korea"·"world" 일 때만 보냄(읍면동 지도는 빈 배열). 서버도 그 둘만 '함께 찾은 곳'에 모음
 ```
 
 ### 학급 이름표(label) 만드는 규칙 — 두 백엔드가 똑같이
@@ -78,8 +80,10 @@ submitPlay(uid, play)         → { xp, day } | null  // 한 판 올리기. xp �
 4. `quit`·`retry` 가 아니고 `daily` 이며 이 학생이 그날 처음 끝낸 오늘의 문제면 +50.
 5. `retry` 면 합의 반(반올림). 아니면서 그날 이 `game` 을 이미 4판 끝냈으면(5판째부터) 합의 반.
 6. 도전과제 보상은 순위표에 넣지 않아요.
-- 받지 않는 판(`invalid`): 범위를 벗어난 값, `ms < n × 300`(너무 빠름), 같은 학생이 앞 판을 올린 지 3초도 안 됨.
-- 하루에 한 학생이 올릴 수 있는 판은 300개(넘으면 `limit`).
+- 받지 않는 판(`invalid`): 범위를 벗어난 값, `ms < n × 300`(너무 빠름. `fill` 판은 `ms < found × 300`).
+- 하루에 한 학생이 올릴 수 있는 판은 300개(넘으면 `limit`). 판과 판 사이 간격은 따지지 않아요
+  (인터넷이 끊겼다가 이어지면 화면이 모아 둔 판을 한꺼번에 올림. 하루 센 경험치가 500 에서 멈추므로 몰아 올려도 얻는 것이 없음).
+- 같은 `id` 를 다시 올리면 처음 셈한 값을 그대로 돌려줘요(새로 셈하지 않음).
 
 ## 순위표
 
