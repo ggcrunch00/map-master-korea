@@ -80,7 +80,8 @@
       if (rep.x2 - rep.x1 > M.w * 0.3) return;
       x1 = Math.min(x1, rep.x1); y1 = Math.min(y1, rep.y1); x2 = Math.max(x2, rep.x2); y2 = Math.max(y2, rep.y2);
     });
-    s.box = x1 < x2 ? { x: x1, y: y1, width: x2 - x1, height: y2 - y1 } : boxOf(elsOf(codes));
+    const pad = Math.max(x2 - x1, y2 - y1) * 0.03; // 가장자리에 놓인 곳과 기호가 화면 끝에 붙지 않게 조금 넉넉히
+    s.box = x1 < x2 ? { x: x1 - pad, y: y1 - pad, width: x2 - x1 + 2 * pad, height: y2 - y1 + 2 * pad } : boxOf(elsOf(codes));
   }
   // 기호 자리: 그 곳 안에서 테두리와 가장 먼 점(가장 큰 동그라미가 들어가는 자리)을 눈금으로 찾아 둠 → { x, y, r }. 이름표 자리(땅의 무게중심)는 굽은 땅에서 이웃 땅에 떨어질 수 있어 쓰지 않음
   // 시도(시군구 여럿)는 시군구끼리 나눠 가진 선을 뺀 바깥 테두리로 따짐. 처음 칠할 때 한 번만 셈

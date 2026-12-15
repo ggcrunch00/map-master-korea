@@ -26,6 +26,8 @@ const GAMES = [
   ["#top?atlas=korea", "grp"], ["#top?atlas=world", "grp"],
   ["#twenty?atlas=korea&lv=3", "tw"], ["#twenty?atlas=world&lv=2", "tw"], ["#twenty?atlas=korea&lv=1", "tw"],
   ["#memory?atlas=korea&lv=1", "mem"], ["#memory?atlas=korea&lv=3", "mem"], ["#memory?atlas=world&lv=3", "mem"],
+  // 12-15 이웃은 다른 색(칠·기호·팔레트를 남기는 게임이라 앞뒤 게임과 섞어 봄). 자세한 점검은 tests/color_test.js
+  ["#color?atlas=korea&lv=3", "colr"], ["#color?atlas=world&lv=3", "colr"],
 ];
 const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 (async () => {
@@ -73,6 +75,9 @@ const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) {
         for (let k = 0; k < cs.length; k++) { const c = await p.evaluate(() => { const n = document.querySelector("#pName").textContent; const t = cur().mem.ts.find((x) => x.name === n); return t ? t.codes[0] : null; }); if (!c) break; await clickUnit(c); await p.waitForTimeout(120); }
       } else if (kind === "rush") {
         await clickUnit(await p.evaluate(() => cur().groups[0][0]));
+      } else if (kind === "colr") { // 풀이기의 답대로 색을 고르고 곳마다 눌러 한 장을 다 칠함
+        const plan = await p.evaluate(() => { const { s, k } = cur().colr, sol = window.ENGINES.color.solve(s, k); return s.nodes.map((n) => [n.codes[0], sol.get(n.key)]); });
+        for (const [c, i] of plan) { await p.click(`#ansOpts .colr-btn[data-i="${i}"]`); await clickUnit(c); await p.waitForTimeout(40); }
       }
     };
     let prev = "";
