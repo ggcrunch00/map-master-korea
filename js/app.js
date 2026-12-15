@@ -282,7 +282,7 @@ const KINDS = [
   { id: "name", title: "이름", desc: "이름을 쓰거나 맞혀요" },
   { id: "clue", title: "추리", desc: "단서를 모아 좁혀 가요" },
   { id: "cmp", title: "비교", desc: "넓이·인구·거리·방위를 견주고 자료 지도를 읽어요" },
-  { id: "puz", title: "퍼즐", desc: "조각을 맞춰 지도를 완성해요" },
+  { id: "puz", title: "퍼즐", desc: "조각을 맞추고 색을 칠해 지도를 완성해요" },
   { id: "day", title: "오늘의 문제", desc: "날마다 새로 나오는 문제" },
 ];
 const KD = ["korea", "dong", "world"];
@@ -321,6 +321,7 @@ const GAMES = [
   { id: "photo", kind: "hist", icon: "clue", engine: "photo", atlases: ["korea"], title: "사진으로 보는 역사", desc: "유적·유물 사진을 보고 이름이나 시대를 맞혀요. 답하면 지도에 그 자리가 나와요." },
   { id: "timeline", kind: "hist", icon: "clue", engine: "timeline", atlases: ["korea"], title: "연표 놓기", desc: "역사 속 네 가지 일을 일어난 차례대로 놓아요. 지도에 그 일이 일어난 곳이 나와요." },
   { id: "puzzle", kind: "puz", engine: "puzzle", atlases: KD, lvs: () => [1, 2], title: "지도 퍼즐", desc: "조각을 끌어 제자리에 놓아 지도를 완성해요." },
+  { id: "color", kind: "puz", engine: "color", atlases: ["korea", "world"], note: (lg) => window.ENGINES.color.note(lg), title: "이웃은 다른 색", desc: "맞닿은 곳은 다른 색으로 지도를 칠해요." },
   { id: "daily", kind: "day", engine: "name", daily: true, note: dailyNote, share: dailyShare, atlases: ["korea"], title: "오늘의 문제", desc: "날마다 새로 나오는 10문제예요. 모두 같은 문제를 풀고 결과를 나눠요." },
 ];
 // 예전 주소(#product 등)는 문제로 찾기의 주제로
@@ -329,7 +330,7 @@ const gameBy = Object.fromEntries(GAMES.map((g) => [g.id, g]));
 GAMES.filter((g) => g.clue).forEach((g) => Object.assign(g, { menu: shapeMenu, onStart: shapeStart, onAsk: g.clue === "where" ? whereAsk : shapeAsk, onDone: shapeDone }));
 const ENG = () => (window.ENGINES && window.ENGINES[G.mode]) || {};
 // 엔진·자료가 아직 없는 게임은 '준비 중'
-const ready = (g) => !!g.engine && (!g.engine.match(/^(latlon|nbr|bigger|dist|puzzle|climate|dir|order|cont|spot|timeline|flagpick|rush|era|hemi|odd|photo|between|top|twenty|memory)$/) || !!(window.ENGINES && window.ENGINES[g.engine] && (!window.ENGINES[g.engine].ready || window.ENGINES[g.engine].ready())))
+const ready = (g) => !!g.engine && (!g.engine.match(/^(latlon|nbr|bigger|dist|puzzle|climate|dir|order|cont|spot|timeline|flagpick|rush|era|hemi|odd|photo|between|top|twenty|memory|color)$/) || !!(window.ENGINES && window.ENGINES[g.engine] && (!window.ENGINES[g.engine].ready || window.ENGINES[g.engine].ready())))
   && (!g.clue || g.clue === "shape" || clueReady(g.clue));
 
 // 문제로 찾기의 주제: 내용은 게임이 아니라 주제로 고름(안 C)
@@ -367,7 +368,7 @@ const starRow = (n, cls = "") => `<span class="starrow ${cls}" role="img" aria-l
 const GICON = { choro: "palette", season: "cloud-lightning", find: "magnifying-glass", quiz: "chat-circle-text", latlon: "crosshair", spot: "mountains", nbr: "circles-three-plus", fill: "pencil-simple-line", shape: "polygon", where: "paint-bucket",
   flagpick: "flag-banner", flag: "flag", capital: "bank", rush: "timer", hot: "thermometer-hot", route: "path", climate: "cloud-sun", bigger: "scales", dist: "ruler", order: "sort-ascending", dir: "compass",
   cont: "globe-hemisphere-east", hemi: "circle-half", belong: "tree-structure", era: "hourglass-medium", odd: "detective", timeline: "calendar-dots", puzzle: "puzzle-piece", daily: "calendar-star", photo: "camera",
-  cho: "text-t", between: "intersect", top: "ranking", twenty: "list-magnifying-glass", memory: "brain" };
+  cho: "text-t", between: "intersect", top: "ranking", twenty: "list-magnifying-glass", memory: "brain", color: "paint-bucket" };
 const TAB_ICON = { play: "map-trifold", course: "books", hist: "scroll" };
 const ATLAS_WORD = { korea: "우리나라", dong: "읍면동", world: "세계" };
 const gicon = (g, cls = "") => `<span class="gicon ${cls}" data-k="${g.kind}" aria-hidden="true">${icon(GICON[g.id] || "map-pin")}</span>`;
@@ -468,7 +469,8 @@ function pressed(box, attr, val) { box.querySelectorAll("button").forEach((b) =>
 const atlasKind = (id) => (String(id).startsWith("dong") ? "dong" : id);
 const curGrp = () => G.grp[M.id] || (M.id === "korea" ? "11" : M.id === "world" ? "as" : M.groups[0].c);
 function bestKey() {
-  const scope = M.id + "." + (G.lv === 2 ? "2." + curGrp() : G.lv);
+  const own = ENG().lv; // 단계를 엔진이 따로 정하는 게임(이웃은 다른 색): 그 단계로 기록을 나눔. G.lv·고른 시도와는 상관없음
+  const scope = M.id + "." + (own ? own() : G.lv === 2 ? "2." + curGrp() : G.lv);
   const g = gameBy[G.game];
   if (G.mode === "quiz") return G.theme === "geo" ? "bestQ." + G.cat : `bestQ.${g.scope()}${G.tag || G.cat}`;
   if (G.mode === "fill") return "fill." + scope + (G.timed ? "" : ".free");
@@ -483,7 +485,7 @@ function parseHash(h) {
 }
 function applyPreset(p) {
   if (p.atlas) G.atlas = p.atlas === "dong" ? "dong" + store.get("dongSido", "11") : p.atlas; // 읍면동은 시도마다 지도가 따로 있음(마지막에 고른 시도)
-  if (p.lv) G.lv = +p.lv;
+  if (p.lv) { if (ENG().setLv) ENG().setLv(+p.lv); else G.lv = +p.lv; } // 단계를 따로 두는 엔진(이웃은 다른 색)은 G.lv를 건드리지 않음(다른 게임의 범위 단계가 바뀌지 않게)
   if (p.grp) { G.grp[p.atlas || G.atlas] = p.grp; }
   if (p.theme && themeBy[p.theme]) { G.theme = p.theme; store.set("theme", G.theme); }
   if (p.cat) { G.cat = p.cat; G.spotCat = p.cat; } // 자연 지형 찾기도 같은 키(산·강 등)
@@ -933,7 +935,7 @@ function resultLabels(unit, first, ok, best, review) {
   $("#rUnit").textContent = unit; $("#rFirstL").textContent = first; $("#rOkL").textContent = ok; $("#rBestL").textContent = best; $("#reviewL").textContent = review;
 }
 // ── 성장(경험치·도전과제, js/progress.js)에 넘길 판 정보 ──
-const playInfo = () => { const g = gameBy[G.game]; return { game: G.game, kind: g.kind, atlas: M.id, lv: G.lv || 1, retry: !!G.retry, team: !!G.team, daily: !!g.daily }; };
+const playInfo = () => { const g = gameBy[G.game]; return { game: G.game, kind: g.kind, atlas: M.id, lv: (ENG().lv ? ENG().lv() : G.lv) || 1, retry: !!G.retry, team: !!G.team, daily: !!g.daily }; };
 const totOf = () => ({ g: M.groups.filter(isQuiz).length, u: M.units.filter(isQuiz).length });
 // 맞힌 곳: 정답이 한 곳인 문제만(여럿 중 하나를 고르는 문제는 어느 곳을 맞혔는지 log에 없음). 역사·퀴즈 문항은 장소 모으기에서 뺌
 function foundOf(lg) {
