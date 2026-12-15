@@ -27,6 +27,7 @@
 ```js
 School  = { id: "B000005274",        // 공공데이터(전국초중등학교위치표준데이터)의 학교ID. 목록에 없어 직접 쓴 학교는 "X" 로 시작하고 custom: true
             name: "서경초등학교", sido: "충청북도", sgg: "청주시 흥덕구", custom?: true }
+            // 학교 목록은 data/schools.js(화면용)와 같은 자료. 서버용 CSV 는 `node tools/schools/seed.js` 로 뽑아요(id,name,sido,sgg,lv)
 Class   = { code: "Q7M2KD",          // 학급 코드 6자(ABCDEFGHJKLMNPQRSTUVWXYZ23456789)
             school: School | null,
             grade: "5",              // 직접 쓴 글자 0~8자: "5", "5~6", "특수" … (비어도 됨)
@@ -111,11 +112,15 @@ board(q) → BoardResult
 - **순위에 드는 조건**: 학급은 joined ≥ 3, 학교는 순위표에 넣은(board) 학급들의 joined 합 ≥ 5. 못 미치면 `rank: null`(목록에는 `low: true` 로 보임 — 한두 명의 점수가 드러나지 않게).
 - **학교 점수** = 그 학교의 board 학급 중 **기간에 참여가 있는 학급**(joined ≥ 1)의 센 경험치 합 ÷ 그 학급들의 정원 합.
 - **학교 순위(schools)에 나오는 학교**: 공공데이터 목록에 있는 학교(`custom` 아님)이고, 실제 서버에서는 확인된 선생님(verified)의 학급만 셈. `scope: "sido"` 는 보는 사람 학교와 같은 시도.
-- 등수: 지표가 큰 순서, 같은 값은 같은 등수(1, 2, 2, 4). `prevRank` 는 바로 앞 기간의 등수(없으면 null).
+- 등수: 지표가 큰 순서, 같은 값은 같은 등수(1, 2, 2, 4). `prevRank` 는 바로 앞 기간에 같은 지표로 매긴 등수(그때 순위에 못 들었으면 null).
+- **반올림**: `per` 는 소수 첫째 자리까지, `join`·`acc`·`grow` 는 소수 셋째 자리까지(0.667). 등수는 **돌려주는(반올림한) 값**으로 매겨요(보이는 값이 같으면 같은 등수).
+- 지표 값이 `null` 인 줄(`acc`·`grow` 를 못 내는 경우)은 그 지표의 등수가 없어요(`rank: null`).
+- 줄 차례: 등수가 있는 줄을 등수 순(같은 등수는 이름 순)으로, 그 뒤에 등수가 없는 줄을 `per` 큰 순으로.
 
 ### 돌려주는 꼴
 ```js
-Period = { kind: "week", from: "2026-12-14", to: "2026-12-20", left: 5, back: 0 }   // left: 오늘 포함 남은 날(지난 기간이면 0)
+Period = { kind: "week", from: "2026-12-14", to: "2026-12-20", left: 6, back: 0 }   // from·to: 첫날·마지막 날(둘 다 기간 안)
+            // left: 오늘을 넣어 센 남은 날(오늘이 12-15 화요일이면 화~일 6, 마지막 날이면 1, 지난 기간이면 0)
 
 // view: "class" — 우리 반 현황(순위 아님)
 { view: "class", period: Period, cls: { label, size, school: { id, name } | null, board },
@@ -128,7 +133,9 @@ Period = { kind: "week", from: "2026-12-14", to: "2026-12-20", left: 5, back: 0 
 // view: "school" — 우리 학교 안 학급 순위
 { view: "school", period: Period, school: { id, name } | null, metric,
   rows: [ { label, size, per, xp, joined, join, acc, grow, rank, prevRank, low, me } ] }   // me: 내 학급
-  // 학교를 고르지 않은 학급이면 school: null, rows 에 내 학급만
+  // 학교를 고르지 않은 학급이면 school: null, rows 에 내 학급만(rank: null)
+  // 내 학급이 순위표에 들어가지 않기로 했으면(board: false) off: true 를 붙이고 rows 에 내 학급만(rank: null).
+  //   다른 학급이 볼 때 그 학급은 rows 에 나오지 않아요
 
 // view: "schools" — 학교 순위
 { view: "schools", period: Period, scope, sido: "충청북도" | null, metric,
@@ -137,6 +144,10 @@ Period = { kind: "week", from: "2026-12-14", to: "2026-12-20", left: 5, back: 0 
   total }                                     // 순위에 든 학교 수
 ```
 `schools` 의 `metric` 은 `xp`·`join`·`grow` 만(`acc` 는 학교 단위로 안 냄).
+- `schools` 줄의 값: `classes` = 그 학교의 board 학급 중 기간에 참여가 있는(joined ≥ 1) 학급 수, `joined` = 그 학급들의 joined 합,
+  `join` = joined 합 ÷ 그 학급들의 정원 합, `per` = 학교 점수, `grow` = per ÷ 앞 기간의 학교 점수 − 1(앞 기간 점수가 30 미만이면 null).
+- `scope: "sido"` 인데 보는 사람의 학교가 없거나(손님·학교를 고르지 않은 학급) 직접 쓴 학교면 `all` 로 바꿔 돌려줘요(결과의 `scope: "all"`, `sido: null`).
+- `metric` 이 `xp` 일 때는 `per` 로 등수를 매겨요.
 
 ## 선생님
 
@@ -160,7 +171,12 @@ deleteClass(code)             → void                           // 학급·학�
 
 - **비밀번호(PIN)는 만들 때·새로 만들 때 한 번만** 돌려줘요. 서버에는 해시로만 남아 다시 볼 수 없어요(시험용도 같은 흐름).
   - PIN 은 4자리 숫자. 같은 숫자 네 개(1111), 이어지는 숫자(1234·4321)는 만들지 않음.
-- `roster` 의 `prog` 는 학생 묶음의 `prog`(경험치·도전과제·날짜별 기록)만. 다른 키는 주지 않아요.
+- `roster` 의 `prog` 는 학생 묶음의 `prog`(경험치·도전과제·날짜별 기록)만. 다른 키는 주지 않아요. `last` 는 마지막으로 판을 올린 날(한국 날짜), 없으면 null.
+- **학교는 서버가 확인해요.** `createClass`·`updateClass` 의 `school`:
+  - 목록 학교: 화면이 보낸 것 중 `id` 만 믿고, 서버의 학교 표에서 name·sido·sgg 를 찾아 넣어요. 표에 없는 id 면 `invalid`.
+  - 직접 쓴 학교(`custom: true`): `name`(1~30자, 줄바꿈·꺾쇠 지움)만 받아요. id 는 서버가 정해요 — 같은 선생님이 같은 이름을 쓰면 같은 id(`X` 로 시작)라서
+    그 선생님의 학급끼리는 '우리 학교'로 묶이고, 다른 선생님이 쓴 같은 이름과는 묶이지 않아요. sido·sgg 는 비워요. 학교 순위(schools)에는 나오지 않아요.
+  - `null` 이면 학교 없음.
 - 한 선생님이 만들 수 있는 학급은 60개까지(전담 교사). `size` 는 1~60.
 - 확인되지 않은 선생님(verified 아님)도 학급을 만들고 쓸 수 있지만, 그 학급은 **학교 순위(schools)에 들어가지 않아요**.
 - 남의 학급 코드로 부르면 `forbidden`, 로그인 안 했으면 `auth`.
