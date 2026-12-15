@@ -53,9 +53,13 @@
         if (out.length >= 12) break;
         if (n(a) >= 2) continue;
         // 사이에 낀 곳이 1~2곳인 짝을 먼저(많으면 너무 쉬움)
-        const cands = shuffle([...bfs2(gr, a)].filter((b) => ok(b) && n(b) < 2 && !pairs.has(a + "|" + b)))
-          .map((b) => ({ b, mid: [...gr.adj.get(a)].filter((n) => gr.adj.get(b).has(n) && ok(n)) }))
-          .filter((c) => c.mid.length >= 1 && c.mid.length <= 3)
+        // 세계 전체: 두 곳은 같은 대륙끼리(프랑스령 기아나 때문에 '벨기에·브라질 사이 = 프랑스'처럼 헷갈리는 짝이 나옴)
+        const sameCont = (b) => M.id !== "world" || G.lv !== 3 || unitBy[a].g === unitBy[b].g;
+        const cands = shuffle([...bfs2(gr, a)].filter((b) => ok(b) && n(b) < 2 && !pairs.has(a + "|" + b) && sameCont(b)))
+          .map((b) => ({ b, all: [...gr.adj.get(a)].filter((n) => gr.adj.get(b).has(n)) }))
+          .map((c) => ({ ...c, mid: c.all.filter(ok) }))
+          // 다른 대륙 나라가 끼면(예: 수리남·브라질 사이 프랑스) 짝을 버림 — 정답에서 빼면 맞게 누른 걸 틀렸다고 함
+          .filter((c) => c.mid.length >= 1 && c.mid.length <= 3 && c.mid.length === c.all.length && c.all.every(sameCont))
           .sort((x, y) => (x.mid.length > 2) - (y.mid.length > 2));
         if (!cands.length) continue;
         const { b, mid } = cands[0]; use.set(a, n(a) + 1); use.set(b, n(b) + 1); pairs.add(a + "|" + b); pairs.add(b + "|" + a);
