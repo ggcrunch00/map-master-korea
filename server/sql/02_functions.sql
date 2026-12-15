@@ -146,11 +146,12 @@ begin
 end $$;
 
 -- ── 학생: 내 기록 묶음(화면 복원용) ──
-create or replace function mmk.pull(p_token text) returns jsonb language plpgsql stable set search_path = '' as $$
+create or replace function mmk.pull(p_token text) returns jsonb language plpgsql volatile set search_path = '' as $$
 declare v_code text; v_num int;
 begin
   select s.code, s.num into v_code, v_num from mmk.sess(p_token) s;
   if v_code is null then return mmk.err('auth'); end if;
+  if mmk.hit('pull:' || v_code || '-' || v_num, 3600, mmk.cfg('pull_per_h')) then return mmk.err('limit'); end if;
   return mmk.ok((select bundle from mmk.students where code = v_code and num = v_num));
 end $$;
 create or replace function mmk.push(p_token text, p_bundle jsonb) returns jsonb language plpgsql volatile set search_path = '' as $$
@@ -515,6 +516,7 @@ declare t mmk.teachers := mmk.me_teacher(); c mmk.classes; v_now timestamptz := 
 begin
   if t.uid is null then return mmk.err('auth'); end if;
   c := mmk.own(t.uid, p_code); if c.code is null then return mmk.err('forbidden'); end if;
+  if mmk.hit('tr:' || t.uid, 3600, mmk.cfg('teacher_read_per_h')) then return mmk.err('limit'); end if;
   return mmk.ok(coalesce((select jsonb_agg(jsonb_build_object('num', s.num, 'prog', case when jsonb_typeof(s.bundle->'prog') = 'object' then s.bundle->'prog' end,
       'last', to_char(s.last_day, 'YYYY-MM-DD'),
       'locked', exists (select 1 from mmk.login_fail f where f.code = s.code and f.num = s.num and f.until > v_now)) order by s.num)

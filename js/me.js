@@ -249,12 +249,14 @@
   }
   async function showRoster(c) {
     const rows = await B().roster(c.code), N = PROG.ACH.length;
+    // 학생 기록(prog)은 학생 기기가 올린 값이라 믿지 않아요: 숫자는 숫자로 바꿔서만 쓰고, 글은 그대로 화면에 넣지 않아요
+    const cnt = (x) => { const n = Math.floor(+x); return Number.isFinite(n) && n > 0 ? Math.min(n, 1e9) : 0; };
     const row = (r) => {
-      const p = r.prog, lock = r.locked ? `<span class="tag-lock">${icon("lock-simple")}잠김</span>` : "";
-      const btn = `<button class="link-btn" data-n="${r.num}">새 비밀번호</button>`;
-      if (!p) return `<tr class="none"><td>${r.num}</td><td colspan="4">아직 안 들어옴 ${lock}</td><td>${btn}</td></tr>`;
-      const L = PROG.levelOf(p.xp || 0);
-      return `<tr><td>${r.num}</td><td>Lv ${L.lv} <small>${esc(PROG.titleOf(L.lv).replace(" 탐험가", ""))}</small> ${lock}</td><td>${p.plays || 0}</td><td>${Object.keys(p.ach || {}).length} / ${N}</td><td>${r.last ? r.last.slice(5).replace("-", ".") : "-"}</td><td>${btn}</td></tr>`;
+      const p = r.prog && typeof r.prog === "object" ? r.prog : null, num = cnt(r.num), lock = r.locked ? `<span class="tag-lock">${icon("lock-simple")}잠김</span>` : "";
+      const btn = `<button class="link-btn" data-n="${num}">새 비밀번호</button>`;
+      if (!p) return `<tr class="none"><td>${num}</td><td colspan="4">아직 안 들어옴 ${lock}</td><td>${btn}</td></tr>`;
+      const L = PROG.levelOf(cnt(p.xp)), ach = p.ach && typeof p.ach === "object" ? Math.min(Object.keys(p.ach).length, N) : 0;
+      return `<tr><td>${num}</td><td>Lv ${cnt(L.lv)} <small>${esc(PROG.titleOf(L.lv).replace(" 탐험가", ""))}</small> ${lock}</td><td>${cnt(p.plays)}</td><td>${ach} / ${N}</td><td>${/^\d{4}-\d{2}-\d{2}$/.test(r.last || "") ? r.last.slice(5).replace("-", ".") : "-"}</td><td>${btn}</td></tr>`;
     };
     const v = $("#clsView");
     v.innerHTML = `<div class="cls-view"><p class="acct-h">${esc(c.label)} 학급 기록</p>

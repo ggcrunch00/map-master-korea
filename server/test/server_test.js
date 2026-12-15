@@ -196,6 +196,12 @@ const play = (o) => Object.assign({ id: "server-test-" + String(++seq).padStart(
   await cfg("push_per_h", 2); await exec("delete from mmk.rate where k like 'push:%';");
   eq("묶음 올리기 횟수", [E(await rpc("mmk_push", { token: T2, bundle: {} })), E(await rpc("mmk_push", { token: T2, bundle: {} })), E(await rpc("mmk_push", { token: T2, bundle: {} }))], ["ok", "ok", "limit"]);
   await cfg("push_per_h", 240);
+  await cfg("pull_per_h", 2); await exec("delete from mmk.rate where k like 'pull:%';");
+  eq("묶음 받기 횟수", [E(await rpc("mmk_pull", { token: T2 })), E(await rpc("mmk_pull", { token: T2 })), E(await rpc("mmk_pull", { token: T2 }))], ["ok", "ok", "limit"]);
+  await cfg("pull_per_h", 120);
+  await cfg("teacher_read_per_h", 1); await exec("delete from mmk.rate where k like 'tr:%';");
+  eq("학급 기록 보기 횟수", [E(await rpc("mmk_roster", { code: c }, t1)), E(await rpc("mmk_roster", { code: c }, t1))], ["ok", "limit"]);
+  await cfg("teacher_read_per_h", 600); await exec("delete from mmk.rate where k like 'tr:%';");
   const ro = (await rpc("mmk_roster", { code: c }, t1)).ok;
   eq("학급 기록에는 prog 만(다른 키는 안 줌)·마지막 날", [ro[0], ro[2]], [{ num: 1, prog: { xp: 5 }, last: "2026-12-23", locked: false }, { num: 3, prog: null, last: null, locked: false }]);
 
