@@ -115,9 +115,14 @@
     let X1 = Infinity, Y1 = Infinity, X2 = -Infinity, Y2 = -Infinity;
     n.codes.forEach((c) => { const r = s.rep[c]; X1 = Math.min(X1, r.x1); Y1 = Math.min(Y1, r.y1); X2 = Math.max(X2, r.x2); Y2 = Math.max(Y2, r.y2); });
     const B = s.box, cx1 = Math.max(X1, B.x), cy1 = Math.max(Y1, B.y), cx2 = Math.min(X2, B.x + B.width), cy2 = Math.min(Y2, B.y + B.height);
-    if (cx1 < cx2 && cy1 < cy2) { X1 = cx1; Y1 = cy1; X2 = cx2; Y2 = cy2; }
+    let cut = null; // 범위 밖으로 잘라 낸 쪽의 가장자리(기호가 화면 끝에 걸리지 않게 그 선과도 거리를 둠)
+    if (cx1 < cx2 && cy1 < cy2) { cut = [cx1 > X1 ? cx1 : -Infinity, cy1 > Y1 ? cy1 : -Infinity, cx2 < X2 ? cx2 : Infinity, cy2 < Y2 ? cy2 : Infinity]; X1 = cx1; Y1 = cy1; X2 = cx2; Y2 = cy2; }
     let at = { x: n.x, y: n.y, r: 0 };
-    const tryAt = (x, y) => { if (!inside(x, y)) return; const d = dist(x, y); if (d > at.r) at = { x, y, r: d }; };
+    const tryAt = (x, y) => {
+      if (!inside(x, y)) return;
+      let d = dist(x, y); if (cut) d = Math.min(d, x - cut[0], y - cut[1], cut[2] - x, cut[3] - y);
+      if (d > at.r) at = { x, y, r: d };
+    };
     const N = 12; let sx = (X2 - X1) / N, sy = (Y2 - Y1) / N;
     for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) tryAt(X1 + (i + 0.5) * sx, Y1 + (j + 0.5) * sy);
     for (let k = 0; k < 3; k++) { const { x, y } = at; sx /= 2.5; sy /= 2.5; for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) if (i || j) tryAt(x + i * sx, y + j * sy); }
@@ -197,12 +202,12 @@
   }
   function ask(q) {
     const { s, k } = q.colr;
-    st = { q, s, k, sel: 0, col: new Map(), sym: new Map(), rest: [], clash: 0, bad: 0 };
+    st = { q, s, k, sel: 0, col: new Map(), sym: new Map(), rest: [], warn: [], clash: 0, bad: 0 };
     stage(s);
     // 팔레트(문제 카드 안, 한 줄): 색 + 기호. 보기 칸은 여러 게임이 같이 쓰니 문제마다 다시 채우고 누름도 다시 검
     const ao = $("#ansOpts");
     $("#ansBox").hidden = false; $("#ansType").hidden = true; ao.hidden = false;
-    ao.innerHTML = `<div class="colr-pal colr-n${k}" role="group" aria-label="칠할 색 고르기">${COLS.slice(0, k).map((c, i) => `<button type="button" class="colr-btn colr-b${i}" data-i="${i}" aria-pressed="${i === 0}" aria-label="${c.n} ${c.s}" title="${c.n} ${c.s}"><svg viewBox="-8 -8 16 16" aria-hidden="true"><path d="${c.d}"/></svg></button>`).join("")}</div>`;
+    ao.innerHTML = `<div class="colr-pal" role="group" aria-label="칠할 색 고르기">${COLS.slice(0, k).map((c, i) => `<button type="button" class="colr-btn colr-b${i}" data-i="${i}" aria-pressed="${i === 0}" aria-label="${c.n} ${c.s}" title="${c.n} ${c.s}"><svg viewBox="-8 -8 16 16" aria-hidden="true"><path d="${c.d}"/></svg></button>`).join("")}</div>`;
     ao.onclick = (e) => { const b = e.target.closest(".colr-btn"); if (b) pick(+b.dataset.i); };
     // 지도에 초점이 있을 때 숫자 키(1~4)로 색 고르기. 화살표·Enter는 본체가 맡음
     svg.onkeydown = (e) => { const i = "1234".indexOf(e.key); if (i >= 0 && i < st.k && G.on && !busy && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); pick(i); } };
@@ -220,7 +225,8 @@
         st.clash++; sfx.no();
         const two = same.slice(0, 2);
         note = [`${josa(n.name, "과", "와")} ${josa(two.map((x) => x.name).join("·"), "이", "가")} 같은 색이에요. 이웃은 다른 색으로 칠해요.`, "no"];
-        [n, ...two].forEach((x) => { const a = spot(s, x); tag(x.name, a.x, a.y, "bad", 1800); });
+        st.warn.forEach((g) => g.remove()); // 앞서 붙인 겹침 이름표가 아직 있으면 지우고 새로
+        st.warn = [n, ...two].map((x) => { const a = spot(s, x); return tag(x.name, a.x, a.y, "bad", 1800); });
       } else sfx.tap();
     }
     const bad = marks(), left = s.n - st.col.size, was = st.bad; st.bad = bad;
@@ -241,7 +247,7 @@
   // 모르겠어요: 가능한 칠 한 가지를 보여 줌(겹침 없이 칠해 둔 곳은 되도록 그대로)
   function skip() {
     const keep = [...st.col].filter(([key]) => !sameNb(key).length);
-    const sol = solve(st.s, st.k, keep) || solve(st.s, st.k);
+    const sol = solve(st.s, st.k, keep) || solve(st.s, st.k) || new Map(); // 표(NEED)에서 k색으로 되는 범위만 내므로 늘 풀이가 있음
     st.s.nodes.forEach((n) => setCol(n, sol.get(n.key)));
     marks(); restTags(false); status();
     st.q.colr.last = new Map(st.col); sfx.no();
@@ -252,16 +258,16 @@
   function review(q) {
     const { s, k, last } = q.colr;
     clearMap(); svg.classList.toggle("lv1", !!q.groupLv);
-    st = { q, s, k, sel: 0, col: new Map(), sym: new Map(), rest: [], clash: 0, bad: 0 };
+    st = { q, s, k, sel: 0, col: new Map(), sym: new Map(), rest: [], warn: [], clash: 0, bad: 0 };
     stage(s);
     if (last) last.forEach((c, key) => s.by[key] && setCol(s.by[key], c));
   }
   function pool() {
     const lv = lvNow(), k = lv === 3 ? 3 : 4;
     return mine(lv).map((s) => ({ title: s.name, sub: `${s.word} ${s.n}곳 · 색 ${k}개`, groupLv: s.groupLv, groups: [[]], label: s.name, key: "colr" + s.key,
-      askText: "색을 고르고 지도를 눌러 칠해요. 맞닿은 곳은 다른 색으로요.", colr: { s, k } }));
+      askText: "맞닿은 곳은 다른 색으로 칠해요.", colr: { s, k } }));
   }
-  const STAGE = { 1: ["작은 지도", "8~17곳을 색 4개로"], 2: ["큰 지도", "18곳 넘는 지도를 색 4개로"], 3: ["색 3개로", "색 3개만 써서 칠하기"] };
+  const STAGE = { 1: ["작은 지도", "8~17곳을 색 4개로"], 2: ["큰 지도", "18곳 이상인 지도를 색 4개로"], 3: ["색 3개로", "색 3개만 써서 칠하기"] };
   return {
     rounds: 3, free: true, fresh: true, wait: true, unitWord: "장", pool, ask, click, skip, review,
     lv: lvNow, setLv(v) { G.colrLv = v; },
@@ -273,9 +279,14 @@
         <p class="hint colr-hint">칠할 지도: ${names.map(esc).join(" · ")}${names.length > 3 ? " 가운데 3장" : ""}</p></div>`;
       $("#colrStages").onclick = (e) => { const b = e.target.closest("button"); if (b) { G.colrLv = +b.dataset.lv; paintMenu(); } };
     },
-    cleanup() { stop(); svg.onkeydown = null; },
+    // 판이 끝남(끝까지·그만하기): 지켜보기·키 처리·팔레트를 치움. 칠과 기호는 본체가 지도를 비울 때(clearMap) 함께 지워짐. 결과 화면은 지도 전체로
+    cleanup() {
+      stop(); svg.onkeydown = null;
+      const ao = $("#ansOpts"); ao.onclick = null; ao.innerHTML = "";
+      if (M) home = { x: 0, y: 0, width: M.w, height: M.h };
+    },
     // 결과 아래 한 줄: 장마다 범위 이름과 겹친 횟수
-    note: (log) => log.map((l) => `${l.q.label} ${l.ok ? `겹침 ${l.tries}번` : "풀이 봄"}`).join(" · "),
+    note: (log) => log.map((l) => `${l.q.label} 겹침 ${l.tries}번${l.ok ? "" : "(풀이 봄)"}`).join(" · "),
     scopes, mine, solve, // 시험용
     legend: '<span><i class="k-colr-hi"></i>굵은 테두리: 이웃과 같은 색</span>',
     how: "색을 고르고 지도에서 곳을 누르면 그 색으로 칠해져요. 맞닿은 이웃끼리는 다른 색이어야 해요. 같은 색을 고른 채 다시 누르면 지워져요. 이웃과 같은 색이 되면 굵은 테두리로 알려 주니 색을 바꿔 봐요. 바다로 떨어진 섬이나 한 점에서만 만나는 곳은 이웃이 아니라서 같은 색이어도 돼요. 한 판에 지도를 석 장까지 칠해요. 키보드로는 숫자 키로 색을 고르고, 지도에서 화살표로 옮겨 Enter로 칠해요.",

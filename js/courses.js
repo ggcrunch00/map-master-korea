@@ -39,6 +39,7 @@ window.COURSES = [
     { g: "memory", t: "우리 시도 안 시군구 외워서 찾기", p: { atlas: "korea", lv: 2 } },
     { g: "between", t: "두 시도 사이에 낀 시도 찾기", p: { atlas: "korea", lv: 1 } },
     { g: "cho", t: "초성 보고 시도 찾기", p: { atlas: "korea", lv: 1, ans: "map" } },
+    { g: "color", t: "맞닿은 곳끼리 다른 색으로 지도 칠하기", p: { atlas: "korea", lv: 1 } }, // 어디와 어디가 맞닿았는지 살피며 칠하는 퍼즐(성취기준의 활동은 아니라 더 해 보기로)
   ] },
 
   // ── 5학년 1학기 ──
@@ -139,6 +140,7 @@ window.COURSES = [
     { g: "quiz", t: "우리나라와 이웃 나라 문제 풀기", p: { theme: "world", cat: "우리나라와 이웃 나라" } },
     { g: "twenty", t: "단서 모아 아시아 나라 찾기", p: { atlas: "world", lv: 2, grp: "as" } },
     { g: "top", t: "대륙에서 가장 넓은 나라 찾기", p: { atlas: "world" } },
+    { g: "color", t: "맞닿은 나라끼리 다른 색으로 칠하기", p: { atlas: "world", lv: 1 } }, // 이웃 나라를 살피며 칠하는 퍼즐(더 해 보기)
   ] },
 
   // ── 6학년 2학기 ──
