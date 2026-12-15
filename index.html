@@ -34,6 +34,7 @@
 </div>
 <script src="js/tips.js"></script>
 <script src="js/icons.js"></script>
+<script src="js/account.js"></script>
 
 <!-- 글자·화면, 소리: 어느 화면에서나 오른쪽 위 -->
 <div class="util" id="util">
@@ -61,7 +62,10 @@
       <img class="emblem" src="assets/emblem.webp" srcset="assets/emblem.webp 1x, assets/emblem@2x.webp 2x" width="44" height="44" alt="">
       <h1 aria-label="지도 마스터 코리아"><span class="w1">지도 마스터</span> <span class="w2">코리아</span></h1>
     </div>
-    <div class="hub-stars" id="hubStars"></div>
+    <div class="hub-me">
+      <div class="hub-stars" id="hubStars"></div>
+      <button class="me-btn" id="meBtn" aria-label="내 기록과 도전과제"></button>
+    </div>
   </header>
   <div class="hub-body">
     <section class="hero" id="hero" aria-label="오늘 할 것"></section>
@@ -238,6 +242,7 @@
         <div><small id="rOkL">맞힘(기회 안에)</small><strong id="rOk">0</strong></div>
         <div><small id="rBestL">내 최고 점수</small><strong id="rBest">-</strong></div>
       </div>
+      <div class="r-xp" id="rXp" hidden></div>
       <p class="r-note" id="rNote"></p>
       <button class="ghost" id="shareBtn" hidden>결과 복사해서 나누기</button>
       <div>
@@ -272,6 +277,15 @@
     <figure><img id="photoBoxImg" alt=""><figcaption id="photoBoxCap"></figcaption></figure>
     <button class="lb-close" id="photoBoxClose" type="button" aria-label="닫기"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
   </dialog>
+  <!-- 내 기록(레벨·도전과제), 로그인·선생님 학급: js/me.js가 채움 -->
+  <dialog class="sheet-box" id="meBox" aria-labelledby="meTitle">
+    <div class="sb-head"><h2 id="meTitle">내 기록</h2><button class="sb-close" type="button" aria-label="닫기" data-close><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <div class="sb-body" id="meBody"></div>
+  </dialog>
+  <dialog class="sheet-box" id="acctBox" aria-labelledby="acctTitle">
+    <div class="sb-head"><h2 id="acctTitle">로그인</h2><button class="sb-close" type="button" aria-label="닫기" data-close><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <div class="sb-body" id="acctBody"></div>
+  </dialog>
 </div>
 
 <script src="data/korea.js"></script>
@@ -303,6 +317,8 @@
 <script src="js/more.js"></script>
 <script src="js/photo.js"></script>
 <script src="js/explore.js"></script>
+<script src="js/progress.js"></script>
+<script src="js/me.js"></script>
 <script src="data/spots.js"></script>
 <script src="js/spot.js"></script>
 <script>
@@ -313,10 +329,7 @@
 const NS = "http://www.w3.org/2000/svg";
 const $ = (s) => document.querySelector(s);
 const el = (t, a = {}) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); return e; };
-const store = {
-  get(k, d) { try { const v = localStorage.getItem("mmk." + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
-  set(k, v) { try { localStorage.setItem("mmk." + k, JSON.stringify(v)); } catch {} },
-};
+// store(기록·설정 저장)는 js/account.js가 만듦: 로그인하면 내 기록을 계정별로 따로 담음
 let M = null, unitBy = {}, groupBy = {}, groupByName = {}, nameCount = {}, members = {};
 const isQuiz = (x) => x.quiz !== false; // 세계 지도에는 문제로 내지 않는 작은 곳·속령이 있음
 
@@ -690,6 +703,7 @@ function paintHero() {
   const d = new Date(), day = store.get("daily." + todayKey()), daily = gameBy.daily, last = store.get("last", null), lg = last && gameBy[last.g] && ready(gameBy[last.g]) ? gameBy[last.g] : null;
   const R = recAll(), total = GAMES.filter(ready).length * 3, got = GAMES.reduce((n, g) => n + ((R[g.id] || {}).stars || 0), 0);
   $("#hubStars").innerHTML = `${icon("star")}<b>${got}</b><small>/ ${total}</small><span class="sr-only">모은 별</span>`;
+  $("#meBtn").innerHTML = PROG.chip();
   const first = lg || gameBy.find; // 처음 온 학생에게는 이름 찾기를 권함
   $("#hero").innerHTML = `
     <button class="daily card" data-g="daily" ${ready(daily) ? "" : "disabled"}>
@@ -1210,7 +1224,7 @@ function endRound(r) {
 $("#skipBtn").onclick = () => { if (!G.on || busy) return; if (ENG().skip) return ENG().skip(); tries = 3; paintTries(); sfx.no(); miss(); };
 $("#quitBtn").onclick = () => { if (G.on) finish(true); };
 $("#nextBtn").onclick = () => { if (G.on && busy) { gTags.innerHTML = ""; next(); } };
-document.addEventListener("keydown", (e) => { if (e.defaultPrevented || e.target === svg || $("#photoBox").open) return; if (e.key === "Enter" && !$("#nextBtn").hidden && G.on) { e.preventDefault(); $("#nextBtn").click(); } });
+document.addEventListener("keydown", (e) => { if (e.defaultPrevented || e.target === svg || document.querySelector("dialog[open]")) return; if (e.key === "Enter" && !$("#nextBtn").hidden && G.on) { e.preventDefault(); $("#nextBtn").click(); } });
 function next() { qi++; if (qi >= Q.length) finish(); else ask(); }
 
 // 결과의 '다시 볼 곳' 한 줄: 이름 · 상태 배지 · 지도로 가는 표시. 누른 줄은 aria-current로 표시
@@ -1236,6 +1250,19 @@ function stampResult(ratio) {
 function resultLabels(unit, first, ok, best, review) {
   $("#rSlash").hidden = false;
   $("#rUnit").textContent = unit; $("#rFirstL").textContent = first; $("#rOkL").textContent = ok; $("#rBestL").textContent = best; $("#reviewL").textContent = review;
+}
+// ── 성장(경험치·도전과제, js/progress.js)에 넘길 판 정보 ──
+const playInfo = () => { const g = gameBy[G.game]; return { game: G.game, kind: g.kind, atlas: M.id, retry: !!G.retry, team: !!G.team, daily: !!g.daily }; };
+const totOf = () => ({ g: M.groups.filter(isQuiz).length, u: M.units.filter(isQuiz).length });
+// 맞힌 곳: 정답이 한 곳인 문제만(여럿 중 하나를 고르는 문제는 어느 곳을 맞혔는지 log에 없음). 역사·퀴즈 문항은 장소 모으기에서 뺌
+function foundOf(lg) {
+  const g = new Set(), u = new Set();
+  if (gameBy[G.game].kind !== "hist") lg.forEach((l) => {
+    const q = l.q; if (!l.ok || !q || q.quiz || !q.groups || q.groups.length !== 1) return;
+    const cs = q.groups[0]; if (!cs.length || !unitBy[cs[0]]) return;
+    if (q.groupLv) g.add(unitBy[cs[0]].g); else if (cs.length === 1) u.add(cs[0]);
+  });
+  return { g: [...g], u: [...u], tot: totOf() };
 }
 function finish(quit) {
   roundId++; // 아직 남은 타이머(저절로 넘어가기 등)는 이제 일하지 않음
@@ -1265,6 +1292,7 @@ function finish(quit) {
   };
   if (!quit && !G.retry) markCourse();
   stampResult(quit || G.team ? null : max ? score / max : 0);
+  PROG.paintResult(n ? PROG.game({ ...playInfo(), n, ok: log.filter((l) => l.ok).length, first: log.filter((l) => l.ok && l.tries === 0).length, quit, ...foundOf(log) }) : null);
   const nb = store.get(key, null); $("#rBest").textContent = nb ? `${nb.score}점` : "-";
   const wrong = log.filter((l) => !l.ok || l.tries > 0);
   $("#review").className = "rlist";
@@ -1496,6 +1524,8 @@ function fillEnd(why) {
   if (!F.on) return;
   if (why !== "quit") markCourse();
   stampResult(why === "quit" ? null : F.found / F.items.length);
+  PROG.paintResult(PROG.game({ ...playInfo(), fill: { found: F.found, total: F.items.length }, quit: why === "quit", ok: F.found, first: 0,
+    ...(G.lv === 1 ? { g: F.items.filter((it) => it.done).map((it) => unitBy[it.codes[0]].g) } : { u: F.items.filter((it) => it.done && it.codes.length === 1).map((it) => it.codes[0]) }), tot: totOf() }));
   F.on = false; clearInterval(F.timer); $("#fInput").blur();
   const t = Math.min(performance.now() - F.t0, F.limit ? F.limit * 1000 : Infinity);
   const miss = F.items.filter((it) => !it.done);
@@ -1528,6 +1558,13 @@ $("#goBtn").onclick = () => (G.mode === "fill" ? fillStart() : start());
 $("#againBtn").onclick = () => (G.mode === "fill" ? fillStart() : start());
 const LEGEND = $("#legend").innerHTML;
 $("#homeBtn").onclick = () => { $("#legend").hidden = true; goHome(); };
+// 내 기록·로그인 창(js/me.js). 닫기 단추, 바깥(어두운 곳) 누르면 닫힘. 로그인·나가기 하면 첫 화면 기록(별·레벨)을 다시 그림
+$("#meBtn").onclick = () => ME.openMe();
+document.querySelectorAll(".sheet-box").forEach((d) => {
+  d.addEventListener("click", (e) => { if (e.target === d || e.target.closest("[data-close]")) d.close(); });
+  d.addEventListener("close", () => { if (document.body.dataset.screen === "home") paintHero(); });
+});
+ACCOUNT.on(() => { if (document.body.dataset.screen === "home") { paintHero(); paintTabs(); } });
 function show(id) {
   if (window.EDIT && EDIT.on && id !== "edit") EDIT.close();
   ["home", "setup", "play", "fill", "result", "edit"].forEach((s) => ($("#" + s).hidden = s !== id));

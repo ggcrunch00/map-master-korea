@@ -306,3 +306,126 @@ body { background: var(--sea); }
   .card, .go, .ghost, .opt { transition: none; }
   .prompt.in, .streak.in, .hud strong.bump, .rstar.on { animation: none; }
 }
+
+/* ── 성장: 레벨 칩·내 기록 창·로그인 창 (js/progress.js, js/me.js) ── */
+.hub-me { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.hub-me .hub-stars { margin-left: 0; }
+.me-btn { display: flex; align-items: center; gap: 8px; background: var(--panel); border: 2px solid var(--panel-line); border-radius: 999px; padding: 5px 12px; min-height: 40px; box-shadow: 0 3px 0 var(--edge); font-variant-numeric: tabular-nums; }
+.me-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--edge); }
+.me-lv { font-weight: 700; font-size: 0.875rem; color: var(--muted); white-space: nowrap; }
+.me-lv b { font-family: var(--display); font-weight: 400; font-size: 1.25rem; color: var(--ink); }
+.me-bar { width: 54px; height: 8px; border-radius: 99px; background: var(--chip); overflow: hidden; }
+.me-bar i, .xpbar i, .ach-prog i { display: block; height: 100%; background: var(--accent); border-radius: inherit; transition: width .9s cubic-bezier(.2,.8,.2,1); }
+.me-who { font-size: 0.8125rem; font-weight: 700; background: var(--chip); border-radius: 99px; padding: 2px 8px; }
+
+/* 결과 화면 경험치 */
+.r-xp { background: var(--chip); border-radius: var(--r); padding: 10px 12px; display: grid; gap: 6px; }
+.xp-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.xp-gain { font-family: var(--display); font-weight: 400; font-size: 1.25rem; color: var(--accent); }
+.xp-lv { font-weight: 700; color: var(--muted); }
+.lvup { display: inline-flex; align-items: center; gap: 4px; background: var(--accent); color: var(--accent-ink); border-radius: 99px; padding: 3px 10px; font-weight: 700; font-size: 0.875rem; animation: pop .5s ease-out; }
+.lvup .ic { width: 16px; height: 16px; }
+.xpbar { height: 10px; border-radius: 99px; background: var(--panel); border: 1px solid var(--panel-line); overflow: hidden; }
+.xp-parts { margin: 0; font-size: 0.8125rem; color: var(--muted); line-height: 1.45; }
+@keyframes pop { 0% { transform: scale(.6); opacity: 0; } 70% { transform: scale(1.08); } 100% { transform: scale(1); opacity: 1; } }
+
+/* 도전과제 알림 */
+.ach-toast { position: fixed; z-index: 90; left: 50%; top: max(14px, env(safe-area-inset-top, 0px)); transform: translate(-50%, -140%); display: flex; align-items: center; gap: 10px;
+  background: var(--ink); color: var(--panel); border-radius: 14px; padding: 10px 16px 10px 10px; box-shadow: 0 10px 30px rgb(0 0 0 / .25); transition: transform .35s cubic-bezier(.2,.8,.2,1); max-width: calc(100vw - 32px); }
+.ach-toast.show { transform: translate(-50%, 0); }
+.ach-toast small { display: block; font-size: 0.8125rem; opacity: .8; }
+.ach-toast b { font-size: 1.0625rem; }
+.ach-ic { width: 40px; height: 40px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--chip); color: var(--muted); }
+.ach-ic .ic { width: 22px; height: 22px; }
+.ach-toast .ach-ic, .ach.on .ach-ic { color: #fff; }
+.ach-toast .ach-ic.t1, .ach.on .ach-ic.t1 { background: #3f8a63; }
+.ach-toast .ach-ic.t2, .ach.on .ach-ic.t2 { background: #c98a12; }
+.ach-toast .ach-ic.t3, .ach.on .ach-ic.t3 { background: var(--accent); }
+
+/* 창(내 기록·로그인): 큰 화면은 가운데 카드, 휴대폰은 아래에서 올라오는 판 */
+.sheet-box { border: 0; padding: 0; border-radius: 18px; width: min(560px, calc(100vw - 32px)); max-height: min(86dvh, 900px); background: var(--panel); color: var(--ink); box-shadow: 0 20px 60px rgb(0 0 0 / .3); overflow: hidden; }
+.sheet-box[open] { display: flex; flex-direction: column; }
+.sheet-box::backdrop { background: rgb(10 14 18 / .55); }
+.sb-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 14px 10px 20px; border-bottom: 1.5px solid var(--panel-line); }
+.sb-head h2 { margin: 0; font-family: var(--display); font-weight: 400; font-size: 1.375rem; }
+.sb-close { width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--chip); display: grid; place-items: center; color: var(--ink); }
+.sb-body { overflow-y: auto; padding: 16px 20px 22px; display: grid; gap: 14px; overscroll-behavior: contain; zoom: var(--ui-zoom); }
+.ghost.sm { padding: 6px 10px; font-size: 0.875rem; display: inline-flex; align-items: center; gap: 4px; }
+.ghost .ic, .go .ic { width: 18px; height: 18px; vertical-align: -3px; margin-right: 4px; }
+.me-head { display: grid; gap: 12px; }
+.me-id { display: flex; align-items: center; gap: 10px; }
+.me-id > .ic { width: 40px; height: 40px; color: var(--muted); flex: none; }
+.me-id > div { flex: 1; min-width: 0; }
+.me-id b { display: block; font-size: 1.0625rem; }
+.me-id small { color: var(--muted); font-size: 0.8125rem; }
+.me-level { background: var(--chip); border-radius: 14px; padding: 12px 14px; display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 4px 10px; }
+.me-level .xpbar, .me-level small { grid-column: 1 / -1; }
+.me-level small { color: var(--muted); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+.me-big { font-family: var(--display); font-size: 2rem; line-height: 1; }
+.me-title { font-weight: 700; color: var(--accent); }
+.me-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; font-variant-numeric: tabular-nums; }
+.me-stats div { background: var(--chip); border-radius: 10px; padding: 8px 10px; }
+.me-stats small { display: block; font-size: 0.75rem; color: var(--muted); font-weight: 700; }
+.me-stats strong { font-size: 1.125rem; }
+.me-h { margin: 6px 0 0; font-family: var(--display); font-weight: 400; font-size: 1.25rem; }
+.me-h small { font-family: var(--body); font-size: 0.875rem; color: var(--muted); font-weight: 700; margin-left: 4px; }
+.ach-grp h4 { margin: 4px 0 8px; font-size: 0.9375rem; color: var(--muted); }
+.ach-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ach { display: flex; gap: 10px; align-items: flex-start; border: 1.5px solid var(--panel-line); border-radius: 12px; padding: 10px; }
+.ach.on { border-color: transparent; background: var(--chip); }
+.ach-tx { display: grid; gap: 3px; flex: 1; min-width: 0; }
+.ach-tx b { font-size: 0.9375rem; }
+.ach-tx small { font-size: 0.8125rem; color: var(--muted); line-height: 1.4; }
+.ach:not(.on) .ach-tx b { color: var(--muted); }
+.ach-prog { height: 6px; border-radius: 99px; background: var(--chip); overflow: hidden; margin-top: 2px; }
+.ach-num { font-size: 0.75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ach-done { display: inline-flex; align-items: center; gap: 3px; font-size: 0.8125rem; font-weight: 700; color: var(--ok); }
+.ach-done .ic { width: 15px; height: 15px; }
+.me-note, .acct-note { margin: 0; font-size: 0.8125rem; color: var(--muted); line-height: 1.5; }
+.acct-note .ic { width: 15px; height: 15px; vertical-align: -2px; margin-right: 4px; }
+.acct-note.mock { background: var(--mid-bg); color: var(--mid-ink); border-radius: 10px; padding: 8px 10px; }
+.acct-tabs { margin-bottom: 2px; }
+.acct-form { display: grid; gap: 12px; }
+.acct-row { display: flex; gap: 10px; }
+.acct-row .field { flex: 1; min-width: 0; }
+.acct-row .field.grow { flex: 2.4; }
+.code-in { font-family: var(--display); font-size: 1.5rem; letter-spacing: .18em; text-transform: uppercase; }
+.acct-h { margin: 4px 0 0; font-weight: 700; font-size: 1.0625rem; }
+.acct-h small { color: var(--muted); font-weight: 500; font-size: 0.8125rem; margin-left: 4px; }
+.acct-move { display: grid; gap: 12px; }
+.acct-move p { margin: 0; line-height: 1.55; }
+.cls-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.cls { border: 1.5px solid var(--panel-line); border-radius: 12px; padding: 10px 12px; display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
+.cls b { display: block; }
+.cls small { color: var(--muted); font-size: 0.8125rem; }
+.cls-code { font-family: var(--display); font-size: 1.375rem; letter-spacing: .12em; }
+.cls .row { grid-column: 1 / -1; display: flex; gap: 6px; flex-wrap: wrap; }
+.cls-view { display: grid; gap: 10px; border-top: 1.5px dashed var(--panel-line); padding-top: 12px; }
+.pin-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.pin-card { border: 1.5px dashed var(--muted); border-radius: 10px; padding: 8px 10px; display: grid; gap: 2px; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+.pin-card small { color: var(--muted); font-size: 0.75rem; }
+.pin-card b { font-size: 1.0625rem; letter-spacing: .06em; }
+.link-btn { border: 0; background: none; padding: 2px 0; color: var(--muted); text-decoration: underline; font-size: 0.8125rem; justify-self: start; }
+.tbl-wrap { overflow-x: auto; }
+.roster { width: 100%; border-collapse: collapse; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+.roster th, .roster td { padding: 6px 8px; border-bottom: 1px solid var(--panel-line); text-align: left; white-space: nowrap; }
+.roster th { color: var(--muted); font-size: 0.8125rem; }
+.roster tr.none td { color: var(--muted); }
+@media (max-width: 760px) {
+  .me-bar, .me-who { display: none; }
+  .me-btn { padding: 4px 10px; min-height: 38px; }
+  .hub-me { gap: 6px; }
+  .sheet-box { width: 100vw; max-width: 100vw; max-height: 92dvh; margin: auto 0 0; border-radius: 18px 18px 0 0; }
+  .sb-body { padding: 14px 16px calc(20px + env(safe-area-inset-bottom, 0px)); }
+  .me-stats { grid-template-columns: 1fr 1fr; }
+  .ach-list { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { .me-bar i, .xpbar i, .ach-prog i, .ach-toast { transition: none; } .lvup { animation: none; } }
+/* 비밀번호 카드 인쇄: 카드만 */
+@media print {
+  body.print-pins > *:not(#app):not(dialog) { display: none !important; }
+  body.print-pins .app > *, body.print-pins #app > *:not(#panel) { display: none !important; }
+  body.print-pins #acctBox { position: static; box-shadow: none; max-height: none; width: 100%; overflow: visible; }
+  body.print-pins #acctBox .sb-head, body.print-pins #acctBox .sb-body > *:not(#clsView), body.print-pins .cls-view > *:not(.pin-cards), body.print-pins .link-btn { display: none !important; }
+  body.print-pins .pin-cards { grid-template-columns: repeat(3, 1fr); }
+}
