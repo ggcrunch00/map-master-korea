@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;500;700&display=swap">
 <link rel="stylesheet" href="css/app.css">
 <link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/social.css">
 <style>
 /* 무늬 채움(url(#…))은 이 문서 안의 <pattern>을 가리켜요. 따로 둔 CSS 파일에 쓰면 브라우저에 따라 못 찾아서 여기에 둬요 */
 .u.g0 { fill: url(#hatch-miss); stroke: var(--bad-soft); }
@@ -41,7 +42,7 @@
 <!-- 글자·화면, 소리: 어느 화면에서나 오른쪽 위 -->
 <div class="util" id="util">
   <button class="icon-btn text" id="viewBtn" aria-label="글자 크기·화면 설정" title="글자 크기·화면" aria-expanded="false" aria-controls="viewPop">가</button>
-  <button class="icon-btn" id="soundBtn" aria-label="소리 끄기" title="소리"><svg class="ic" aria-hidden="true"><use id="soundIcon" href="#i-speaker-high"/></svg></button>
+  <button class="icon-btn" id="soundBtn" aria-label="소리 설정" title="소리" aria-expanded="false" aria-controls="soundPop"><svg class="ic" aria-hidden="true"><use id="soundIcon" href="#i-speaker-high"/></svg></button>
   <div class="view-pop" id="viewPop" role="dialog" aria-label="글자 크기·화면 설정" hidden>
     <div><p class="label" id="sizeL">글자 크기</p><div class="opts" id="sizeOpts" role="radiogroup" aria-labelledby="sizeL">
       <button class="radio" role="radio" data-z="0.9">작게</button>
@@ -55,6 +56,17 @@
       <button class="radio" role="radio" data-c="high">선명하게(대비 높임)</button>
     </div></div>
   </div>
+  <!-- 소리: 효과음·배경음을 따로 켜고 끔(js/bgm.js) -->
+  <div class="view-pop sound-pop" id="soundPop" role="dialog" aria-label="소리 설정" hidden>
+    <div class="sw-row"><span class="label" id="sfxL">효과음</span><button class="switch" id="sfxSw" type="button" role="switch" aria-labelledby="sfxL" aria-checked="true"><i></i></button></div>
+    <div class="sw-row"><span class="label" id="bgmL">배경음</span><button class="switch" id="bgmSw" type="button" role="switch" aria-labelledby="bgmL" aria-checked="true"><i></i></button></div>
+    <div><p class="label" id="bgmVolL">배경음 크기</p><div class="opts" id="bgmVolOpts" role="radiogroup" aria-labelledby="bgmVolL">
+      <button class="radio" role="radio" data-v="0.18">작게</button>
+      <button class="radio" role="radio" data-v="0.35">보통</button>
+      <button class="radio" role="radio" data-v="0.6">크게</button>
+    </div></div>
+    <p class="pop-note" id="bgmNote">배경음은 화면을 한 번 누른 뒤부터 나와요.</p>
+  </div>
 </div>
 
 <!-- 첫 화면(허브): 화면 전체. 오늘의 문제·이어서 하기 → 세 갈래(지도 탐험·교과서 탐구·역사 탐방) → 게임 타일 -->
@@ -66,6 +78,7 @@
     </div>
     <div class="hub-me">
       <div class="hub-stars" id="hubStars"></div>
+      <button class="board-btn" id="boardBtn" aria-label="순위표 보기"><svg class="ic" aria-hidden="true"><use href="#i-trophy"/></svg><span>순위표</span></button>
       <button class="me-btn" id="meBtn" aria-label="내 기록과 도전과제"></button>
     </div>
   </header>
@@ -288,6 +301,11 @@
     <div class="sb-head"><h2 id="acctTitle">로그인</h2><button class="sb-close" type="button" aria-label="닫기" data-close><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
     <div class="sb-body" id="acctBody"></div>
   </dialog>
+  <!-- 순위표(학급·학교 단위만. 학생 개인 순위는 없음): js/board.js가 채움 -->
+  <dialog class="sheet-box board-box" id="boardBox" aria-labelledby="boardTitle">
+    <div class="sb-head"><h2 id="boardTitle">순위표</h2><button class="sb-close" type="button" aria-label="닫기" data-close><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <div class="sb-body" id="boardBody"></div>
+  </dialog>
 </div>
 
 <script src="data/korea.js"></script>
@@ -323,4 +341,7 @@
 <script src="js/me.js"></script>
 <script src="data/spots.js"></script>
 <script src="js/spot.js"></script>
+<script src="js/school.js"></script>
+<script src="js/board.js"></script>
 <script src="js/app.js"></script>
+<script src="js/bgm.js"></script>

@@ -1,6 +1,6 @@
 // ───────── 내 기록 창 · 로그인 창 · 선생님 학급 창 ─────────
-// 계정·저장은 js/account.js(ACCOUNT), 경험치·도전과제는 js/progress.js(PROG).
-// 본체(index.html)의 #meBox·#acctBox(<dialog>)를 채워요.
+// 계정·저장은 js/account.js(ACCOUNT), 경험치·도전과제는 js/progress.js(PROG), 학교 찾기는 js/school.js(SCHOOL), 순위표는 js/board.js(BOARD).
+// 본체(index.html)의 #meBox·#acctBox(<dialog>)를 채워요. 서버와 주고받는 꼴은 server/CONTRACT.md.
 (() => {
   "use strict";
   const $ = (q, r = document) => r.querySelector(q);
@@ -8,6 +8,14 @@
   const B = () => ACCOUNT.backend;
   const isMock = () => B().id === "mock";
   const mockNote = () => (isMock() ? `<p class="acct-note mock">${icon("info")}지금은 <b>시험용</b>이에요. 학급과 기록이 이 기기(브라우저) 안에만 저장돼요. 배포할 때 학교용 서버에 연결해요.</p>` : "");
+  // 서버가 준 오류를 아이에게 보일 말로(서버 말이 있으면 그대로)
+  const say = (e, d) => (e && e.code === "net" ? "서버에 닿지 못했어요. 인터넷을 확인하고 다시 해 봐요." : (e && e.message) || d || "잘 안 됐어요. 다시 해 봐요.");
+  // 위에서 잠깐 내려오는 알림(도전과제 알림과 같은 모양)
+  function note(title, sub, ic = "info") {
+    const t = document.createElement("div"); t.className = "ach-toast show"; t.setAttribute("role", "status");
+    t.innerHTML = `<span class="ach-ic t1">${icon(ic)}</span><span><small>${esc(sub || "")}</small><b>${esc(title)}</b></span>`;
+    document.body.appendChild(t); setTimeout(() => t.remove(), 3200);
+  }
 
   // ── 내 기록 창 ──
   function openMe() {
@@ -19,9 +27,16 @@
         await ACCOUNT.logout(); openMe();
       } else { box.close(); openLogin(); }
     };
+    $("#boardOpen").onclick = () => { box.close(); BOARD.open(); };
     if (!box.open) box.showModal();
     $("#meBody").scrollTop = 0;
   }
+  // 저절로 나갔거나 로그인이 끝났을 때 알려 줌
+  ACCOUNT.on((a, why) => {
+    if (why === "idle") note("저절로 나갔어요", "오랫동안 쓰지 않았어요. 다시 하려면 로그인해요", "sign-out");
+    if (why === "expired") note("다시 로그인해 주세요", "로그인이 끝났어요", "sign-in");
+    if ((why === "idle" || why === "expired") && $("#meBox").open) openMe();
+  });
 
   // ── 로그인 창 ──
   let view = "student";
@@ -43,15 +58,15 @@
       body.innerHTML = `${tabs()}
         <form class="acct-form" id="loginForm" autocomplete="off">
           <label class="field"><span class="label">학급 코드 (선생님이 알려 준 여섯 글자)</span>
-            <input class="text-in code-in" id="lCode" maxlength="6" autocapitalize="characters" spellcheck="false" required></label>
+            <input class="text-in code-in" id="lCode" maxlength="6" autocapitalize="characters" spellcheck="false" value="${esc(ACCOUNT.lastCode || "")}" required></label>
           <div class="acct-row">
-            <label class="field"><span class="label">번호</span><input class="text-in" id="lNum" type="number" inputmode="numeric" min="1" max="40" required></label>
-            <label class="field"><span class="label">비밀번호 4자리</span><input class="text-in" id="lPin" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" required></label>
+            <label class="field"><span class="label">번호</span><input class="text-in" id="lNum" type="number" inputmode="numeric" min="1" max="60" required></label>
+            <label class="field"><span class="label">비밀번호 4자리</span><input class="text-in" id="lPin" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" required></label>
           </div>
           <p class="feedback" id="lMsg" aria-live="polite"></p>
           <button class="go" id="lGo">${icon("sign-in")}들어가기</button>
         </form>
-        <p class="acct-note">${icon("lock-simple")}이름·전화번호·이메일은 받지 않아요. 학급 코드와 번호, 비밀번호만 써요.</p>
+        <p class="acct-note">${icon("lock-simple")}이름·전화번호·이메일은 받지 않아요. 학급 코드와 번호, 비밀번호만 써요. 다 쓰고 나면 ‘나가기’를 눌러요.</p>
         ${mockNote()}`;
       bindTabs();
       $("#lCode").oninput = (e) => (e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""));
@@ -62,9 +77,13 @@
           const r = await ACCOUNT.login($("#lCode").value.trim(), +$("#lNum").value, $("#lPin").value.trim());
           if (r.empty && ACCOUNT.guestHas()) return askMove();
           done();
-        } catch (err) { msg.className = "feedback no"; msg.textContent = err.message || "들어가지 못했어요. 다시 해 봐요."; $("#lGo").disabled = false; }
+        } catch (err) {
+          let t = say(err, "들어가지 못했어요. 다시 해 봐요.");
+          if (err && err.code === "bad" && err.left != null && err.left <= 2) t += ` 앞으로 ${err.left}번 더 틀리면 잠깐 잠겨요.`;
+          msg.className = "feedback no"; msg.textContent = t; $("#lGo").disabled = false; $("#lPin").value = "";
+        }
       };
-      setTimeout(() => $("#lCode").focus(), 50);
+      setTimeout(() => (ACCOUNT.lastCode ? $("#lNum") : $("#lCode")).focus(), 50);
     } else paintTeacher();
   }
   // 처음 들어온 계정이 비었고 이 기기에 손님 기록이 있으면: 옮길지 물음(태블릿을 함께 쓰면 남의 기록일 수 있어 고르게 함)
@@ -79,73 +98,169 @@
   }
   function done() {
     $("#acctBox").close();
-    const me = ACCOUNT.me; if (!me) return;
-    const t = document.createElement("div"); t.className = "ach-toast show"; t.setAttribute("role", "status");
-    t.innerHTML = `<span class="ach-ic t1">${icon("user-circle")}</span><span><small>${esc(me.className)}</small><b>${esc(me.num)}번으로 들어왔어요</b></span>`;
-    document.body.appendChild(t); setTimeout(() => t.remove(), 2600);
+    const me = ACCOUNT.me; if (me) note(`${me.num}번으로 들어왔어요`, me.className, "user-circle");
   }
   function bindTabs() { $("#acctBody").querySelectorAll(".acct-tabs [data-v]").forEach((b) => (b.onclick = () => { view = b.dataset.v; paintLogin(); })); }
 
-  // ── 선생님: 학급 만들기·비밀번호 카드·학급 기록 ──
-  async function paintTeacher(open) {
+  // ── 선생님 ──
+  // 실제 서버: 전자우편으로 받은 6자리 숫자로 로그인(시험용은 로그인 없음)
+  function paintSignIn(email) {
     const body = $("#acctBody");
-    const list = await B().classes();
+    body.innerHTML = `${tabs()}
+      <form class="acct-form" id="tForm" autocomplete="off">
+        <p class="acct-h">선생님 로그인</p>
+        ${email ? `<p class="hint"><b>${esc(email)}</b>(으)로 6자리 숫자를 보냈어요. 몇 분 안에 오지 않으면 스팸함을 살펴보세요.</p>
+          <label class="field"><span class="label">받은 6자리 숫자</span><input class="text-in code-in" id="tOtp" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code" required></label>`
+          : `<label class="field"><span class="label">전자우편 주소</span><input class="text-in" id="tMail" type="email" maxlength="120" autocomplete="email" placeholder="학교·교육청 전자우편을 권해요" required></label>`}
+        <p class="feedback" id="tMsg" aria-live="polite"></p>
+        <div class="row"><button class="go">${email ? icon("sign-in") + "들어가기" : icon("envelope-simple") + "숫자 받기"}</button>${email ? '<button class="ghost" type="button" id="tBack">주소 다시 쓰기</button>' : ""}</div>
+      </form>
+      <p class="acct-note">${icon("shield-check")}비밀번호 없이 전자우편으로 받은 숫자로 들어와요. 교육청·학교 전자우편으로 확인된 선생님의 학급만 ‘학교 순위’에 들어가요(다른 주소로도 학급은 만들고 쓸 수 있어요).</p>`;
+    bindTabs();
+    if (email) $("#tBack").onclick = () => paintSignIn();
+    $("#tForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const msg = $("#tMsg"), go = $("#tForm .go"); msg.className = "feedback"; msg.textContent = "잠깐만요…"; go.disabled = true;
+      try {
+        if (email) { await B().teacherVerify(email, $("#tOtp").value.trim()); paintTeacher(); }
+        else { const m = $("#tMail").value.trim(); await B().teacherSignIn(m); paintSignIn(m); }
+      } catch (err) { msg.className = "feedback no"; msg.textContent = say(err); go.disabled = false; }
+    };
+    setTimeout(() => $(email ? "#tOtp" : "#tMail").focus(), 50);
+  }
+  // 쉼표로 나눈 학급 이름들(겹친 것은 한 번만, 한 번에 12개까지)
+  const namesOf = (s) => [...new Set(String(s || "").split(/[,，、]/).map((x) => x.replace(/[\r\n<>]/g, "").trim().slice(0, 12)).filter(Boolean))].slice(0, 12);
+  const clsMeta = (c) => [c.school ? c.school.name : "학교 없음", `학생 ${c.size}명`, c.board ? "순위표 참여" : "순위표 안 함"].join(" · ");
+  let picked = undefined; // 학급 만들기에서 고른 학교(이 기기에 기억)
+
+  async function paintTeacher() {
+    const body = $("#acctBody");
+    body.innerHTML = `${tabs()}<p class="hint">불러오는 중이에요…</p>`; bindTabs();
+    let who, list;
+    try {
+      who = await B().teacher();
+      if (B().caps && B().caps.teacherAuth && !who.signedIn) return paintSignIn();
+      list = await B().classes();
+    } catch (e) { if (e && e.code === "auth") return paintSignIn(); body.innerHTML = `${tabs()}<p class="feedback no">${esc(say(e))}</p>`; bindTabs(); return; }
+    if (view !== "teacher") return;
+    if (picked === undefined) picked = store.get("tSchool", null);
     body.innerHTML = `${tabs()}
       ${mockNote()}
-      <form class="acct-form" id="clsForm">
+      ${who.email ? `<div class="t-who">${icon("chalkboard-teacher")}<div><b>${esc(who.email)}</b><small>${who.verified ? "확인된 선생님 · 학급이 학교 순위에 들어가요" : "확인 전 · 학급은 쓸 수 있지만 학교 순위에는 들어가지 않아요"}</small></div><button class="ghost sm" id="tOut">${icon("sign-out")}나가기</button></div>` : ""}
+      <form class="acct-form" id="clsForm" autocomplete="off">
         <p class="acct-h">학급 만들기</p>
+        <div id="schMount"></div>
         <div class="acct-row">
-          <label class="field grow"><span class="label">학급 이름 (예: 5학년 3반)</span><input class="text-in" id="cName" maxlength="20" required></label>
-          <label class="field"><span class="label">학생 수</span><input class="text-in" id="cSize" type="number" inputmode="numeric" min="1" max="40" value="25" required></label>
+          <label class="field"><span class="label">학년 <small>비워도 돼요</small></span><input class="text-in" id="cGrade" maxlength="8" placeholder="예: 5, 5~6, 특수"></label>
+          <label class="field grow"><span class="label">학급 <small>쉼표로 여러 반을 한 번에</small></span><input class="text-in" id="cName" maxlength="120" placeholder="예: 3 · 1, 2, 3 · 가람, 누리" required></label>
         </div>
+        <div class="acct-row">
+          <label class="field"><span class="label">학생 수 <small>반마다</small></span><input class="text-in" id="cSize" type="number" inputmode="numeric" min="1" max="60" value="25" required></label>
+          <label class="check grow"><input type="checkbox" id="cBoard" checked><span>순위표에 우리 학급 넣기<small>끄면 우리 반 현황만 보이고 학급·학교 순위에는 나오지 않아요</small></span></label>
+        </div>
+        <p class="cls-prev" id="cPrev" aria-live="polite"></p>
+        <p class="feedback" id="cMsg" aria-live="polite"></p>
         <button class="go">${icon("plus")}만들기</button>
       </form>
       <p class="acct-h">내 학급 <small>${list.length}개</small></p>
-      ${list.length ? `<ul class="cls-list">${list.map((c) => `<li class="cls" data-c="${c.code}"><div><b>${esc(c.name)}</b><small>학생 ${c.size}명</small></div><span class="cls-code">${c.code}</span>
-        <div class="row"><button class="ghost sm" data-act="pins">${icon("key")}비밀번호 카드</button><button class="ghost sm" data-act="roster">${icon("users")}학급 기록</button><button class="ghost sm" data-act="del" aria-label="${esc(c.name)} 지우기">${icon("x")}</button></div></li>`).join("")}</ul>` : '<p class="hint">아직 만든 학급이 없어요.</p>'}
+      ${list.length ? `<ul class="cls-list">${list.map((c) => `<li class="cls" data-c="${esc(c.code)}"><div><b>${esc(c.label)}</b><small>${esc(clsMeta(c))}</small></div><span class="cls-code" title="학급 코드">${esc(c.code)}</span>
+        <div class="row"><button class="ghost sm" data-act="roster">${icon("users")}학급 기록</button><button class="ghost sm" data-act="board">${icon("trophy")}순위표</button><button class="ghost sm" data-act="pins">${icon("key")}비밀번호 새로</button>
+          <button class="ghost sm" data-act="add">${icon("user-plus")}번호 더하기</button><button class="ghost sm" data-act="edit">${icon("pencil-simple")}고치기</button><button class="ghost sm" data-act="del" aria-label="${esc(c.label)} 지우기">${icon("trash")}지우기</button></div></li>`).join("")}</ul>` : '<p class="hint">아직 만든 학급이 없어요.</p>'}
       <div id="clsView"></div>
-      <p class="acct-note">${icon("info")}번호가 누구인지는 선생님 명렬표에만 적어 두세요. 화면과 서버에는 번호만 남아요. 순위표는 두지 않았어요.</p>`;
+      <p class="acct-note">${icon("info")}번호가 누구인지는 선생님 명렬표에만 적어 두세요. 화면과 서버에는 번호만 남아요. 순위표는 학급·학교 단위만 보여 주고 학생 개인 순위는 없어요.</p>`;
     bindTabs();
+    if ($("#tOut")) $("#tOut").onclick = async () => { try { await B().teacherSignOut(); } catch {} paintTeacher(); };
+    SCHOOL.mount($("#schMount"), { value: picked, onChange: (s) => { picked = s; store.set("tSchool", s); } });
+    const prev = () => { const ns = namesOf($("#cName").value); $("#cPrev").textContent = ns.length ? "만들 학급: " + ns.map((n) => ACCOUNT.labelOf($("#cGrade").value, n)).join(", ") : ""; };
+    $("#cGrade").oninput = prev; $("#cName").oninput = prev;
     $("#clsForm").onsubmit = async (e) => {
       e.preventDefault();
-      const size = Math.max(1, Math.min(40, +$("#cSize").value || 25));
-      const c = await B().createClass($("#cName").value.trim() || "우리 반", size);
-      await paintTeacher(); showPins(c.code);
+      const msg = $("#cMsg"), go = $("#clsForm .go"), names = namesOf($("#cName").value), size = Math.max(1, Math.min(60, Math.floor(+$("#cSize").value) || 25));
+      if (!names.length) return;
+      msg.className = "feedback"; msg.textContent = "만드는 중이에요…"; go.disabled = true;
+      const made = [];
+      try { for (const name of names) made.push(await B().createClass({ school: picked || null, grade: $("#cGrade").value.trim(), name, size, board: $("#cBoard").checked })); }
+      catch (err) { if (!made.length) { msg.className = "feedback no"; msg.textContent = say(err); go.disabled = false; return; } alert(say(err) + ` (${made.length}개는 만들었어요.)`); }
+      await paintTeacher(); showPins(made, "만든 학급의 비밀번호 카드");
     };
-    body.querySelectorAll(".cls [data-act]").forEach((b) => (b.onclick = async () => {
-      const code = b.closest(".cls").dataset.c, act = b.dataset.act;
-      if (act === "pins") showPins(code);
-      if (act === "roster") showRoster(code);
-      if (act === "del" && confirm(`${code} 학급과 학생 기록을 모두 지울까요? 되돌릴 수 없어요.`)) { await B().deleteClass(code); paintTeacher(); }
-    }));
-    if (open) open();
+    body.querySelectorAll(".cls [data-act]").forEach((b) => (b.onclick = () => act(b.dataset.act, list.find((c) => c.code === b.closest(".cls").dataset.c))));
   }
-  async function showPins(code) {
-    const c = (await B().classes()).find((x) => x.code === code); if (!c) return;
-    const v = $("#clsView");
-    v.innerHTML = `<div class="cls-view"><p class="acct-h">${esc(c.name)} 비밀번호 카드 <small>잘라서 한 장씩 나눠 줘요</small></p>
-      <div class="pin-cards">${Array.from({ length: c.size }, (_, i) => i + 1).map((n) => `<div class="pin-card"><small>지도 마스터 코리아</small><span>학급 코드 <b>${c.code}</b></span><span>번호 <b>${n}</b></span><span>비밀번호 <b>${c.pins[n]}</b></span>
-        <button class="link-btn" data-n="${n}">새 비밀번호</button></div>`).join("")}</div>
-      <button class="ghost" id="pinPrint">${icon("printer")}인쇄하기</button></div>`;
-    v.querySelectorAll(".pin-card [data-n]").forEach((b) => (b.onclick = async () => { if (!confirm(`${b.dataset.n}번 비밀번호를 새로 만들까요? 예전 비밀번호로는 들어올 수 없게 돼요.`)) return; await B().resetPin(code, +b.dataset.n); showPins(code); }));
+  async function act(a, c) {
+    if (!c) return;
+    try {
+      if (a === "roster") return await showRoster(c);
+      if (a === "board") { $("#acctBox").close(); return BOARD.open({ code: c.code, label: c.label }); }
+      if (a === "pins") {
+        if (!confirm(`${c.label} 학생 ${c.size}명의 비밀번호를 모두 새로 만들까요?\n예전 비밀번호로는 들어올 수 없게 돼요.`)) return;
+        const r = await B().resetPins(c.code); return showPins([{ cls: c, pins: r.pins }], "새 비밀번호 카드");
+      }
+      if (a === "add") return showAdd(c);
+      if (a === "edit") return showEdit(c);
+      if (a === "del" && confirm(`${c.label}(${c.code}) 학급과 학생 기록을 모두 지울까요? 되돌릴 수 없어요.`)) { await B().deleteClass(c.code); paintTeacher(); }
+    } catch (e) { alert(say(e)); }
+  }
+  // 비밀번호 카드: 만들 때·새로 만들 때 한 번만 보여요(서버에는 해시만 남아 다시 볼 수 없음)
+  function showPins(sets, title) {
+    const v = $("#clsView"); if (!v || !sets.length) return;
+    v.innerHTML = `<div class="cls-view">
+      <p class="pin-warn">${icon("warning")}<span>비밀번호는 <b>지금 한 번만</b> 보여요. 인쇄하거나 적어 두세요. 다시 보려면 ‘비밀번호 새로’를 눌러 새로 만들어야 해요.</span></p>
+      ${sets.map(({ cls, pins }) => `<section class="pin-sheet"><p class="acct-h">${esc(cls.label)} ${esc(title)} <small>잘라서 한 장씩 나눠 줘요</small></p>
+        <div class="pin-cards">${Object.keys(pins).map(Number).sort((x, y) => x - y).map((n) => `<div class="pin-card"><small>지도 마스터 코리아 · ${esc(cls.label)}</small><span>학급 코드 <b>${esc(cls.code)}</b></span><span>번호 <b>${n}</b></span><span>비밀번호 <b>${esc(pins[n])}</b></span></div>`).join("")}</div></section>`).join("")}
+      <button class="ghost" id="pinPrint" type="button">${icon("printer")}인쇄하기</button></div>`;
     $("#pinPrint").onclick = () => { document.body.classList.add("print-pins"); window.print(); setTimeout(() => document.body.classList.remove("print-pins"), 500); };
     v.scrollIntoView({ block: "start", behavior: "smooth" });
   }
-  async function showRoster(code) {
-    const c = (await B().classes()).find((x) => x.code === code), rows = await B().roster(code);
-    const N = PROG.ACH.length;
-    const row = (r) => {
-      const p = (r.bundle && r.bundle.prog) || null;
-      if (!p) return `<tr class="none"><td>${r.num}</td><td colspan="5">아직 안 들어옴</td></tr>`;
-      const L = PROG.levelOf(p.xp || 0), last = Object.keys(p.days || {}).filter((k) => /^\d/.test(k)).sort().pop() || "-";
-      const stars = Object.values((r.bundle && r.bundle.rec) || {}).reduce((a, x) => a + (x.stars || 0), 0);
-      return `<tr><td>${r.num}</td><td>Lv ${L.lv}</td><td>${p.plays || 0}</td><td>${stars}</td><td>${Object.keys(p.ach || {}).length} / ${N}</td><td>${last.slice(5).replace("-", ".")}</td></tr>`;
+  function showAdd(c) {
+    const v = $("#clsView"), room = 60 - c.size;
+    if (room < 1) { v.innerHTML = `<div class="cls-view"><p class="hint">${esc(c.label)}은(는) 이미 60명이에요. 더 더할 수 없어요.</p></div>`; return; }
+    v.innerHTML = `<form class="cls-view acct-form" id="addForm"><p class="acct-h">${esc(c.label)} 번호 더하기 <small>지금 ${c.size}번까지 있어요</small></p>
+      <div class="acct-row"><label class="field"><span class="label">더할 학생 수</span><input class="text-in" id="addN" type="number" inputmode="numeric" min="1" max="${room}" value="1" required></label></div>
+      <p class="feedback" id="addMsg" aria-live="polite"></p><button class="go">${icon("user-plus")}더하기</button></form>`;
+    $("#addForm").onsubmit = async (e) => {
+      e.preventDefault();
+      try { const r = await B().addStudents(c.code, Math.max(1, Math.min(room, Math.floor(+$("#addN").value) || 1))); await paintTeacher(); showPins([r], "새 번호의 비밀번호 카드"); }
+      catch (err) { $("#addMsg").className = "feedback no"; $("#addMsg").textContent = say(err); }
     };
-    $("#clsView").innerHTML = `<div class="cls-view"><p class="acct-h">${esc(c.name)} 학급 기록</p>
-      <div class="tbl-wrap"><table class="roster"><thead><tr><th>번호</th><th>레벨</th><th>판</th><th>별</th><th>도전과제</th><th>마지막</th></tr></thead><tbody>${rows.map(row).join("")}</tbody></table></div>
-      <p class="hint">학생이 나가기를 누르거나 판이 끝날 때 기록이 올라와요.</p></div>`;
-    $("#clsView").scrollIntoView({ block: "start", behavior: "smooth" });
+    v.scrollIntoView({ block: "start", behavior: "smooth" });
+  }
+  function showEdit(c) {
+    const v = $("#clsView"); let sch = c.school || null;
+    v.innerHTML = `<form class="cls-view acct-form" id="editForm"><p class="acct-h">${esc(c.label)} 고치기 <small>학급 코드 ${esc(c.code)}는 그대로예요</small></p>
+      <div id="eSch"></div>
+      <div class="acct-row"><label class="field"><span class="label">학년</span><input class="text-in" id="eGrade" maxlength="8" value="${esc(c.grade)}"></label>
+        <label class="field grow"><span class="label">학급</span><input class="text-in" id="eName" maxlength="12" value="${esc(c.name)}" required></label></div>
+      <label class="check"><input type="checkbox" id="eBoard" ${c.board ? "checked" : ""}><span>순위표에 우리 학급 넣기</span></label>
+      <p class="feedback" id="eMsg" aria-live="polite"></p><button class="go">${icon("check")}고치기</button></form>`;
+    SCHOOL.mount($("#eSch"), { value: sch, onChange: (s) => (sch = s) });
+    $("#editForm").onsubmit = async (e) => {
+      e.preventDefault();
+      try { await B().updateClass(c.code, { grade: $("#eGrade").value.trim(), name: $("#eName").value.trim(), board: $("#eBoard").checked, school: sch }); paintTeacher(); }
+      catch (err) { $("#eMsg").className = "feedback no"; $("#eMsg").textContent = say(err); }
+    };
+    v.scrollIntoView({ block: "start", behavior: "smooth" });
+  }
+  async function showRoster(c) {
+    const rows = await B().roster(c.code), N = PROG.ACH.length;
+    const row = (r) => {
+      const p = r.prog, lock = r.locked ? `<span class="tag-lock">${icon("lock-simple")}잠김</span>` : "";
+      const btn = `<button class="link-btn" data-n="${r.num}">새 비밀번호</button>`;
+      if (!p) return `<tr class="none"><td>${r.num}</td><td colspan="4">아직 안 들어옴 ${lock}</td><td>${btn}</td></tr>`;
+      const L = PROG.levelOf(p.xp || 0);
+      return `<tr><td>${r.num}</td><td>Lv ${L.lv} <small>${esc(PROG.titleOf(L.lv).replace(" 탐험가", ""))}</small> ${lock}</td><td>${p.plays || 0}</td><td>${Object.keys(p.ach || {}).length} / ${N}</td><td>${r.last ? r.last.slice(5).replace("-", ".") : "-"}</td><td>${btn}</td></tr>`;
+    };
+    const v = $("#clsView");
+    v.innerHTML = `<div class="cls-view"><p class="acct-h">${esc(c.label)} 학급 기록</p>
+      <p class="pin-new" id="pinNew" aria-live="polite" hidden></p>
+      <div class="tbl-wrap"><table class="roster"><thead><tr><th>번호</th><th>레벨</th><th>판</th><th>도전과제</th><th>마지막</th><th>비밀번호</th></tr></thead><tbody>${rows.map(row).join("")}</tbody></table></div>
+      <p class="hint">학생이 나가기를 누르거나 판이 끝날 때 기록이 올라와요. ‘잠김’은 비밀번호를 여러 번 틀려 잠깐 막힌 번호예요(새 비밀번호를 만들면 풀려요).</p></div>`;
+    v.querySelectorAll("[data-n]").forEach((b) => (b.onclick = async () => {
+      const n = +b.dataset.n;
+      if (!confirm(`${n}번 비밀번호를 새로 만들까요? 예전 비밀번호로는 들어올 수 없게 돼요.`)) return;
+      try { const r = await B().resetPin(c.code, n); await showRoster(c); const box = $("#pinNew"); box.hidden = false; box.innerHTML = `${icon("key")}${esc(c.label)} <b>${n}번</b>의 새 비밀번호는 <b class="pin-num">${esc(r.pin)}</b>이에요. 지금만 보여요.`; }
+      catch (e) { alert(say(e)); }
+    }));
+    v.scrollIntoView({ block: "start", behavior: "smooth" });
   }
 
-  window.ME = { openMe, openLogin, paintTeacher };
+  window.ME = { openMe, openLogin, paintTeacher, note };
 })();

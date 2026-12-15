@@ -257,12 +257,13 @@ function beep(notes, type = "sine") {
 }
 const sfx = { ok: () => beep([[660, 0.09], [990, 0.16]], "triangle"), no: () => beep([[196, 0.14], [165, 0.18]], "triangle"), end: () => beep([[523, 0.12], [659, 0.12], [784, 0.24]], "triangle"),
   tap: () => beep([[520, 0.04]], "triangle"), star: (i) => beep([[[784, 988, 1175][i] || 784, 0.16]], "triangle"), streak: () => beep([[784, 0.07], [988, 0.07], [1319, 0.16]], "triangle") };
-function paintSound() {
-  $("#soundBtn").setAttribute("aria-label", soundOn ? "소리 끄기" : "소리 켜기");
-  $("#soundIcon").setAttribute("href", soundOn ? "#i-speaker-high" : "#i-speaker-slash");
-}
-$("#soundBtn").onclick = () => { soundOn = !soundOn; store.set("sound", soundOn); paintSound(); };
-paintSound();
+// 소리 단추·소리 창(효과음·배경음 켜고 끄기)은 js/bgm.js 가 맡아요. 효과음 값만 여기서 주고받아요
+window.SOUND = {
+  get on() { return soundOn; },
+  set on(v) { soundOn = !!v; store.set("sound", soundOn); },
+  ctx() { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); } catch {} return actx; }, // 배경음이 같은 오디오 문맥을 씀(아이폰 음량 조절용)
+  tap: () => sfx.tap(),
+};
 
 // ───────── 게임 목록 (안 C: 놀이 방식으로 묶고, 교과서 연결은 수업 코스로) ─────────
 // 첫 화면 세 갈래: 지도 탐험(놀이 묶음별 모든 게임) · 교과서 탐구(수업 코스) · 역사 탐방(시대별)
@@ -932,7 +933,7 @@ function resultLabels(unit, first, ok, best, review) {
   $("#rUnit").textContent = unit; $("#rFirstL").textContent = first; $("#rOkL").textContent = ok; $("#rBestL").textContent = best; $("#reviewL").textContent = review;
 }
 // ── 성장(경험치·도전과제, js/progress.js)에 넘길 판 정보 ──
-const playInfo = () => { const g = gameBy[G.game]; return { game: G.game, kind: g.kind, atlas: M.id, retry: !!G.retry, team: !!G.team, daily: !!g.daily }; };
+const playInfo = () => { const g = gameBy[G.game]; return { game: G.game, kind: g.kind, atlas: M.id, lv: G.lv || 1, retry: !!G.retry, team: !!G.team, daily: !!g.daily }; };
 const totOf = () => ({ g: M.groups.filter(isQuiz).length, u: M.units.filter(isQuiz).length });
 // 맞힌 곳: 정답이 한 곳인 문제만(여럿 중 하나를 고르는 문제는 어느 곳을 맞혔는지 log에 없음). 역사·퀴즈 문항은 장소 모으기에서 뺌
 function foundOf(lg) {
@@ -972,7 +973,7 @@ function finish(quit) {
   };
   if (!quit && !G.retry) markCourse();
   stampResult(quit || G.team ? null : max ? score / max : 0);
-  PROG.paintResult(n ? PROG.game({ ...playInfo(), n, ok: log.filter((l) => l.ok).length, first: log.filter((l) => l.ok && l.tries === 0).length, quit, ...foundOf(log) }) : null);
+  PROG.paintResult(n ? PROG.game({ ...playInfo(), ms: Math.round(t), n, ok: log.filter((l) => l.ok).length, first: log.filter((l) => l.ok && l.tries === 0).length, quit, ...foundOf(log) }) : null);
   const nb = store.get(key, null); $("#rBest").textContent = nb ? `${nb.score}점` : "-";
   const wrong = log.filter((l) => !l.ok || l.tries > 0);
   $("#review").className = "rlist";
@@ -1204,7 +1205,7 @@ function fillEnd(why) {
   if (!F.on) return;
   if (why !== "quit") markCourse();
   stampResult(why === "quit" ? null : F.found / F.items.length);
-  PROG.paintResult(PROG.game({ ...playInfo(), fill: { found: F.found, total: F.items.length }, quit: why === "quit", ok: F.found, first: 0,
+  PROG.paintResult(PROG.game({ ...playInfo(), ms: Math.round(Math.min(performance.now() - F.t0, F.limit ? F.limit * 1000 : Infinity)), fill: { found: F.found, total: F.items.length }, quit: why === "quit", ok: F.found, first: 0,
     ...(G.lv === 1 ? { g: F.items.filter((it) => it.done).map((it) => unitBy[it.codes[0]].g) } : { u: F.items.filter((it) => it.done && it.codes.length === 1).map((it) => it.codes[0]) }), tot: totOf() }));
   F.on = false; clearInterval(F.timer); $("#fInput").blur();
   const t = Math.min(performance.now() - F.t0, F.limit ? F.limit * 1000 : Infinity);
@@ -1240,6 +1241,7 @@ const LEGEND = $("#legend").innerHTML;
 $("#homeBtn").onclick = () => { $("#legend").hidden = true; goHome(); };
 // 내 기록·로그인 창(js/me.js). 닫기 단추, 바깥(어두운 곳) 누르면 닫힘. 로그인·나가기 하면 첫 화면 기록(별·레벨)을 다시 그림
 $("#meBtn").onclick = () => ME.openMe();
+$("#boardBtn").onclick = () => BOARD.open();
 document.querySelectorAll(".sheet-box").forEach((d) => {
   d.addEventListener("click", (e) => { if (e.target === d || e.target.closest("[data-close]")) d.close(); });
   d.addEventListener("close", () => { if (document.body.dataset.screen === "home") paintHero(); });

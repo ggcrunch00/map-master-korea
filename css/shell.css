@@ -427,6 +427,8 @@ body { background: var(--sea); }
   body.print-pins > *:not(#app):not(dialog) { display: none !important; }
   body.print-pins .app > *, body.print-pins #app > *:not(#panel) { display: none !important; }
   body.print-pins #acctBox { position: static; box-shadow: none; max-height: none; width: 100%; overflow: visible; }
-  body.print-pins #acctBox .sb-head, body.print-pins #acctBox .sb-body > *:not(#clsView), body.print-pins .cls-view > *:not(.pin-cards), body.print-pins .link-btn { display: none !important; }
+  body.print-pins #acctBox .sb-head, body.print-pins #acctBox .sb-body > *:not(#clsView), body.print-pins .cls-view > *:not(.pin-sheet), body.print-pins .link-btn { display: none !important; }
   body.print-pins .pin-cards { grid-template-columns: repeat(3, 1fr); }
+  body.print-pins .pin-sheet + .pin-sheet { break-before: page; }
+  body.print-pins .pin-card { break-inside: avoid; }
 }

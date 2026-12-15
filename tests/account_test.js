@@ -1,64 +1,123 @@
-// 12-15 성장·계정 점검: 경험치·레벨·도전과제(js/progress.js), 학급 코드 로그인·선생님 학급(js/account.js·js/me.js, 시험용 서버 흉내)
-//   - 한 판을 끝내면 결과에 경험치가 붙고, 첫걸음 등 도전과제를 받는지
-//   - 선생님이 학급을 만들고, 학생이 틀린/맞는 비밀번호로 들어가는지, 손님 기록 옮기기, 나가면 이 기기 사본이 지워지는지
-//   - 선생님 학급 기록에 학생 기록이 보이는지
+// 12-15 성장·계정 점검: 경험치·레벨·단계 배지(js/progress.js), 학급 코드 로그인·선생님 학급(js/account.js·js/me.js·js/school.js, 시험용 서버 흉내)
+//   - 한 판을 끝내면 결과에 경험치·단계 배지가 붙고, 첫걸음 도전과제를 받는지. 내 기록 창에 일곱 단계와 시험 기간 안내가 보이는지
+//   - 선생님: 학교를 찾아 고르고(목록에 없으면 직접 쓰기) 학년·학급을 적어 여러 반을 한 번에 만드는지(한글 이름 반 포함)
+//   - 비밀번호는 만들 때 한 번만 보이고, 저장된 것은 그대로가 아닌지. 5번 틀리면 잠기고 새 비밀번호로 풀리는지
+//   - 학생 로그인 → 손님 기록 옮기기 → 판이 서버로 올라가는지(끊겨도 줄 세워 뒀다 다시) → 못 올린 기록이 지워지지 않는지 → 나가면 이 기기 사본이 지워지는지
+//   - 오래 안 쓰면 저절로 나가는지, 학급 기록에 학생 기록·잠김 표시가 보이는지
 // 사용: (저장소 폴더에서) python3 -m http.server 8140 을 켠 뒤 node tests/account_test.js <사진 저장 폴더> [390|1280]
 const { chromium } = require('playwright');
 const PORT = process.env.MMK_PORT || 8140; // 다른 포트에서 돌릴 때: MMK_PORT=8141 node tests/…
 const OUT = process.argv[2], W = +(process.argv[3] || 390);
 (async () => { const b = await chromium.launch(); const p = await b.newPage({ viewport: W < 500 ? { width: 390, height: 844 } : { width: 1280, height: 800 }, deviceScaleFactor: 2 });
- const errs = [], bad = [], ok = (c, m) => { if (!c) bad.push(m); }; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && errs.push(m.text()));
- const shot = (n) => p.screenshot({ path: `${OUT}/${n}_${W}.png` });
- await p.goto(`http://localhost:${PORT}/index.html`); await p.waitForTimeout(2500);
- await shot('home');
- // 한 판: 이름 찾기 1단계 우리나라를 엔진 답으로 빨리 풀기
- await p.goto('about:blank'); await p.goto(`http://localhost:${PORT}/index.html#find?atlas=korea&lv=1`); await p.waitForTimeout(2500);
- await p.click('#goBtn'); await p.waitForTimeout(600);
- for (let i = 0; i < 40; i++) {
-   const st = await p.evaluate(() => { if (!G.on) return 'end'; if (busy) return 'busy'; const q = cur(); const gi = q.groups.findIndex((g, i) => !found.has(i)); const c = q.groups[gi][0]; const u = unitBy[c]; const r = u.el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height, c]; });
-   if (st === 'end') break; if (st === 'busy') { await p.waitForTimeout(300); continue; }
-   const pt = await p.evaluate(([c]) => { const e = unitBy[c].el; const r = e.getBoundingClientRect(); for (let i = 0; i < 400; i++) { const x = r.left + Math.random() * r.width, y = r.top + Math.random() * r.height; const t = document.elementFromPoint(x, y); if (t === e) return [x, y]; } return null; }, [st[4]]);
-   if (pt) await p.mouse.click(pt[0], pt[1]); else await p.click('#skipBtn');
-   await p.waitForTimeout(900);
- }
- await p.waitForTimeout(1200); await shot('result');
- const xpT = await p.textContent('#rXp'); console.log('결과 경험치:', xpT); ok(/\+\d+ 경험치/.test(xpT), '결과에 경험치 없음');
+ const errs = [], bad = [], ok = (c, m) => { if (!c) { bad.push(m); console.log('  ✗', m); } }; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && errs.push(m.text()));
+ p.on('dialog', d => d.accept());
+ const shot = (n) => OUT ? p.screenshot({ path: `${OUT}/${n}_${W}.png` }) : null;
+ const URL = `http://localhost:${PORT}/index.html`;
+ const playOne = async (hash) => { // 이름 찾기를 엔진 답으로 빨리 풀기
+   await p.goto('about:blank'); await p.goto(URL + hash); await p.waitForTimeout(2200);
+   await p.click('#goBtn'); await p.waitForTimeout(600);
+   for (let i = 0; i < 40; i++) {
+     const st = await p.evaluate(() => { if (!G.on) return 'end'; if (busy) return 'busy'; const q = cur(); const gi = q.groups.findIndex((g, i) => !found.has(i)); const c = q.groups[gi][0]; return [c]; });
+     if (st === 'end') break; if (st === 'busy') { await p.waitForTimeout(300); continue; }
+     const pt = await p.evaluate(([c]) => { const e = unitBy[c].el; const r = e.getBoundingClientRect(); for (let i = 0; i < 400; i++) { const x = r.left + Math.random() * r.width, y = r.top + Math.random() * r.height; const t = document.elementFromPoint(x, y); if (t === e) return [x, y]; } return null; }, st);
+     if (pt) await p.mouse.click(pt[0], pt[1]); else await p.click('#skipBtn');
+     await p.waitForTimeout(900);
+   }
+   await p.waitForTimeout(1200);
+ };
+ await p.goto(URL); await p.waitForTimeout(2000); await shot('home');
+ ok(await p.evaluate(() => { const i = document.querySelector('#meBtn .me-badge'); return !!i && i.complete && i.naturalWidth > 0; }), '첫 화면 레벨 칩에 단계 배지 그림');
+ // ── 한 판 → 결과 ──
+ await playOne('#find?atlas=korea&lv=1'); await shot('result');
+ const xpT = await p.textContent('#rXp'); console.log('결과 경험치:', xpT.replace(/\s+/g, ' ').trim()); ok(/\+\d+ 경험치/.test(xpT), '결과에 경험치 없음');
+ ok(await p.evaluate(() => { const i = document.querySelector('#rXp .tier-img'); return !!i && i.naturalWidth > 0; }), '결과에 단계 배지 그림');
  const pg = await p.evaluate(() => { const s = PROG.load(); return { xp: s.xp, plays: s.plays, ach: Object.keys(s.ach), g: Object.keys(s.found.korea.g).length }; }); console.log('prog:', JSON.stringify(pg));
  ok(pg.plays === 1 && pg.ach.includes('first') && pg.g > 0, '판 기록·첫걸음·맞힌 시도 모으기');
  await p.waitForTimeout(2500); await shot('toast');
- // 내 기록 창
- await p.click('#homeBtn'); await p.waitForTimeout(800); await shot('home2');
- await p.click('#meBtn'); await p.waitForTimeout(500); await shot('me');
- // 선생님: 학급 만들기
- await p.click('#acctBtn'); await p.waitForTimeout(400);
- await p.click('#acctBody [data-v="teacher"]'); await p.waitForTimeout(300);
- await p.fill('#cName', '5학년 3반'); await p.fill('#cSize', '24'); await p.click('#clsForm .go'); await p.waitForTimeout(500);
- await shot('teacher');
- const cls = await p.evaluate(async () => (await ACCOUNT.backend.classes())[0]);
- console.log('학급:', cls.code, cls.size, '3번 pin', cls.pins[3]);
- // 학생 로그인(틀린 비번 → 맞는 비번)
- await p.click('#acctBody [data-v="student"]'); await p.waitForTimeout(200);
- await p.fill('#lCode', cls.code.toLowerCase()); await p.fill('#lNum', '3'); await p.fill('#lPin', '0000'); await p.click('#lGo'); await p.waitForTimeout(500);
- const wm = await p.textContent('#lMsg'); console.log('틀린 비번:', wm); ok(/비밀번호/.test(wm), '틀린 비밀번호 안내');
- await p.fill('#lPin', cls.pins[3]); await p.click('#lGo'); await p.waitForTimeout(600);
- await shot('move');
- console.log('옮기기 물음:', !!(await p.$('#mvYes'))); ok(!!(await p.$('#mvYes')), '손님 기록 옮기기 물음');
- if (await p.$('#mvYes')) { await p.click('#mvYes'); await p.waitForTimeout(600); }
- console.log('로그인:', JSON.stringify(await p.evaluate(() => ACCOUNT.me)), 'xp', await p.evaluate(() => PROG.load().xp), '손님 xp', await p.evaluate(() => (ACCOUNT.guestBundle().prog || {}).xp || 0));
- ok(await p.evaluate(() => !!ACCOUNT.me && PROG.load().xp > 0 && !((ACCOUNT.guestBundle().prog || {}).xp)), '옮긴 뒤 계정 기록·손님 비움');
- await p.waitForTimeout(1800); await shot('home_login');
- await p.click('#meBtn'); await p.waitForTimeout(400); await shot('me_login');
- // 나가기
- p.once('dialog', d => d.accept());
- await p.click('#acctBtn'); await p.waitForTimeout(800);
- const lo = await p.evaluate(() => ({ me: ACCOUNT.me, xp: PROG.load().xp, left: Object.keys(localStorage).filter(k => k.startsWith('mmk.u.')).length, mock: Object.keys(localStorage).filter(k => k.startsWith('mmk.mock.data')) })); console.log('나간 뒤:', JSON.stringify(lo));
- ok(!lo.me && lo.left === 0 && lo.mock.length === 1, '나가면 손님·기기 사본 지움·서버 보관');
- // 선생님 학급 기록
- await p.evaluate(() => document.querySelector('#meBox').close());
- await p.evaluate(() => ME.openLogin('teacher')); await p.waitForTimeout(400);
- await p.click('.cls [data-act="roster"]'); await p.waitForTimeout(500); await shot('roster');
- const r3 = await p.evaluate(() => document.querySelectorAll('.roster tbody tr')[2].textContent); console.log('학급 기록 3번 줄:', r3); ok(/Lv \d/.test(r3), '학급 기록에 3번 레벨');
- await p.click('.cls [data-act="pins"]'); await p.waitForTimeout(500); await shot('pins');
+ // ── 내 기록 창: 일곱 단계·시험 기간 안내·순위표 들머리 ──
+ await p.click('#homeBtn'); await p.waitForTimeout(800); await p.click('#meBtn'); await p.waitForTimeout(500); await shot('me');
+ const me = await p.evaluate(() => ({ tiers: document.querySelectorAll('.tier-row li').length, cur: [...document.querySelectorAll('.tier-row li')].findIndex((x) => x.classList.contains('cur')), imgs: [...document.querySelectorAll('.tier-row img, .me-tier')].every((i) => i.complete && i.naturalWidth > 0),
+   note: (document.querySelector('.me-note.test') || {}).textContent || '', board: !!document.querySelector('#boardOpen'), max: PROG.MAX_LV, top: PROG.TIERS[PROG.TIERS.length - 1][1], lvTop: PROG.levelOf(1e9).lv }));
+ console.log('내 기록:', JSON.stringify(me));
+ ok(me.tiers === 7 && me.cur === 0 && me.imgs, '일곱 단계 줄과 배지 그림'); ok(/2027년 2월 28일/.test(me.note) && /지도 마스터/.test(me.note), '시험 기간 안내'); ok(me.board, '순위표 들머리');
+ ok(me.max === 40 && me.lvTop === 40 && /지도 마스터/.test(me.top), '가장 높은 단계는 지도 마스터(레벨 40)');
+ // ── 선생님: 학교 찾기 → 여러 반 한 번에 ──
+ await p.click('#acctBtn'); await p.waitForTimeout(400); await p.click('#acctBody [data-v="teacher"]'); await p.waitForTimeout(600);
+ await p.fill('#schMount input', '서울교동'); await p.waitForTimeout(1200);
+ const hits = await p.$$eval('#schMount .sch-list button', (a) => a.map((x) => x.textContent)); console.log('학교 찾기:', hits.slice(0, 3).join(' | ')); ok(hits.length >= 1 && /서울교동초등학교/.test(hits[0]), '학교 검색 결과');
+ await p.click('#schMount .sch-list button'); await p.waitForTimeout(300);
+ await p.fill('#cGrade', '5'); await p.fill('#cName', '3, 가람'); await p.fill('#cSize', '5'); await p.waitForTimeout(200);
+ const prev = await p.textContent('#cPrev'); console.log('미리보기:', prev); ok(/5학년 3반, 5학년 가람반/.test(prev), '만들 학급 미리보기');
+ await shot('teacher'); await p.click('#clsForm .go'); await p.waitForTimeout(900); await shot('pins');
+ const sheets = await p.$$eval('.pin-sheet', (a) => a.map((s) => ({ t: s.querySelector('.acct-h').textContent, cards: [...s.querySelectorAll('.pin-card')].map((c) => c.textContent.match(/학급 코드 ?(\w{6}).*?번호 ?(\d+).*?비밀번호 ?(\d{4})/).slice(1)) })));
+ console.log('비밀번호 종이:', sheets.map((s) => s.t.trim().slice(0, 12) + ' ' + s.cards.length + '장').join(' / ')); ok(sheets.length === 2 && sheets.every((s) => s.cards.length === 5), '반마다 비밀번호 카드 5장');
+ const pins = {}; sheets[0].cards.forEach(([c, n, pin]) => { pins.code = c; pins[n] = pin; });
+ const raw = await p.evaluate(() => localStorage.getItem('mmk.mock.classes')); const saved = JSON.parse(raw)[pins.code];
+ ok(saved && Array.isArray(saved.pins[1]) && !Object.values(saved.pins).some((v) => typeof v === 'string'), '저장된 비밀번호는 그대로가 아님(소금+해시)');
+ ok(saved.school.id && /^B\d{9}$/.test(saved.school.id) && saved.school.sido === '서울특별시' && saved.grade === '5' && saved.name === '3', '학급에 학교·학년·반 저장');
+ await p.evaluate(() => ME.paintTeacher()); await p.waitForTimeout(600);
+ ok(!(await p.$('.pin-card')), '비밀번호 종이는 한 번만(다시 열면 없음)');
+ // 목록에 없는 학교 직접 쓰기 + 학년 없는 한글 이름 반
+ await p.click('#schMount [data-act="change"]'); await p.waitForTimeout(200); await p.click('#schMount [data-act="custom"]'); await p.waitForTimeout(200);
+ await p.fill('#schMount input', '새솔배움터'); await p.click('#schMount [data-act="useCustom"]'); await p.waitForTimeout(200);
+ await p.fill('#cGrade', ''); await p.fill('#cName', '누리'); await p.fill('#cSize', '3'); await p.click('#clsForm .go'); await p.waitForTimeout(800);
+ const list = await p.evaluate(async () => (await ACCOUNT.backend.classes()).map((c) => [c.label, c.school && c.school.name, c.school && !!c.school.custom, c.size]));
+ console.log('학급:', JSON.stringify(list)); ok(list.length === 3 && list.some((c) => c[0] === '누리반' && c[1] === '새솔배움터' && c[2] === true), '직접 쓴 학교·학년 없는 반');
+ // ── 학생 로그인: 틀리면 남은 횟수 안내 → 5번째에 잠김 → 새 비밀번호로 풀림 ──
+ await p.click('#acctBody [data-v="student"]'); await p.waitForTimeout(300);
+ const wrong = pins[2] === '0000' ? '1111' : '0000', tryPin = async (pin) => { await p.fill('#lCode', pins.code.toLowerCase()); await p.fill('#lNum', '2'); await p.fill('#lPin', pin); await p.click('#lGo'); await p.waitForTimeout(500); return (await p.textContent('#lMsg')).trim(); };
+ const msgs = []; for (let i = 0; i < 5; i++) msgs.push(await tryPin(wrong));
+ console.log('틀린 비번 1·4·5번째:', msgs[0], '/', msgs[3], '/', msgs[4]);
+ ok(/맞지 않는/.test(msgs[0]) && !/번 더/.test(msgs[0]), '처음 틀리면 안내만'); ok(/1번 더 틀리면/.test(msgs[3]), '4번째에 남은 횟수 안내'); ok(/잠깐|기다/.test(msgs[4]), '5번째에 잠김 안내');
+ const lockedMsg = await tryPin(pins[2]); ok(/잠깐|기다/.test(lockedMsg) && !(await p.evaluate(() => ACCOUNT.me)), '잠긴 동안에는 맞는 비밀번호도 안 됨');
+ await shot('locked');
+ const ros = await p.evaluate(async (code) => (await ACCOUNT.backend.roster(code)).map((r) => [r.num, r.locked]), pins.code); ok(ros[1][1] === true && ros[0][1] === false, '학급 기록에 2번 잠김 표시');
+ const np = await p.evaluate(async (code) => (await ACCOUNT.backend.resetPin(code, 2)).pin, pins.code);
+ ok(/잠깐|기다|맞지/.test(await tryPin(pins[2])) || np === pins[2], '예전 비밀번호는 못 씀');
+ await p.fill('#lNum', '2'); await p.fill('#lPin', np); await p.click('#lGo'); await p.waitForTimeout(700);
+ ok(!!(await p.$('#mvYes')), '새 비밀번호로 들어오면 손님 기록 옮기기 물음'); await shot('move');
+ await p.click('#mvYes'); await p.waitForTimeout(700);
+ const li = await p.evaluate(() => ({ me: ACCOUNT.me, xp: PROG.load().xp, guest: (ACCOUNT.guestBundle().prog || {}).xp || 0 })); console.log('로그인:', JSON.stringify(li));
+ ok(li.me && li.me.num === 2 && li.me.className === '5학년 3반' && li.me.school.name === '서울교동초등학교' && li.xp === pg.xp && !li.guest, '옮긴 뒤 계정 기록·손님 비움');
+ await p.evaluate(() => document.querySelectorAll('dialog[open]').forEach((d) => d.close())); await p.waitForTimeout(1500); await shot('home_login');
+ // ── 로그인한 판은 서버로: 끊기면 줄 세워 뒀다가 다시 ──
+ const uid = li.me.uid;
+ await p.addInitScript(() => { window.__net = false; });
+ await playOne('#find?atlas=korea&lv=1');
+ const srv1 = await p.evaluate((u) => { const st = JSON.parse(localStorage.getItem('mmk.mock.st.' + u) || 'null'); return st ? Object.values(st.days).reduce((a, d) => a + d.xp, 0) : -1; }, uid);
+ const q1 = await p.evaluate((u) => JSON.parse(localStorage.getItem('mmk.q.' + u) || '[]').length, uid); console.log('서버에 올라간 경험치:', srv1, '· 남은 줄:', q1); ok(srv1 > 0 && q1 === 0, '끝낸 판이 서버로 올라감');
+ const cut = await p.evaluate(async (u) => { const B = ACCOUNT.backend, real = B.submitPlay; B.submitPlay = async () => { const e = new Error('끊김'); e.code = 'net'; throw e; };
+   const id = ACCOUNT.newId(); ACCOUNT.submitPlay({ id, game: 'quiz', kind: 'clue', atlas: 'korea', lv: 1, n: 5, ok: 5, first: 5, ms: 30000, at: Date.now(), quit: false, retry: false, team: false, daily: false, g: [], u: [] });
+   await new Promise((r) => setTimeout(r, 400)); const kept = JSON.parse(localStorage.getItem('mmk.q.' + u) || '[]').length; B.submitPlay = real; await ACCOUNT.drain(); await new Promise((r) => setTimeout(r, 300));
+   return { kept, after: JSON.parse(localStorage.getItem('mmk.q.' + u) || '[]').length, has: !!JSON.parse(localStorage.getItem('mmk.mock.st.' + u)).ids[id] }; }, uid);
+ console.log('끊김 시험:', JSON.stringify(cut)); ok(cut.kept === 1 && cut.after === 0 && cut.has, '끊기면 줄에 남고, 이어지면 올라감');
+ // ── 못 올린 내 기록은 나가도 지우지 않고, 다시 들어오면 올림 ──
+ const dirty = await p.evaluate(async (u) => { const B = ACCOUNT.backend, real = B.push; B.push = async () => { const e = new Error('끊김'); e.code = 'net'; throw e; };
+   const s = PROG.load(); const before = s.xp; store.set('prog', Object.assign(s, { xp: before + 7 })); await new Promise((r) => setTimeout(r, 1900));
+   const flag = localStorage.getItem('mmk.dirty.' + u); await ACCOUNT.logout(); const kept = Object.keys(localStorage).filter((k) => k.startsWith('mmk.u.' + u + '.')).length; B.push = real; return { before, flag, kept, me: ACCOUNT.me }; }, uid);
+ console.log('못 올린 기록:', JSON.stringify(dirty)); ok(dirty.flag === '1' && dirty.kept > 0 && !dirty.me, '못 올린 기록은 나가도 이 기기에 남김');
+ const back = await p.evaluate(async ([code, pin, u]) => { await ACCOUNT.login(code, 2, pin); await new Promise((r) => setTimeout(r, 2200)); return { xp: PROG.load().xp, srv: (JSON.parse(localStorage.getItem('mmk.mock.data.' + u)).prog || {}).xp, flag: localStorage.getItem('mmk.dirty.' + u) }; }, [pins.code, np, uid]);
+ console.log('다시 들어옴:', JSON.stringify(back)); ok(back.xp === dirty.before + 7 && back.srv === back.xp && !back.flag, '다시 들어오면 못 올린 기록을 올림(덮어쓰지 않음)');
+ // ── 나가기: 이 기기 사본 지움·서버 보관 ──
+ await p.goto(URL); await p.waitForTimeout(1500); await p.click('#meBtn'); await p.waitForTimeout(400); await shot('me_login');
+ ok(/5학년 3반/.test(await p.textContent('#meBody')) && /서울교동초등학교/.test(await p.textContent('#meBody')), '내 기록 창에 학급·학교');
+ await p.click('#acctBtn'); await p.waitForTimeout(900);
+ const lo = await p.evaluate((u) => ({ me: ACCOUNT.me, xp: PROG.load().xp, left: Object.keys(localStorage).filter((k) => k.startsWith('mmk.u.')).length, srv: !!localStorage.getItem('mmk.mock.data.' + u) }), uid); console.log('나간 뒤:', JSON.stringify(lo));
+ ok(!lo.me && lo.left === 0 && lo.srv && lo.xp === 0, '나가면 손님·기기 사본 지움·서버 보관');
+ // ── 오래 안 쓰면 저절로 나가기 ──
+ await p.evaluate(async ([code, pin]) => { await ACCOUNT.login(code, 2, pin); }, [pins.code, np]); await p.waitForTimeout(600);
+ await p.evaluate(() => localStorage.setItem('mmk.seen', String(Date.now() - (MMK_CONFIG.idleLogoutMin + 1) * 60000)));
+ await p.goto('about:blank'); await p.goto(URL); await p.waitForTimeout(1500); await shot('idle');
+ const idle = await p.evaluate(() => ({ me: ACCOUNT.me, toast: [...document.querySelectorAll('.ach-toast')].map((t) => t.textContent).join(' ') })); console.log('저절로 나가기:', JSON.stringify(idle)); ok(!idle.me && /저절로 나갔어요/.test(idle.toast), '오래 안 쓰면 저절로 나가고 알림');
+ // ── 선생님 학급 기록 ──
+ await p.waitForTimeout(3300); await p.evaluate(() => ME.openLogin('teacher')); await p.waitForTimeout(600);
+ await p.click(`.cls[data-c="${pins.code}"] [data-act="roster"]`); await p.waitForTimeout(600); await shot('roster');
+ const r2 = await p.evaluate(() => document.querySelectorAll('.roster tbody tr')[1].textContent); console.log('학급 기록 2번 줄:', r2.replace(/\s+/g, ' ').trim()); ok(/Lv \d/.test(r2), '학급 기록에 2번 레벨');
+ await p.click('.roster .link-btn[data-n="4"]'); await p.waitForTimeout(500);
+ ok(/4번.*새 비밀번호는\s*\d{4}/.test((await p.textContent('#pinNew')).replace(/\s+/g, ' ')), '새 비밀번호는 한 번 보여 줌');
+ // 학급 고치기: 순위표 끄기
+ await p.click(`.cls[data-c="${pins.code}"] [data-act="edit"]`); await p.waitForTimeout(400); await p.uncheck('#eBoard'); await p.fill('#eName', '3'); await p.click('#editForm .go'); await p.waitForTimeout(700);
+ ok(await p.evaluate(async (code) => (await ACCOUNT.backend.classes()).find((c) => c.code === code).board === false, pins.code), '학급 고치기로 순위표 끄기');
  console.log('오류:', errs.length ? errs : '없음', bad.length ? '/ 실패: ' + bad.join(', ') : '');
  if (errs.length || bad.length) process.exitCode = 1;
  await b.close(); })();
