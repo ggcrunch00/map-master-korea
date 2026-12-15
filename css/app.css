@@ -476,3 +476,14 @@ h1, h2, h3, .prompt .name { text-wrap: balance; }
 .lb-close .ic { width: 26px; height: 26px; }
 .lb-close:hover { background: rgb(255 255 255 / .28); }
 .lb-close:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+/* 지도 탐험 새 놀이(js/explore.js, 2026-12): 단서 모아 찾기의 단서 목록, 기억해서 찾기의 단추, 초성 */
+.clue-box .clue-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.clue-list li { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: baseline; padding: 9px 12px; border-radius: 8px; background: rgb(255 255 255 / .08); line-height: 1.4; word-break: keep-all; }
+.clue-list li b { font-size: 0.8125rem; color: rgb(255 255 255 / .7); white-space: nowrap; }
+.clue-list li.new { background: rgb(255 255 255 / .16); box-shadow: inset 3px 0 0 var(--accent); }
+@media (prefers-reduced-motion: no-preference) { .clue-list li.new { animation: clueIn .35s ease-out; } }
+@keyframes clueIn { from { opacity: 0; transform: translateY(-4px); } }
+.opts1 { display: grid; }
+.opts1 .mem-go { background: var(--accent); color: var(--accent-ink, #fff); }
+.prompt .name .cho-q { letter-spacing: 0.12em; }
+@media (max-width: 760px) { .clue-list li { padding: 7px 10px; font-size: 0.9375rem; } }

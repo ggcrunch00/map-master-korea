@@ -19,6 +19,12 @@ const GAMES = [
   ["#spot?atlas=korea", "spot"], ["#spot?atlas=world", "spot"],
   ["#latlon?atlas=korea", "ll"], ["#latlon?atlas=world", "ll"],
   ["#rush?atlas=korea&lv=1", "rush"],
+  // 12-15 지도 탐험 새 놀이
+  ["#cho?atlas=korea&lv=3&ans=map", "grp"], ["#cho?atlas=world&lv=3&ans=map", "grp"], ["#cho?atlas=dong41&lv=2&ans=map", "grp"],
+  ["#between?atlas=korea&lv=1", "grp"], ["#between?atlas=korea&lv=3", "grp"], ["#between?atlas=world&lv=3", "grp"],
+  ["#top?atlas=korea", "grp"], ["#top?atlas=world", "grp"],
+  ["#twenty?atlas=korea&lv=3", "tw"], ["#twenty?atlas=world&lv=2", "tw"], ["#twenty?atlas=korea&lv=1", "tw"],
+  ["#memory?atlas=korea&lv=1", "mem"], ["#memory?atlas=korea&lv=3", "mem"], ["#memory?atlas=world&lv=3", "mem"],
 ];
 const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 (async () => {
@@ -58,6 +64,12 @@ const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) {
         await clickPt(`() => { const s = cur().spot, ll = (s.line || s.pts || [s.pt])[0]; return window.ENGINES.spot.project(ll[0], ll[1]); }`);
       } else if (kind === "ll") {
         await clickPt(`() => cur().ll.p`);
+      } else if (kind === "tw") {
+        await clickUnit(await p.evaluate(() => cur().groups[0][0]));
+      } else if (kind === "mem") {
+        if (await p.isVisible("#ansOpts .mem-go")) { await p.click("#ansOpts .mem-go"); await p.waitForTimeout(150); }
+        const cs = await p.evaluate(() => { const ts = cur().mem.ts; return ts.map((t) => t.codes[0]); });
+        for (let k = 0; k < cs.length; k++) { const c = await p.evaluate(() => { const n = document.querySelector("#pName").textContent; const t = cur().mem.ts.find((x) => x.name === n); return t ? t.codes[0] : null; }); if (!c) break; await clickUnit(c); await p.waitForTimeout(120); }
       } else if (kind === "rush") {
         await clickUnit(await p.evaluate(() => cur().groups[0][0]));
       }

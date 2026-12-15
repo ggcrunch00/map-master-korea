@@ -35,7 +35,8 @@ function shapeAsk(q) {
   if (G.ans === "map") return;
   SH.ans = SH.items.findIndex((it) => it.codes[0] === q.groups[0][0]);
   if (G.ans === "pick") {
-    const a = SH.items[SH.ans], rest = SH.items.map((_, i) => i).filter((i) => i !== SH.ans);
+    const ok = new Set(q.groups.flat()); // 초성 문제처럼 정답이 여럿이면 다른 정답은 보기에 넣지 않음
+    const a = SH.items[SH.ans], rest = SH.items.map((_, i) => i).filter((i) => i !== SH.ans && !ok.has(SH.items[i].codes[0]));
     const near = shuffle(rest.filter((i) => a.nb.includes(SH.items[i].key))).slice(0, 1);
     const opts = shuffle([SH.ans, ...near, ...shuffle(rest.filter((i) => !near.includes(i))).slice(0, 3 - near.length)]);
     $("#ansOpts").innerHTML = opts.map((i) => `<button class="opt" data-i="${i}">${esc(SH.items[i].name)}</button>`).join("");
@@ -52,8 +53,8 @@ function shapeDone() {
 }
 function shapeChoose(i, note) {
   if (!G.on || busy) return;
-  const it = SH.items[i];
-  if (i === SH.ans) return answerHit(0, it.x, it.y, note || "");
+  const it = SH.items[i], gi = cur().groups.findIndex((g) => g.includes(it.codes[0]));
+  if (gi >= 0) return answerHit(gi, it.x, it.y, note || ""); // 초성 문제는 같은 초성인 곳이 모두 정답
   const b = $(`#ansOpts .opt[data-i="${i}"]`); if (b) { b.classList.add("wrong"); b.disabled = true; }
   answerMiss(it.u, it.x, it.y);
 }
@@ -65,8 +66,9 @@ function shapeType() {
     $("#feedback").textContent = `'${t}'${/[가-힣a-z0-9]$/i.test(t) ? josa(t, "은", "는").slice(t.length) : "은(는)"} ${G.lv === 2 ? "이 범위에" : "목록에"} 없어요. 다시 써 봐요.`;
     $("#feedback").className = "feedback no"; sfx.no(); shake($("#sInput")); return;
   }
-  const right = r.idx.includes(SH.ans), name = SH.items[right ? SH.ans : r.idx[0]].name;
-  shapeChoose(right ? SH.ans : r.idx[0], r.fuzzy ? ` ('${t}'${josa(t, "은", "는").slice(t.length)} ${josa(name, "으로", "로")} 알아들었어요.)` : "");
+  const okC = new Set(cur().groups.flat()), hit = r.idx.find((i) => okC.has(SH.items[i].codes[0]));
+  const pick = hit != null ? hit : r.idx[0], name = SH.items[pick].name;
+  shapeChoose(pick, r.fuzzy ? ` ('${t}'${josa(t, "은", "는").slice(t.length)} ${josa(name, "으로", "로")} 알아들었어요.)` : "");
 }
 document.addEventListener("DOMContentLoaded", () => {
   bindEnter($("#sInput"), shapeType);
@@ -82,6 +84,7 @@ function clueHTML(q) {
   if (q.clue === "flag") return `<img class="flag" src="flags/${u.a2}.svg" alt="찾을 나라의 국기" width="200" height="150">`;
   if (q.clue === "capital") return `<span class="cap-name">${esc(CAP(u.c).cap)}</span>`;
   if (q.clue === "where") return '<span class="cap-name where-q">지도에 칠한 곳은?</span>';
+  if (q.clue === "cho") return `<span class="cap-name cho-q" aria-label="초성 ${esc(q.cho.split("").join(" "))}">${esc(q.cho)}</span>`;
   return esc(q.title);
 }
 // 이 단서로 문제를 낼 수 있는 곳인지(국기 그림·수도 자료가 있는지)
@@ -92,12 +95,13 @@ function clueOk(clue, u) {
 }
 const clueReady = (clue) => (clue === "capital" ? !!window.CAPITALS && Object.keys(window.CAPITALS).length > 0 : true);
 function clueAsk(clue) {
-  const w = { shape: ["이 모양인 곳을", "이 모양인 곳의 이름을"], flag: ["이 국기를 쓰는 나라를", "이 국기를 쓰는 나라 이름을"], capital: ["이 도시가 수도인 나라를", "이 도시가 수도인 나라 이름을"], where: ["주황으로 칠한 곳을", "주황으로 칠한 곳의 이름을"] }[clue];
+  const w = { shape: ["이 모양인 곳을", "이 모양인 곳의 이름을"], flag: ["이 국기를 쓰는 나라를", "이 국기를 쓰는 나라 이름을"], capital: ["이 도시가 수도인 나라를", "이 도시가 수도인 나라 이름을"], where: ["주황으로 칠한 곳을", "주황으로 칠한 곳의 이름을"], cho: ["이 초성인 곳을", "이 초성인 곳의 이름을"] }[clue];
   return G.ans === "pick" ? `${w[0]} 골라요.` : G.ans === "type" ? `${w[1]} 써요.` : `${w[0]} 지도에서 눌러요.`;
 }
 // 맞히거나 놓친 뒤 덧붙이는 말
 function clueAfter(q) {
   if (q.clue === "capital") { const k = CAP(q.groups[0][0]); return k ? ` · 수도 ${k.cap}` : ""; }
+  if (q.clue === "cho" && q.answers && q.answers.length > 1) return ` · 같은 초성: ${q.answers.slice(1).join(", ")}`;
   return "";
 }
 
@@ -110,4 +114,18 @@ function whereAsk(q) {
   const b = boxOf(els), side = Math.max(b.width, b.height, (G.lv === 1 ? 0.5 : M.id === "world" ? 0.3 : 0.18) * Math.max(M.w, M.h));
   fitBox({ x: b.x + b.width / 2 - side, y: b.y + b.height / 2 - side * 0.75, width: side * 2, height: side * 1.5 }, 0);
   shapeAsk(q);
+}
+
+// 초성 보고 찾기: 이름의 첫소리(ㄱ·ㄴ·ㄷ…)만 보고 찾기. 같은 범위에 초성이 같은 곳이 또 있으면 모두 정답(예: ㅁㄱ = 미국·몽골)
+const CHO = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ";
+const choOf = (s) => String(s).replace(/[가-힣]/g, (ch) => CHO[((ch.charCodeAt(0) - 0xac00) / 588) | 0]);
+function choQ(q) {
+  const pool = q.groupLv ? M.groups.filter(isQuiz).map((s) => ({ n: s.n, label: s.n, codes: unitsOf(s.c).map((u) => u.c) }))
+    : (G.lv === 2 ? unitsOf(curGrp()) : M.units).filter(isQuiz).map((u) => ({ n: u.n, label: G.lv === 3 ? dupLabel(u) : u.n, codes: [u.c] }));
+  const me = q.groups[0][0], cho = choOf(q.title);
+  // 우리나라·읍면동 전체(3단계)는 시도(시군구) 이름을 함께 알려 주고 그 안에서만 같은 초성을 셈. 시군구 이름은 '○○시·군·구'라 초성이 겹치는 곳이 아주 많음
+  const inG = !q.groupLv && G.lv === 3 && M.id !== "world";
+  if (inG) q.sub = groupBy[unitBy[me].g].n + " 안";
+  const same = pool.filter((x) => !x.codes.includes(me) && choOf(x.n) === cho && (!inG || unitBy[x.codes[0]].g === unitBy[me].g));
+  return Object.assign(q, { cho, groups: [q.groups[0], ...same.map((x) => x.codes)], answers: [q.label, ...same.map((x) => x.label)] });
 }

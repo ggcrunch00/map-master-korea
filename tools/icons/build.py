@@ -14,6 +14,7 @@ hourglass-medium detective calendar-dots puzzle-piece calendar-star
 star arrow-left speaker-high speaker-slash text-aa play check x clock trophy flame lightbulb info caret-right caret-down books scroll
 map-trifold chalkboard-teacher house arrow-clockwise medal target sliders-horizontal users user plus minus corners-out lock-simple link copy
 check-circle x-circle lightning map-pin student push-pin crown globe-simple question shuffle palette cloud-lightning camera
+text-t intersect ranking list-magnifying-glass brain
 """.split()
 syms = []
 for n in NAMES:

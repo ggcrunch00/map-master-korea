@@ -11,6 +11,7 @@ const U = "http://localhost:8140/index.html";
 const GAMES = [
   ...["korea", "world"].flatMap((a) => (a === "korea" ? [1, 2, 3] : [2, 3]).flatMap((lv) => ["shape", "where"].map((g) => `#${g}?atlas=${a}&lv=${lv}&ans=pick`))),
   "#shape?atlas=dong&grp=50&lv=2&ans=pick", "#where?atlas=dong&grp=50&lv=2&ans=pick",
+  "#cho?atlas=korea&lv=1&ans=pick", "#cho?atlas=korea&lv=3&ans=pick", "#cho?atlas=world&lv=3&ans=pick", "#cho?atlas=dong&grp=41&lv=2&ans=pick",
   "#flag?atlas=world&lv=2&ans=pick", "#flag?atlas=world&lv=3&ans=pick", "#capital?atlas=world&lv=2&ans=pick", "#capital?atlas=world&lv=3&ans=pick",
   "#flagpick?atlas=world", "#cont?atlas=world&hide=0", "#cont?atlas=world&hide=1", "#belong?hide=0", "#belong?hide=1",
   "#hemi?atlas=world&hemi=1", "#hemi?atlas=world&hemi=2", "#dir?atlas=korea&dirs=4", "#dir?atlas=world&dirs=8",

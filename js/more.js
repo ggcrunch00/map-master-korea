@@ -165,6 +165,7 @@
 
   // ───── 어느 대륙일까 ─────
   const SPLIT = new Set(["RUS", "TUR", "KAZ", "AZE", "GEO", "ARM", "EGY", "CYP", "PAN", "TTO", "IDN", "TLS", "PNG"]); // 두 대륙에 걸치거나 나누는 기준이 여러 가지인 나라
+  window.CONT_SPLIT = SPLIT; // 단서 모아 찾기(js/explore.js)도 씀
   const CONTS = ["as", "eu", "af", "na", "sa", "oc"];
   const contHide = () => G.contHide === 1;
   E.cont = {

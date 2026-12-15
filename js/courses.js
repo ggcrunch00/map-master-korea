@@ -36,6 +36,9 @@ window.COURSES = [
     // 4사07-02 생산과 교류, 4사09-02 지역의 생산물 알리기와 이어짐
     { g: "quiz", t: "지역의 특산물 고향 찾기", p: { theme: "product" } },
     { g: "fill", t: "빈 지도에 시도 이름 채우기", p: { atlas: "korea", lv: 1 } },
+    { g: "memory", t: "우리 시도 안 시군구 외워서 찾기", p: { atlas: "korea", lv: 2 } },
+    { g: "between", t: "두 시도 사이에 낀 시도 찾기", p: { atlas: "korea", lv: 1 } },
+    { g: "cho", t: "초성 보고 시도 찾기", p: { atlas: "korea", lv: 1, ans: "map" } },
   ] },
 
   // ── 5학년 1학기 ──
@@ -74,6 +77,7 @@ window.COURSES = [
   ], more: [
     { g: "climate", t: "기후 그래프 보고 우리나라 도시 찾기", p: { atlas: "korea" } },
     { g: "quiz", t: "가장 ~한 곳 문제", p: { theme: "geo", cat: "가장 ~한 곳" } },
+    { g: "top", t: "가장 넓은 곳, 인구가 가장 많은 곳 찾기", p: { atlas: "korea" } },
   ] },
 
   // ── 5학년 2학기 ──
@@ -133,6 +137,8 @@ window.COURSES = [
     { g: "order", t: "넓은 차례로 나라 줄 세우기", p: { atlas: "world" } },
     { g: "quiz", t: "대륙과 대양 문제 풀기", p: { theme: "world", cat: "대륙과 대양" } },
     { g: "quiz", t: "우리나라와 이웃 나라 문제 풀기", p: { theme: "world", cat: "우리나라와 이웃 나라" } },
+    { g: "twenty", t: "단서 모아 아시아 나라 찾기", p: { atlas: "world", lv: 2, grp: "as" } },
+    { g: "top", t: "대륙에서 가장 넓은 나라 찾기", p: { atlas: "world" } },
   ] },
 
   // ── 6학년 2학기 ──
