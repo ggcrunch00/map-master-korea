@@ -9,6 +9,8 @@
 //   8) 기호가 모든 곳에 보이고 제 땅 안에 놓이는지(같은 땅이 두 번 겹쳐 그려진 사천시), 키보드 화살표가 제 땅 안의 자리로 건너뛰는지(베트남)
 //   9) 연타: 같은 곳 여러 번, '다음 문제' 두 번(새 장의 모르겠어요·그만하기에 떨어지지 않게), 마지막 곳을 Enter로 끝낸 뒤 바로 그만하기
 //   10) 첫 화면 카드 → 설정 화면의 지도·단계 단추로 시작, 바로 그만두면 경험치 칸이 안 나옴
+//   11) 휴대폰(360×640·390×844): 모든 범위에서 기호 자리(칠하려고 누를 자리)가 지도 위 단추·진행판에 가려지지 않는지(지도를 밀지 않고 다 칠할 수 있게),
+//       지도를 밀어 둔 동안에는 보기가 제자리로 튀지 않고 「전체 보기」로 돌아오는지, 단추 밑에 깔리는 이름표(울릉군)는 점 아래에 붙는지
 // 사용: (저장소 폴더에서) python3 -m http.server 8140 을 켠 뒤 node tests/color_test.js <사진 저장 폴더>
 const { chromium } = require("playwright");
 const { execFileSync } = require("child_process");
@@ -357,6 +359,54 @@ const U = `http://localhost:${PORT}/index.html`;
       await p.evaluate(() => { delete document.documentElement.dataset.theme; });
     }
     await p.emulateMedia({ colorScheme: "light" });
+    await p.close();
+  }
+  // 11) 휴대폰에서 누를 자리가 가려지지 않는지 ── 고치기 전에는 확대 단추·글자 단추 밑에 깔린 곳을 지도를 밀기 전에는 칠할 수 없었음
+  //     (360×640: 여수시·광양시·울릉군·일본·러시아·모리셔스, 390×844: 삼척시·트리니다드 토바고·모리셔스. 본체의 clearFit이 범위를 옮기거나 조금 줄여 비켜 줌)
+  for (const [vw, vh] of [[360, 640], [390, 844]]) {
+    const p = await b.newPage({ viewport: { width: vw, height: vh }, hasTouch: true }); await require("./_page")(p);
+    const W = `${vw}x${vh}`; p.on("pageerror", (e) => errs.push(`${W} ${e.message}`)); p.on("console", (m) => m.type() === "error" && errs.push(`${W} console ` + m.text()));
+    const must = (c, m) => { if (!c) errs.push(`${W} ${m}`); return c; };
+    // 기호 자리의 화면 점에서 맨 위에 있는 것이 그 곳의 땅이 아니면 가려진 것(기호·이름표·굵은 테두리는 누름을 가로막지 않음)
+    const covered = () => p.evaluate(() => { const s = cur().colr.s, out = [];
+      for (const nd of s.nodes) { const a = ENGINES.color.spot(s, nd), pt = new DOMPoint(a.x, a.y).matrixTransform(svg.getScreenCTM()), e = document.elementFromPoint(pt.x, pt.y); if (!e || !nd.codes.some((c) => unitBy[c].el === e)) out.push(nd.name); }
+      return out; });
+    const view = () => p.evaluate(() => ({ x: vb.x + vb.w / 2, y: vb.y + vb.h / 2, w: vb.w }));
+    const same = (a, c) => Math.abs(a.x - c.x) < a.w * 0.002 && Math.abs(a.y - c.y) < a.w * 0.002 && Math.abs(a.w - c.w) < a.w * 0.002;
+    const sheet = async (atlas, lv, name) => { // 그 단계의 범위를 차례로 모두(name을 주면 그 범위만) 내는 판. 기록에는 안 남음
+      await p.goto("about:blank"); await p.goto(U + `#color?atlas=${atlas}&lv=${lv}`); await p.waitForSelector("#goBtn", { state: "visible" }); await p.waitForTimeout(600); await p.click("#goBtn"); await p.waitForTimeout(400);
+      return p.evaluate((name) => { start(ENGINES.color.pool().filter((q) => !name || q.title === name)); return Q.length; }, name || "");
+    };
+    let sheets = 0;
+    for (const atlas of ["korea", "world"]) for (const lv of [1, 2, 3]) {
+      const n = await sheet(atlas, lv);
+      for (let i = 0; i < n; i++) {
+        await p.evaluate((i) => { qi = i; ask(); }, i); await p.waitForTimeout(200);
+        const bad = await covered(); sheets++;
+        if (bad.length) errs.push(`${W} ${atlas} ${lv}단계 ${await p.evaluate(() => cur().title)}: 처음 화면에서 단추에 가려진 곳 ${bad.join("·")}`);
+      }
+    }
+    say(`${W} 휴대폰: 범위 ${sheets}장 모두 누를 자리가 가려지지 않음` + (errs.some((e) => e.startsWith(W)) ? " — 아님(아래 오류)" : ""));
+    // 경상북도(울릉군이 오른쪽 위 글자·소리 단추 쪽에 놓임): 한 곳만 남기고 칠하면 남은 곳에 이름표가 붙는데, 그 이름표가 단추에 가려지지 않는지
+    must((await sheet("korea", 2, "경상북도")) === 1, "경상북도 한 장만 내기"); await p.waitForTimeout(300);
+    await p.evaluate(() => { const { s, k } = cur().colr, sol = ENGINES.color.solve(s, k); s.nodes.filter((n) => n.name !== "울릉군").forEach((n) => { document.querySelector(`#ansOpts .colr-btn[data-i="${sol.get(n.key)}"]`).click(); ENGINES.color.click(unitBy[n.codes[0]]); }); });
+    await p.waitForTimeout(400);
+    const tg = await p.evaluate(() => { const hit = (a, c) => a.left < c.right && a.right > c.left && a.top < c.bottom && a.bottom > c.top, cov = [...document.querySelectorAll(".zoom, #viewBtn, #soundBtn")].map((e) => e.getBoundingClientRect()), m = svg.getBoundingClientRect(), pt = document.querySelector("#panel").getBoundingClientRect().top;
+      return [...document.querySelectorAll("#map .tag text")].map((t) => { const r = t.getBoundingClientRect(); return { t: t.textContent, hid: cov.some((c) => hit(r, c)), cut: r.left < m.left || r.right > m.right || r.top < m.top || r.bottom > Math.min(m.bottom, pt) }; }); });
+    must(tg.length === 1 && tg[0].t === "울릉군" && !tg[0].hid && !tg[0].cut, "마지막 남은 울릉군의 이름표가 단추에 가려지거나 잘림: " + JSON.stringify(tg));
+    if (OUT) await p.screenshot({ path: `${OUT}/color_phone_gb_${vw}.png` });
+    // 지도를 확대해 둔 동안에는 진행판 높이가 바뀌어도(안내 글이 길어짐) 보기가 '전체 보기'로 튀지 않음. 「전체 보기」를 누르면 가려지지 않는 보기로 돌아오고, 그 뒤로는 판 높이가 바뀌어도 가려지지 않게 다시 맞춤
+    const v0 = await view(); await p.click("#zIn"); await p.waitForTimeout(200); const v1 = await view();
+    must(v1.w < v0.w * 0.8, "크게 보기 단추로 확대");
+    await p.evaluate(() => { $("#feedback").textContent = "안내 글이 길어져 진행판이 높아지는 때를 흉내 내는 글이에요. ".repeat(4); }); await p.waitForTimeout(300); const v2 = await view();
+    must(Math.abs(v2.x - v1.x) < v1.w * 0.01 && Math.abs(v2.y - v1.y) < v1.w * 0.01 && v2.w < v0.w * 0.9, `확대해 둔 보기가 판 높이가 바뀔 때 제자리로 튐: ${JSON.stringify([v1, v2])}`);
+    await p.click("#zFit"); await p.waitForTimeout(300); const c1 = await covered();
+    must(!c1.length, "「전체 보기」를 누른 뒤 가려진 곳: " + c1.join("·"));
+    await p.evaluate(() => { $("#feedback").textContent = ""; }); await p.waitForTimeout(300); const c2 = await covered(), v3 = await view();
+    must(!c2.length && same(v3, v0), `전체 보기로 보는 중에 판 높이가 바뀌면 다시 맞춰야 함: 가려진 곳 ${c2.join("·") || "없음"}, 처음 보기와 같음 ${same(v3, v0)}`);
+    // 결과에서 다시 보기·다른 게임: 누를 자리가 딸린 범위가 남지 않음(다른 게임의 전체 보기는 지도 전체)
+    await p.click("#quitBtn"); await p.waitForTimeout(500);
+    must(await p.evaluate(() => !home.pts && home.width === M.w), "판이 끝난 뒤 전체 보기 범위가 지도 전체로 돌아와야 함");
     await p.close();
   }
   console.log(errs.length ? "오류:\n" + errs.join("\n") : "오류: 없음"); await b.close();

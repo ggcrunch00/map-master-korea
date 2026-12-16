@@ -172,7 +172,8 @@
     frame(s);
     const inS = new Set(s.nodes.flatMap((n) => n.codes));
     M.units.forEach((u) => !inS.has(u.c) && u.el.classList.add("off"));
-    home = s.box; fitHome();
+    // 전체 보기 범위에 기호 자리(칠하려고 누를 자리)를 딸려 보냄 → 본체가 그 자리들이 지도 위 단추에 가려지지 않게 맞춤(휴대폰: 오른쪽 확대 단추 밑에 깔린 곳은 칠할 수 없었음)
+    home = { ...s.box, pts: s.nodes.map((n) => spot(s, n)) }; fitHome();
     L = { hi: el("g", { class: "colr-hi" }), sym: el("g", { class: "colr-syms" }) }; gTags.append(L.hi, L.sym);
     stop(); lastUpp = 0; mo = new MutationObserver(resize); mo.observe(svg, { attributes: true, attributeFilter: ["viewBox"] });
   }
@@ -201,8 +202,12 @@
   // 이름표는 기호 자리에 붙임. 범위의 왼쪽·오른쪽 끝에 있는 곳(카보베르데·모리셔스)은 글이 화면 밖으로 잘리지 않게 안쪽으로 뻗게 함.
   // 글 맞춤을 바꾼 뒤에는 setVB()를 한 번 불러 이름표끼리 겹치지 않게 다시 놓게 함
   function nameTag(n, kind, ms) {
-    const a = spot(st.s, n), B = st.s.box, f = (a.x - B.x) / B.width, g = tag(n.name, a.x, a.y, kind, ms);
-    if (f < 0.2 || f > 0.8) g.firstChild.setAttribute("text-anchor", f < 0.2 ? "start" : "end");
+    const a = spot(st.s, n), B = st.s.box, f = (a.x - B.x) / B.width, g = tag(n.name, a.x, a.y, kind, ms), t = g.firstChild;
+    if (f < 0.2 || f > 0.8) t.setAttribute("text-anchor", f < 0.2 ? "start" : "end");
+    // 이름표(점 위쪽)가 지도 위 단추 밑에 깔리면 점 아래쪽에 붙임(휴대폰: 오른쪽 위 글자·소리 단추 바로 아래에 놓이는 경상북도의 울릉군). 아래쪽도 가려지면 그대로 둠
+    const r = t.getBoundingClientRect(), cov = mapCovers(), under = (dy) => cov.some((c) => r.left < c[2] && r.right > c[0] && r.top + dy < c[3] && r.bottom + dy > c[1]);
+    const fs = +t.dataset.fs, down = +t.dataset.off + fs + 4; // 아래로 옮기면 글이 내려가는 길이(px): 글 밑줄이 점 위 10px → 점 아래 18px
+    if (under(0) && !under(down)) t.dataset.off = t.dataset.off0 = -fs - 4;
     return g;
   }
   // 이름표를 붙일 때: 3곳 이하로 남았거나, 남은 곳(12곳까지)이 모두 '작은 곳'일 때. 작은 곳 = 범위를 화면에 맞춘 처음 화면에서 한 변 8px인 네모보다 좁게 보이는 곳.
@@ -309,7 +314,7 @@
     },
     // 결과 아래 한 줄: 장마다 범위 이름과 겹친 횟수
     note: (log) => log.map((l) => `${l.q.label} 겹침 ${l.tries}번${l.ok ? "" : "(풀이 봄)"}`).join(" · "),
-    scopes, mine, solve, // 시험용
+    scopes, mine, solve, frame, spot, // 시험용
     legend: '<span><i class="k-colr-hi"></i>굵은 테두리: 이웃과 같은 색</span>',
     how: "색을 고르고 지도에서 곳을 누르면 그 색으로 칠해져요. 맞닿은 이웃끼리는 다른 색이어야 해요. 같은 색을 고른 채 다시 누르면 지워져요. 이웃과 같은 색이 되면 굵은 테두리로 알려 주니 색을 바꿔 봐요. 바다로 떨어진 섬이나 한 점에서만 만나는 곳은 이웃이 아니라서 같은 색이어도 돼요. 한 판에 지도를 석 장까지 칠해요. 키보드로는 Tab 키로 지도를 고른 다음, 숫자 키로 색을 고르고 화살표로 옮겨 Enter로 칠해요.",
   };

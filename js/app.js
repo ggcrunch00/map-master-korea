@@ -64,6 +64,8 @@ function drawAtlas() {
 
 // 화면 비율에 맞춘 보기 영역(viewBox)
 let vb = { x: 0, y: 0, w: 1000, h: 1000 }, home = { x: 0, y: 0, width: 1000, height: 1000 };
+let atHome = false; // 지금 화면이 '전체 보기'(fitHome이 맞춘 그대로)인지. 손으로 옮기거나 확대하면 거짓
+const HOME_PAD = 0.03, COVER_GAP = 8; // 전체 보기의 둘레 여백(범위 크기에 대한 비율), 지도 위 단추와 누를 자리 사이에 둘 틈(px)
 function aspect() { const r = svg.getBoundingClientRect(); return r.width / Math.max(1, r.height); }
 function setVB() {
   if (!M) return;
@@ -107,10 +109,43 @@ function declutter(upp) {
   });
 }
 function fitBox(b, pad = 0.08) {
+  atHome = false;
   vb = { x: b.x - b.width * pad, y: b.y - b.height * pad, w: b.width * (1 + 2 * pad), h: b.height * (1 + 2 * pad) };
   setVB();
 }
-function fitHome() { fitBox(home, 0.03); }
+// 전체 보기: 범위(home)에 맞춤. 범위에 '누를 자리'(home.pts: [{ x, y }], 지도 좌표)가 딸려 있으면 그 자리들이 지도 위 단추에 가려지지 않게 맞춤(clearFit)
+function fitHome() { fitBox(home, HOME_PAD); if (home.pts && home.pts.length) clearFit(); atHome = true; }
+// 지도 위에 얹힌 것들이 가리는 화면 자리(지도 칸 안쪽만, 둘레에 COVER_GAP px 여유): 확대 단추, 글자·소리 단추, 범례, 진행판이 지도를 덮은 곳(휴대폰은 아래쪽 띠)
+function mapCovers() {
+  const R = svg.getBoundingClientRect(), out = [];
+  [...document.querySelectorAll(".zoom, #viewBtn, #soundBtn, #legend"), $("#panel")].forEach((e) => {
+    const r = e.getBoundingClientRect(); if (!r.width || !r.height) return;
+    const x1 = Math.max(R.left, r.left - COVER_GAP), y1 = Math.max(R.top, r.top - COVER_GAP), x2 = Math.min(R.right, r.right + COVER_GAP), y2 = Math.min(R.bottom, r.bottom + COVER_GAP);
+    if (x1 < x2 && y1 < y2) out.push([x1, y1, x2, y2]);
+  });
+  return out;
+}
+// 누를 자리(home.pts)가 단추 밑에 깔리지 않는 보기를 찾음(휴대폰의 「이웃은 다른 색」: 지도 오른쪽의 확대 단추 밑에 깔린 곳은 지도를 밀기 전에는 칠할 수 없었음).
+// 범위를 지도 칸 안에 둔 채로 ① 남는 자리 안에서 옮겨 보고 ② 그래도 가려지면 4%씩, 60%까지 줄여 가며 다시 옮겨 봄.
+// 가려지는 자리가 가장 적은 것 → 가장 크게 보이는 것 → 가운데에 가장 가까운 것 차례로 고름. 다 못 비키면 가장 덜 가려지는 보기
+function clearFit() {
+  const R = svg.getBoundingClientRect(), cov = mapCovers(); if (!cov.length || R.width < 2 || R.height < 2) return;
+  const cx = home.x - home.width * HOME_PAD, cy = home.y - home.height * HOME_PAD, cw = home.width * (1 + 2 * HOME_PAD), ch = home.height * (1 + 2 * HOME_PAD);
+  const k0 = Math.min(R.width / cw, R.height / ch), N = 16; // k: 지도 1단위가 화면에서 몇 px인지
+  const hit = (x, y) => cov.some((c) => x > c[0] && x < c[2] && y > c[1] && y < c[3]);
+  let best = null;
+  for (let s = 1; s > 0.595 && !(best && !best.bad); s -= 0.04) {
+    const k = k0 * s; if (WRAP && R.width / k > WRAP) break; // 세계 지도는 지구 한 바퀴보다 넓게 못 봄(setVB)
+    const rx = R.width - cw * k, ry = R.height - ch * k, mx = Math.min(12, rx / 2), my = Math.min(12, ry / 2); // 남는 자리(px)와, 범위가 지도 칸 끝에 바짝 붙지 않게 남길 틈
+    for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) {
+      const ox = mx + ((rx - 2 * mx) * i) / N, oy = my + ((ry - 2 * my) * j) / N, off = (ox - rx / 2) ** 2 + (oy - ry / 2) ** 2;
+      let bad = 0; for (const p of home.pts) if (hit(R.left + ox + (p.x - cx) * k, R.top + oy + (p.y - cy) * k)) bad++;
+      if (!best || bad < best.bad || (bad === best.bad && s === best.s && off < best.off)) best = { bad, s, off, k, ox, oy };
+    }
+  }
+  if (!best || (best.s === 1 && best.off < 0.01)) return; // 가운데 그대로가 가장 나음
+  vb = { x: cx - best.ox / best.k, y: cy - best.oy / best.k, w: R.width / best.k, h: R.height / best.k }; setVB();
+}
 function boxOf(paths) {
   let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
   paths.forEach((p) => { const b = p.getBBox(); x1 = Math.min(x1, b.x); y1 = Math.min(y1, b.y); x2 = Math.max(x2, b.x + b.width); y2 = Math.max(y2, b.y + b.height); });
@@ -122,13 +157,16 @@ function zoomAt(f, px, py) {
   // 가장 크게: 화면의 짧은 쪽에 지도 8단위까지. 가장 작게: 긴 쪽이 전체 지도의 1.6배까지
   const small = Math.min(vb.w, vb.h), big = Math.max(vb.w, vb.h);
   f = Math.min(Math.max(f, MIN_SPAN / small), (M.w * 1.6) / big, WRAP ? WRAP / vb.w : Infinity); // 세계 지도 가로 한계는 setVB가 진행판 자리까지 헤아려 다시 맞춤
+  atHome = false;
   vb.x = px - (px - vb.x) * f; vb.y = py - (py - vb.y) * f; vb.w *= f; vb.h *= f; setVB();
 }
 function zoomCenter(f) { zoomAt(f, vb.x + vb.w / 2, vb.y + vb.h / 2); }
 $("#zIn").onclick = () => zoomCenter(0.7);
 $("#zOut").onclick = () => zoomCenter(1 / 0.7);
 $("#zFit").onclick = fitHome;
-new ResizeObserver(setVB).observe(svg);
+// 지도 칸 크기가 바뀌면(휴대폰: 안내 글이 생기거나 사라져 진행판 높이가 달라짐, 화면 돌리기) 보기 영역을 다시 맞춤.
+// 누를 자리가 딸린 전체 보기(home.pts)를 그대로 보고 있었다면 단추에 가려지지 않게 처음부터 다시 맞춤
+new ResizeObserver(() => (atHome && home.pts ? fitHome() : setVB())).observe(svg);
 // 지도 표시 상태(lv1: 묶음 단계, play: 문제 중, atlas-world 등)를 복사되는 묶음(gMain)에도 똑같이 달아 둠.
 // 복사본(<use>) 안에서는 바깥 svg의 class를 보는 CSS(.lv1 .uline 등)가 안 맞아서
 new MutationObserver(() => gMain && gMain.setAttribute("class", svg.getAttribute("class") || "")).observe(svg, { attributes: true, attributeFilter: ["class"] });
@@ -146,7 +184,7 @@ svg.addEventListener("pointermove", (e) => {
   ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (ptrs.size === 1) {
     moved += Math.abs(dx) + Math.abs(dy);
-    if (moved > 6) { svg.classList.add("drag"); const k = vb.w / svg.getBoundingClientRect().width; vb.x -= dx * k; vb.y -= dy * k; setVB(); }
+    if (moved > 6) { svg.classList.add("drag"); atHome = false; const k = vb.w / svg.getBoundingClientRect().width; vb.x -= dx * k; vb.y -= dy * k; setVB(); }
   } else if (ptrs.size === 2 && pinch0) {
     const [a, b] = [...ptrs.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
     const c = toSvg((a.x + b.x) / 2, (a.y + b.y) / 2); zoomAt(pinch0 / d, c.x, c.y); pinch0 = d;
@@ -787,6 +825,9 @@ function ask() {
   if (ENG().ask) ENG().ask(q);
   if (gameBy[G.game].onAsk) gameBy[G.game].onAsk(q);
   $("#app").classList.toggle("has-opts", !$("#ansBox").hidden || !!$("#pName").querySelector("svg") || !$("#pPhoto").hidden); // 휴대폰: 보기 단추·그래프·사진이 있으면 아래 판을 더 높게
+  // 누를 자리가 딸린 전체 보기(home.pts)는 진행판 높이가 다 정해진 지금 다시 맞춤. 엔진의 ask는 문제 글·보기가 채워지는 도중에 맞췄고,
+  // 그 도중의 크기는 ResizeObserver가 못 봄(앞 문제와 끝 크기가 같으면 안 불림) → 도중 크기에 맞춘 보기가 그대로 남았음
+  if (atHome && home.pts) fitHome();
 }
 function paintAsk() {
   const q = cur();
