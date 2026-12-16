@@ -10,7 +10,7 @@ const { chromium } = require("playwright");
 const { execFileSync } = require("child_process");
 const path = require("path");
 const PORT = process.env.MMK_PORT || 8140; // 다른 포트에서 돌릴 때: MMK_PORT=8141 node tests/…
-const OUT = process.argv[2] || null; // 사진은 폴더를 줬을 때만
+const OUT = process.argv[2] || require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'mmk-shots-')); // 사진 폴더를 안 주면 임시 폴더에
 const U = `http://localhost:${PORT}/index.html`;
 (async () => {
   const errs = []; const say = (...a) => console.log(...a);
@@ -19,7 +19,7 @@ const U = `http://localhost:${PORT}/index.html`;
   catch (e) { errs.push("범위 표가 지도 자료와 달라요(node tools/color_scopes.js 로 다시 뽑아요): " + String(e.stdout || e.message).trim().split("\n").pop()); }
   const b = await chromium.launch();
   for (const [vw, vh] of [[1280, 800], [390, 844]]) {
-    const p = await b.newPage({ viewport: { width: vw, height: vh }, hasTouch: vw < 500 });
+    const p = await b.newPage({ viewport: { width: vw, height: vh }, hasTouch: vw < 500 }); await require("./_page")(p);
     p.on("pageerror", (e) => errs.push(`${vw} ${e.message}`)); p.on("console", (m) => m.type() === "error" && errs.push("console " + m.text()));
     const must = (c, m) => { if (!c) errs.push(`${vw} ${m}`); return c; };
     const shot = async (name) => { if (OUT) await p.screenshot({ path: `${OUT}/color_${name}_${vw}.png` }); };
