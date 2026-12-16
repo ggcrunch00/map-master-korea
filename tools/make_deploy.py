@@ -3,11 +3,13 @@
 
   python3 tools/make_deploy.py                                   # 서버 없이(시험용 서버 흉내) 올릴 때
   python3 tools/make_deploy.py --backend supabase \\
-      --supabase-url https://<프로젝트>.supabase.co --supabase-key sb_publishable_…   # 실제 서버에 이을 때
+      --supabase-url https://<프로젝트>.supabase.co --supabase-key sb_publishable_… \\
+      --privacy-file 내가_채운_처리방침.html                                          # 실제 서버에 이을 때
 
 하는 일
   1. index.html·css·js·data·assets·flags·img 만 dist/ 로 복사(시험·도구·서버 규칙·문서는 올리지 않음)
   2. dist/js/config.js 를 배포 값으로 다시 씀. 공개용 키가 아니면(관리 키·service_role) 멈춤
+     개인정보 처리방침 글(--privacy-file: 채운 글을 dist/privacy.html 로, --privacy-url: 이미 올려 둔 글의 주소)을 로그인 창에 이음
   3. dist/index.html 을 온전한 문서(<!doctype html><html lang="ko">)로 만들고 보안 머리말(CSP)을 <meta> 로 넣음
   4. dist/_headers 를 만듦 — Cloudflare Pages·Netlify 가 읽는 응답 머리말(CSP·HSTS·틀에 넣기 금지 등)
   5. 올리기 전 점검(node tests/csp_test.js)과 올린 파일 목록·크기 알림
@@ -74,7 +76,44 @@ def read_defaults():
         "bgmOn": pick(r"bgm:\s*\{\s*on:\s*(true|false)", lambda v: v == "true", True),
         "bgmVol": pick(r"bgm:\s*\{[^}]*vol:\s*([0-9.]+)", float, 0.35),
         "idle": pick(r"idleLogoutMin:\s*([0-9]+)", int, 20),
+        "teacherIdle": pick(r"teacherIdleMin:\s*([0-9]+)", int, 30),
+        "privacy": pick(r'privacyUrl:\s*"([^"]*)"', str, ""),
     }
+
+
+def check_privacy_url(url):
+    """이미 올려 둔 처리방침 글의 주소. https 만."""
+    u = urlparse(url or "")
+    if u.scheme != "https" or not u.hostname or u.username or re.search(r"[\s\"'<>\\]", url):
+        die("--privacy-url 은 https:// 로 시작하는 주소여야 해요. 예: https://우리학교.es.kr/privacy")
+    return url
+
+
+PRIVACY_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'"
+
+
+def read_privacy_file(path):
+    """채운 처리방침 글(server/privacy_template.html 을 베껴 채운 것)을 읽어 배포본에 넣을 꼴로 돌려줌."""
+    if not os.path.isfile(path):
+        die(f"--privacy-file: {path} 파일이 없어요.")
+    if os.path.getsize(path) > 512 * 1024:
+        die("--privacy-file: 글이 너무 커요(512 KB 까지). 그림을 빼 주세요.")
+    try:
+        s = open(path, encoding="utf8").read()
+    except UnicodeDecodeError:
+        die("--privacy-file: UTF-8 로 저장한 글이어야 해요.")
+    left = sorted(set(re.findall(r"\{\{[^{}]*\}\}", s)))
+    if left:
+        die("처리방침 글에 아직 채우지 않은 자리가 있어요: " + ", ".join(left[:6]) + (f" 등 {len(left)}곳" if len(left) > 6 else "")
+            + "\n      {{ }} 로 싸인 자리를 모두 우리 학교 사정에 맞게 바꾸거나 지운 뒤 다시 돌려요(server/PRIVACY.md).")
+    if re.search(r"<\s*script|<\s*iframe|<\s*object|<\s*embed|<\s*form|\son\w+\s*=|javascript:", s, re.I):
+        die("처리방침 글에는 스크립트·틀(iframe)·입력 양식을 넣을 수 없어요(글과 표만).")
+    if re.search(r"<\s*(?:img|link|video|audio|source|track)\b[^>]*\b(?:src|href)\s*=\s*[\"']?\s*(?:[a-z][a-z0-9+.-]*:)?//", s, re.I) or re.search(r"@import|url\(\s*[\"']?\s*(?:[a-z][a-z0-9+.-]*:)?//", s, re.I):
+        die("처리방침 글이 다른 사이트의 그림·글꼴·모양 파일을 불러와요. 빼 주세요(읽는 사람의 접속 기록이 그 사이트에 남아요).")
+    head = '<meta charset="utf-8">'
+    if not re.match(r"\s*<!doctype html>", s, re.I) or head not in s:
+        die('처리방침 글은 <!doctype html> 로 시작하고 <meta charset="utf-8"> 이 있어야 해요(server/privacy_template.html 을 베껴 쓰면 돼요).')
+    return s.replace(head, head + f'\n<meta http-equiv="Content-Security-Policy" content="{PRIVACY_CSP}">\n<meta name="referrer" content="no-referrer">', 1)
 
 
 def csp(origin, frame_ok, for_meta):
@@ -121,7 +160,7 @@ def headers_file(policy, frame_ok):
            "# Cloudflare Pages·Netlify 가 읽어요. GitHub Pages 는 이 파일을 쓰지 않아요.",
            "/*"] + ["  " + h for h in common] + [""]
     # 고친 것이 바로 보이게: 글 파일은 늘 새것인지 묻고(바뀌지 않았으면 다시 받지 않음), 그림·소리는 한 주 동안 둠
-    for path in ["/", "/index.html", "/js/*", "/css/*", "/data/*"]:
+    for path in ["/", "/index.html", "/privacy.html", "/js/*", "/css/*", "/data/*"]:
         out += [path, "  Cache-Control: no-cache", ""]
     for path in ["/assets/*", "/img/*", "/flags/*"]:
         out += [path, "  Cache-Control: public, max-age=604800", ""]
@@ -140,6 +179,9 @@ def main():
     ap.add_argument("--supabase-key", default=os.environ.get("MMK_SUPABASE_KEY", ""), help="공개용 키(Publishable key)만")
     ap.add_argument("--bgm", choices=["on", "off"], help="배경음을 처음에 켜 둘지(안 주면 js/config.js 값)")
     ap.add_argument("--idle-min", type=int, help="이 시간(분) 동안 안 쓰면 저절로 나가기(안 주면 js/config.js 값, 0 이면 끔)")
+    ap.add_argument("--teacher-idle-min", type=int, help="선생님이 학급 관리를 이 시간(분) 동안 안 쓰면 저절로 나가기(안 주면 js/config.js 값, 0 이면 끔 — 권하지 않아요)")
+    ap.add_argument("--privacy-file", default="", help="채운 개인정보 처리방침 글(.html). 배포본의 privacy.html 로 들어가고 로그인 창에 이어져요")
+    ap.add_argument("--privacy-url", default=os.environ.get("MMK_PRIVACY_URL", ""), help="이미 올려 둔 처리방침 글의 주소(https://…). --privacy-file 과 함께 쓰지 않아요")
     ap.add_argument("--allow-frame", action="store_true", help="다른 페이지의 틀(iframe) 안에 넣을 수 있게 함(기본은 막음)")
     ap.add_argument("--allow-local", action="store_true", help="시험용: http://127.0.0.1 서버 주소를 받아 줌")
     ap.add_argument("--skip-check", action="store_true", help="올리기 전 점검(node tests/csp_test.js)을 건너뜀")
@@ -157,6 +199,14 @@ def main():
         kind = check_key(a.supabase_key)
     elif a.supabase_url or a.supabase_key:
         die("서버 주소·키를 줬는데 --backend supabase 가 없어요.")
+    if a.privacy_file and a.privacy_url:
+        die("--privacy-file 과 --privacy-url 은 하나만 골라요.")
+    # 처리방침: 배포본 폴더를 만들기 전에 모두 살펴요(멈출 때 반쯤 만든 폴더가 남지 않게)
+    dflt = read_defaults()
+    privacy_html = read_privacy_file(a.privacy_file) if a.privacy_file else ""
+    privacy = "privacy.html" if privacy_html else check_privacy_url(a.privacy_url) if a.privacy_url else dflt["privacy"]
+    if privacy and not privacy_html and not privacy.startswith("https://"):
+        die(f"js/config.js 의 privacyUrl({privacy})은 https:// 주소가 아니에요. 사이트 안의 글은 --privacy-file 로 넣어요.")
 
     if not a.skip_check:
         try:
@@ -187,15 +237,19 @@ def main():
                 size += os.path.getsize(src)
 
     # 2. 설정
-    d = read_defaults()
-    bgm_on = d["bgmOn"] if a.bgm is None else a.bgm == "on"
-    idle = d["idle"] if a.idle_min is None else max(0, a.idle_min)
+    bgm_on = dflt["bgmOn"] if a.bgm is None else a.bgm == "on"
+    idle = dflt["idle"] if a.idle_min is None else max(0, a.idle_min)
+    t_idle = min(720, dflt["teacherIdle"] if a.teacher_idle_min is None else max(0, a.teacher_idle_min))
+    if privacy_html:
+        open(os.path.join(out, "privacy.html"), "w", encoding="utf8").write(privacy_html)
     cfg = {
         "backend": a.backend,
         "supabase": {"url": origin, "anonKey": a.supabase_key if a.backend == "supabase" else ""},
-        "testUntil": d["testUntil"],
-        "bgm": {"on": bgm_on, "vol": d["bgmVol"]},
+        "testUntil": dflt["testUntil"],
+        "bgm": {"on": bgm_on, "vol": dflt["bgmVol"]},
         "idleLogoutMin": idle,
+        "teacherIdleMin": t_idle,
+        "privacyUrl": privacy,
     }
     with open(os.path.join(out, "js", "config.js"), "w", encoding="utf8") as f:
         f.write("// tools/make_deploy.py 가 만든 배포 설정이에요. 고치려면 저장소의 js/config.js 나 도구의 옵션을 바꾸고 다시 만들어요.\n"
@@ -232,11 +286,19 @@ def main():
     print(f"배포본: {out}")
     print(f"  파일 {n}개 · {size / 1048576:.1f} MB · 저장소 {rev or '?'}{' (커밋 안 한 고친 것이 들어갔어요)' if dirty else ''}")
     print(f"  서버: {'실제 서버 ' + origin + ' · 키 ' + kind if a.backend == 'supabase' else '없음(시험용 서버 흉내 — 기록이 이 브라우저 안에만 남아요)'}")
-    print(f"  배경음 처음 {'켜짐' if bgm_on else '꺼짐'} · 저절로 나가기 {idle}분 · 틀(iframe)에 넣기 {'허용' if a.allow_frame else '막음'}")
+    print(f"  배경음 처음 {'켜짐' if bgm_on else '꺼짐'} · 저절로 나가기 학생 {idle}분·선생님 {t_idle}분 · 틀(iframe)에 넣기 {'허용' if a.allow_frame else '막음'}")
+    print(f"  개인정보 처리방침: {'배포본의 privacy.html' if privacy_html else privacy or '없음'}")
     print(f"  보안 머리말(CSP) 지문: {hashlib.sha256(policy.encode()).hexdigest()[:12]}")
     print("  올리는 곳이 Cloudflare Pages·Netlify 면 _headers 가 들어요. GitHub Pages 면 <meta> 만 들어요(server/DEPLOY.md).")
     if a.backend == "mock":
         print("  ※ 지금은 서버 없이 만든 배포본이에요. 학급 코드 로그인·순위표는 기기마다 따로 놀아요(다른 기기에서 안 보임).")
+    if a.backend == "supabase" and not privacy:
+        print("  ⚠ 개인정보 처리방침이 이어져 있지 않아요. 학생 기록을 서버에 두려면 처리방침을 누구나 볼 수 있게 올려야 해요(개인정보 보호법 제30조).\n"
+              "    server/privacy_template.html 을 채워 --privacy-file 로 넣거나, 학교 누리집에 올린 글의 주소를 --privacy-url 로 줘요(server/PRIVACY.md).")
+    if a.backend == "supabase" and not t_idle:
+        print("  ⚠ 선생님 저절로 나가기를 껐어요. 교실에서 함께 쓰는 컴퓨터라면 학급 관리 화면이 열린 채 남을 수 있어요(--teacher-idle-min 30 을 권해요).")
+    if a.backend == "supabase" and not idle:
+        print("  ⚠ 학생 저절로 나가기를 껐어요. 함께 쓰는 기기에서는 앞 사람 계정이 남을 수 있어요(--idle-min 20 을 권해요).")
 
 
 if __name__ == "__main__":

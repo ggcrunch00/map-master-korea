@@ -9,10 +9,11 @@
 //   · 비밀번호·토큰은 주소(URL)에 싣지 않고 늘 POST 본문으로만 보내요(주소는 기록에 남을 수 있어서).
 //   · 여기 들어가는 열쇠(anonKey)는 공개용 열쇠예요. 서버 관리 열쇠(service_role·secret)는 절대 넣지 않아요.
 //   · 학생 세션 토큰은 계정 정보(mmk.acct)에, 선생님 세션은 이 탭(sessionStorage)에만 둬요.
-//     '이 기기에서 로그인 유지'를 고른 선생님만 localStorage(mmk.tsess)에 둬요.
+//   · 선생님이 학급 관리를 한동안(js/config.js 의 teacherIdleMin 분, 기본 30) 쓰지 않으면 저절로 나가요.
+//     이 시간을 0 으로 꺼 둔 배포에서만 '이 기기에서 로그인 유지'(localStorage 의 mmk.tsess)를 고를 수 있어요.
 (() => {
   "use strict";
-  const TS = "mmk.tsess", TIMEOUT = 15000;
+  const TS = "mmk.tsess", TSEEN = "mmk.tseen", TIMEOUT = 15000;
   const parse = (v) => { try { return JSON.parse(v); } catch { return null; } };
 
   window.SupabaseBackend = function (cfg) {
@@ -61,6 +62,29 @@
       set(s) { try { sessionStorage.removeItem(TS); localStorage.removeItem(TS); (s.keep ? localStorage : sessionStorage).setItem(TS, JSON.stringify(s)); } catch {} },
       del() { try { sessionStorage.removeItem(TS); localStorage.removeItem(TS); } catch {} },
     };
+    // 한동안 학급 관리를 쓰지 않으면 저절로 나가기(함께 쓰는 교실 컴퓨터에 선생님 로그인이 남지 않게).
+    //   '쓴 때'는 선생님 일만 쳐요: 학급 관리 창을 누르거나 글자를 넣을 때(teacherTouch), 서버에 선생님 요청을 보낼 때.
+    //   게임을 하는 것은 치지 않아요(선생님 컴퓨터로 아이들이 게임을 하는 동안에도 시간은 흘러요).
+    const IDLE = (() => { const c = window.MMK_CONFIG || {}, n = c.teacherIdleMin == null ? 30 : +c.teacherIdleMin; return (Number.isFinite(n) && n > 0 ? Math.min(720, Math.max(1, n)) : 0) * 60000; })();
+    const seen = {
+      get() { try { return +sessionStorage.getItem(TSEEN) || 0; } catch { return 0; } },
+      set() { try { sessionStorage.setItem(TSEEN, String(Date.now())); } catch {} },
+      del() { try { sessionStorage.removeItem(TSEEN); } catch {} },
+    };
+    // 시간이 지났으면 이 기기의 세션을 지우고(서버 쪽 세션도 끊어 달라고 하고) 화면에 알림 → true
+    function idleOut() {
+      const s = IDLE ? ts.get() : null; if (!s) return false;
+      if (Date.now() - (seen.get() || s.since || 0) < IDLE) return false;
+      ts.del(); seen.del();
+      http("/auth/v1/logout?scope=local", {}, s.a).catch(() => {});
+      try { window.dispatchEvent(new CustomEvent("mmk:teacher-out", { detail: { why: "idle", min: IDLE / 60000 } })); } catch {}
+      return true;
+    }
+    if (IDLE && !window.__mmkTeacherIdle) {
+      window.__mmkTeacherIdle = true;
+      setInterval(idleOut, 20000);
+      document.addEventListener("visibilitychange", () => { if (!document.hidden) idleOut(); });
+    }
     const sessOf = (j, old) => ({ a: j.access_token, r: j.refresh_token, x: Date.now() + Math.max(60, +j.expires_in || 3600) * 1000, keep: !!(old && old.keep), since: (old && old.since) || Date.now() });
     const authSay = (res, j) => {
       const c = (j && (j.error_code || j.code)) || "";
@@ -78,8 +102,10 @@
     }
     // 선생님 토큰(1시간짜리). 끝나 가면 새로 받아요. 로그인한 지 30일이 지났으면 다시 로그인
     async function teacherToken(force) {
+      if (idleOut()) throw fail("auth", MSG().auth);
       let s = ts.get(); if (!s) throw fail("auth", MSG().auth);
       if (Date.now() - (s.since || 0) > 30 * 864e5) { ts.del(); throw fail("auth", MSG().auth); }
+      seen.set(); // 선생님 요청을 보내는 것도 '쓴 때'
       if (force || Date.now() > s.x - 60000) s = await (refreshing || (refreshing = refresh(s).finally(() => (refreshing = null))));
       return s.a;
     }
@@ -94,7 +120,8 @@
 
     return {
       id: "supabase", label: "서버",
-      caps: { teacherAuth: true, demo: false },
+      // teacherKeep: '이 기기에서 로그인 유지'를 고를 수 있는지(저절로 나가기를 꺼 둔 배포만). teacherIdleMin: 저절로 나가는 시간(분, 0 = 끔)
+      caps: { teacherAuth: true, demo: false, teacherKeep: !IDLE, teacherIdleMin: IDLE / 60000 },
 
       // ── 학생 ──
       async studentLogin(code, num, pin) {
@@ -126,6 +153,7 @@
 
       // ── 선생님 ──
       async teacher() {
+        idleOut();
         if (!ts.get()) return { signedIn: false };
         try { const r = await rpcT("mmk_teacher", {}); if (!r || !r.signedIn) { ts.del(); return { signedIn: false }; } return r; }
         catch (e) { if (e && e.code === "auth") { ts.del(); return { signedIn: false }; } throw e; }
@@ -137,20 +165,22 @@
         if (!res.ok) { let j = null; try { j = await res.json(); } catch {} throw authSay(res, j); }
         return { sent: true };
       },
-      // keep: 이 기기에서 로그인 유지(내 컴퓨터일 때만). 안 고르면 이 탭을 닫을 때 로그인이 풀려요
+      // keep: 이 기기에서 로그인 유지(내 컴퓨터일 때만, 저절로 나가기를 꺼 둔 배포에서만). 안 고르면 이 탭을 닫을 때 로그인이 풀려요
       async teacherVerify(email, otp, keep) {
         email = String(email || "").trim().toLowerCase(); otp = String(otp || "").trim();
         if (!/^\d{6,10}$/.test(otp)) throw fail("bad", "받은 숫자를 다시 살펴봐 주세요.");
         const res = await http("/auth/v1/verify", { email, token: otp, type: "email" });
         let j = null; try { j = await res.json(); } catch {}
         if (!res.ok || !j || !j.access_token) throw authSay(res, j);
-        ts.set(sessOf(j, { keep: !!keep }));
+        ts.set(sessOf(j, { keep: !!keep && !IDLE })); seen.set();
         const who = await this.teacher();
         if (!who.signedIn) throw fail("auth", MSG().auth);
         return { signedIn: true, verified: !!who.verified };
       },
-      async teacherSignOut() { const s = ts.get(); ts.del(); if (s) try { await http("/auth/v1/logout?scope=local", {}, s.a); } catch {} },
-      async teacherDelete() { await rpcT("mmk_teacher_delete", {}); ts.del(); },
+      // 학급 관리 창을 누르거나 글자를 넣을 때마다 화면(js/me.js)이 불러요: 쓴 때 적어 두기. 이미 시간이 지났으면 나가요
+      teacherTouch() { if (IDLE && ts.get() && !idleOut() && Date.now() - seen.get() > 3000) seen.set(); },
+      async teacherSignOut() { const s = ts.get(); ts.del(); seen.del(); if (s) try { await http("/auth/v1/logout?scope=local", {}, s.a); } catch {} },
+      async teacherDelete() { await rpcT("mmk_teacher_delete", {}); ts.del(); seen.del(); },
 
       async createClass(o) {
         o = o || {};

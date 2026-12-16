@@ -43,7 +43,8 @@ insert into mmk.cfg (k, v, note) values
   ('teacher_write_per_h', 200, '선생님 한 명이 1시간에 할 수 있는 만들기·고치기·비밀번호 새로 만들기'),
   ('bcrypt_cost', 8, '비밀번호 해시 세기(4자리 숫자라 세게 해도 큰 뜻이 없어 빠른 쪽으로. 진짜 방어는 잠금과 표 권한)'),
   ('keep_plays_days', 120, '올린 판 낱낱의 기록을 지우기까지(모은 숫자는 남음)'),
-  ('keep_class_days', 550, '만든 지 이만큼 지난 학급을 통째로 지움(한 학년도 + 여유). 0 이면 지우지 않음')
+  ('keep_class_days', 550, '만든 지 이만큼 지난 학급을 통째로 지움(한 학년도 + 여유). 0 이면 지우지 않음'),
+  ('keep_tlog_days', 400, '선생님 접속기록을 지우기까지(안전성 확보조치 기준 제8조: 1년 이상 보관. 365 보다 작게 하지 마세요)')
 on conflict (k) do nothing;
 create or replace function mmk.cfg(p_k text) returns int language sql stable set search_path = '' as $$ select v from mmk.cfg where k = p_k $$;
 
@@ -136,6 +137,18 @@ create table if not exists mmk.tried (
 
 -- 횟수 제한용 창(고정 창). k 예: 'lf:ip:1.2.3.4'. 오래된 줄은 mmk.cleanup() 이 지워요
 create table if not exists mmk.rate (k text not null, win timestamptz not null, n int not null default 0, primary key (k, win));
+
+-- 선생님 접속기록: 누가(uid·전자우편) · 언제(at) · 어디서(ip) · 누구의 정보를(code·num) · 무엇을 했는지(act).
+--   「개인정보의 안전성 확보조치 기준」 제8조(개인정보취급자의 접속기록 1년 이상 보관). keep_tlog_days 뒤에 mmk.cleanup() 이 지워요.
+--   선생님이 탈퇴해도 이 기록은 남아야 해서(누가 무엇을 지웠는지) 다른 표에 매달지 않고(외래 키 없음) 전자우편을 함께 적어 둬요.
+--   act: open(학급 관리 열기) · roster(학급 기록 보기) · class_create · class_update · students_add · pin_reset · pins_reset ·
+--        student_clear(한 번호 기록 지우기) · class_delete · teacher_delete(탈퇴)
+create table if not exists mmk.tlog (
+  id bigint generated always as identity primary key,
+  at timestamptz not null, uid uuid not null, email text not null default '', ip text not null default '',
+  act text not null, code text, num int);
+create index if not exists tlog_at on mmk.tlog (at);
+create index if not exists tlog_who on mmk.tlog (uid, act, at);
 
 -- 줄 단위 보안: 정책 없이 켜 두기(= API 역할은 표를 직접 못 봄)
 do $$ declare t text; begin

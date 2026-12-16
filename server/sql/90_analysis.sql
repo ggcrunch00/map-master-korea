@@ -2,7 +2,9 @@
 -- 시험 운영이 끝나면 이 숫자를 보고 경험치·레벨을 더 잘게 나눌지, 이야기·캐릭터·꾸미기를 넣을지 정해요.
 -- 쓰는 법: Supabase 대시보드 SQL Editor 에 한 덩어리씩(-- ■ 로 나눈 것) 붙여 넣고 돌려요. 아무것도 고치지 않아요.
 -- 지킬 것
---   · 여기서 나오는 것은 모두 '모은 숫자'예요. 학급 코드·번호까지 내려가 한 학생을 들여다보는 질의는 일부러 넣지 않았어요.
+--   · A~E(쓰임새 살피기)에서 나오는 것은 모두 '모은 숫자'예요. 학급 코드·번호까지 내려가 한 학생을 들여다보는 질의는 일부러 넣지 않았어요.
+--   · F~H(보안·접속기록 점검)는 장난과 잘못 쓰는 일을 찾는 것이라 학급 코드, 선생님 주소의 앞 두 글자, 지우기·비밀번호 새로 만들기의 대상 번호가 나와요.
+--     점검하는 데에만 쓰고, 경험치·레벨을 손보는 분석에는 쓰지 않아요(server/PRIVACY.md 4번).
 --   · 결과를 밖에 보일 때는 학교·학급 이름을 지우고, 학생 수가 적은(10명 미만) 칸은 합치거나 가려요.
 --   · 올린 판(mmk.plays)은 120일, 학급은 550일 뒤에 저절로 지워져요(server/sql/04_cron.sql). 긴 흐름을 보려면 그 전에 '모은 숫자'만 따로 적어 두세요.
 --   · 날짜는 모두 한국 날짜예요.
@@ -128,3 +130,18 @@ select code as 학급_코드, sum(bundle_bytes) / 1024 as 묶음_KB from mmk.stu
 select split_part(u.email, '@', 2) as 도메인, count(*) as 선생님, count(c.code) as 학급
 from mmk.teachers t join auth.users u on u.id = t.uid left join mmk.classes c on c.teacher = t.uid
 where not t.verified group by 1 order by 2 desc;
+
+-- ■ H1. 접속기록 점검(달마다): 선생님이 한 일의 수 — 지우기·비밀번호 새로 만들기가 유난히 많은 사람이 있는지
+--    「개인정보의 안전성 확보조치 기준」 제8조②의 '접속기록 점검'에 쓰는 표예요. 전자우편은 앞 두 글자만 보여요.
+select left(email, 2) || '…@' || split_part(email, '@', 2) as 선생님, count(*) filter (where act = 'open') as 열기, count(*) filter (where act = 'roster') as 학급_기록_보기,
+       count(*) filter (where act in ('pin_reset', 'pins_reset')) as 비밀번호_새로, count(*) filter (where act = 'student_clear') as 기록_지우기,
+       count(*) filter (where act in ('class_delete', 'teacher_delete')) as 학급_계정_지우기, count(distinct ip) as 접속한_주소_수, max(at) as 마지막
+  from mmk.tlog where at > mmk.now() - interval '31 days' group by uid, email order by 기록_지우기 desc, 비밀번호_새로 desc, 접속한_주소_수 desc limit 50;
+
+-- ■ H2. 접속기록 점검: 한밤(한국 시간 23시~5시)이나 여러 주소에서 한 지우기·비밀번호 새로 만들기(최근 31일)
+select at at time zone 'Asia/Seoul' as 때, left(email, 2) || '…@' || split_part(email, '@', 2) as 선생님, ip as 주소, act as 한_일, code as 학급, num as 번호
+  from mmk.tlog where at > mmk.now() - interval '31 days' and act in ('pin_reset', 'pins_reset', 'student_clear', 'class_delete', 'teacher_delete')
+   and (extract(hour from at at time zone 'Asia/Seoul') >= 23 or extract(hour from at at time zone 'Asia/Seoul') < 5) order by at desc limit 100;
+
+-- ■ H3. 접속기록이 얼마나 쌓였는지와 가장 오래된 날(keep_tlog_days 가 지난 것은 mmk.cleanup() 이 지워요)
+select count(*) as 줄, min(at) as 가장_오래된_것, pg_size_pretty(pg_total_relation_size('mmk.tlog')) as 크기 from mmk.tlog;

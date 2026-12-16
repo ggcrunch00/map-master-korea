@@ -176,8 +176,9 @@ Period = { kind: "week", from: "2026-12-14", to: "2026-12-20", left: 6, back: 0 
 ```
 teacher()                     → { signedIn, email?, verified?, mock? }
 teacherSignIn(email)          → { sent: true }                 // 전자우편으로 6자리 숫자 보냄
-teacherVerify(email, otp, keep?) → { signedIn: true, verified }   // keep: 이 기기에서 로그인 유지(안 고르면 창을 닫을 때 풀림)
+teacherVerify(email, otp, keep?) → { signedIn: true, verified }   // keep: 이 기기에서 로그인 유지(안 고르면 창을 닫을 때 풀림). caps.teacherKeep 이 false 면 무시
 teacherSignOut()              → void
+teacherTouch()                → void                           // 선생님 화면(학급 관리)을 쓰고 있다고 알림. 저절로 나가기 시계를 되돌림. 실제 서버만(동기 함수)
 teacherDelete()               → void                           // 탈퇴: 내 학급·학생 기록과 로그인 계정(전자우편)까지 서버에서 지움. 실제 서버만
 
 createClass({ school, grade, name, size, board }) → { cls: Class, pins: { 번호: "1234" } }
@@ -209,10 +210,23 @@ deleteClass(code)             → void                           // 학급·학�
 - 확인되지 않은 선생님(verified 아님)도 학급을 만들고 쓸 수 있지만, 그 학급은 **학교 순위(schools)에 들어가지 않고**
   같은 학교 다른 선생님 학급의 '우리 학교' 화면에도 나오지 않아요.
 - 남의 학급 코드로 부르면 `forbidden`(없는 코드도 똑같이 `forbidden` — 그 코드가 있는지 떠볼 수 없게), 로그인 안 했으면 `auth`.
+- **저절로 나가기(실제 서버).** 선생님이 학급 관리를 `teacherIdleMin` 분(`js/config.js`, 기본 30. 0 이면 끔) 동안 쓰지 않으면 백엔드가 이 기기의 로그인 정보를 지우고
+  서버에도 로그아웃을 알린 뒤 `window` 에 `mmk:teacher-out` 사건을 내요(`detail: { why: "idle", min }`). 그 뒤 선생님 함수는 `auth`.
+  - '쓴다'는 것은 선생님 함수를 부르거나, 선생님 화면 안에서 누르고 글자를 넣는 일(`teacherTouch()`)뿐이에요. 놀이를 하는 것은 치지 않아요.
+  - 마지막으로 쓴 때는 `sessionStorage` 의 `mmk.tseen` 에 적어요. 화면은 20초마다, 그리고 탭으로 돌아올 때 살펴요.
+  - 저절로 나가기가 켜져 있으면 `caps.teacherKeep` 이 false 라 화면이 "로그인 유지"를 보여 주지 않아요.
+- **접속기록(실제 서버).** 선생님 함수는 한 일을 서버의 `mmk.tlog` 에 적어요(누가·언제·어느 인터넷 주소에서·무슨 일을·어느 학급 몇 번에게).
+  적는 일: `open`(선생님 화면 열기, 30분에 한 번) · `roster`(학급 기록 보기, 같은 학급·주소는 10분에 한 번) · `class_create` · `class_update` · `students_add` ·
+  `pin_reset` · `pins_reset` · `student_clear` · `class_delete` · `teacher_delete`. 거절된 요청(`auth`·`forbidden`·`limit`·`invalid`)은 적지 않아요.
+  400일 뒤 지워지고(`keep_tlog_days`, 365일보다 짧게는 안 됨) 선생님이 탈퇴해도 남아요. 화면으로는 돌려주지 않아요(운영자가 SQL 로 점검. server/sql/90_analysis.sql 의 H1~H3).
 - 선생님 확인(verified): 운영자가 정해 둔 도메인(예: 교육청 전자우편)으로 들어오면 저절로, 그 밖에는 운영자가 손으로 확인해요(server/DEPLOY.md).
   운영자가 멈춰 둔(hold) 선생님은 도메인이 맞아도 확인되지 않아요(이상한 학급을 학교 순위에서 빼 둘 때. server/SECURITY.md).
 
+## 백엔드마다 다른 것(caps)
+- 시험용: `caps: { teacherAuth: false, demo: true }` — 화면이 선생님 로그인 칸을 감추고, 순위표에 '예시 자료' 단추를 보여 줘요.
+- 실제 서버: `caps: { teacherAuth: true, demo: false, teacherKeep, teacherIdleMin }` — `teacherIdleMin` 은 저절로 나가기까지의 분(0 이면 끔),
+  `teacherKeep` 은 "로그인 유지"를 고를 수 있는지(저절로 나가기를 끈 배포에서만 true).
+
 ## 시험용(Mock)만의 것
-- `caps: { teacherAuth: false, demo: true }` — 화면이 선생님 로그인 칸을 감추고, 순위표에 '예시 자료' 단추를 보여 줘요.
 - `demoBoard(on)` — 순위표 화면을 미리 볼 수 있게 **가짜 학교·학급 예시**를 섞어 줌(이름에 '예시'가 붙고 실제 학교 이름은 쓰지 않음). 실제 서버에는 없음.
 - 보안은 없어요: 자료가 이 기기의 localStorage 에 있어 누구나 볼 수 있어요. 흐름을 미리 보는 용도.

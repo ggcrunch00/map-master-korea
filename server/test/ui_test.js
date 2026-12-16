@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // 서버 연결 화면 점검(로컬): 진짜 화면에서 js/backend-supabase.js 를 거쳐 흉내 서버(server/test/shim.js) + 로컬 PostgreSQL 까지 끝에서 끝으로.
 //   선생님 로그인(전자우편으로 받은 숫자) → 학교 골라 학급 만들기 → 비밀번호 카드 → 학생 로그인(틀리면 남은 횟수·잠김)
-//   → 한 판 → 서버에 올라갔는지 → 순위표 → 다시 열어도 이어지는지 → 세션이 끝나면 손님으로 → 선생님 토큰 새로 받기 → 탈퇴
+//   → 한 판 → 서버에 올라갔는지 → 순위표 → 다시 열어도 이어지는지 → 세션이 끝나면 손님으로 → 선생님 토큰 새로 받기
+//   → 선생님이 학급 관리를 한동안 안 쓰면 저절로 나가는지 → 탈퇴(접속기록은 남는지) → 저절로 나가기를 끈 배포의 '로그인 유지'
 // 쓰기: server/test/run.sh 가 불러요.  node server/test/ui_test.js <사진 폴더> [390|1280]
 const { chromium } = require('playwright');
 const PORT = process.env.MMK_PORT || 8140, SERVER = process.env.MMK_SERVER || 'http://127.0.0.1:8150', KEY = process.env.MMK_KEY || 'sb_publishable_local_test_key';
@@ -25,9 +26,10 @@ const one = async (s) => { const r = await post('/_test/sql', { sql: `select to_
   await p.click('#meBtn'); await p.waitForTimeout(400); await p.click('#acctBtn'); await p.waitForTimeout(400); await p.click('#acctBody [data-v="teacher"]'); await p.waitForTimeout(700);
   ok(!!(await p.$('#tMail')) && !(await p.$('#clsForm')), '로그인 전에는 학급 화면 대신 전자우편 칸'); await shot('signin');
   await p.fill('#tMail', 'not-an-email'); await p.evaluate(() => document.querySelector('#tForm').requestSubmit()); await p.waitForTimeout(300);
-  const mail = 'ui-test@school.test';
+  const mail = 'ui-test@school.test', otpAt = Date.now();
   await p.fill('#tMail', mail); await p.click('#tForm .go'); await p.waitForTimeout(700);
   ok(!!(await p.$('#tOtp')), '숫자 넣는 칸으로 넘어감'); await shot('otp');
+  ok(!(await p.$('#tKeep')) && /30분 동안 쓰지 않거나/.test(await p.textContent('#acctBody')), "저절로 나가기가 켜진 배포: '로그인 유지' 칸이 없고 30분 안내가 보임");
   await p.fill('#tOtp', '000000'); await p.click('#tForm .go'); await p.waitForTimeout(600);
   ok(/맞지 않거나/.test(await p.textContent('#tMsg')), '틀린 숫자 안내', await p.textContent('#tMsg'));
   const code = (await (await fetch(SERVER + '/_test/otp?email=' + encodeURIComponent(mail))).json()).code;
@@ -106,14 +108,63 @@ const one = async (s) => { const r = await post('/_test/sql', { sql: `select to_
   NOW += 12 * 3600e3 + 5000; await post('/_test/now', { ms: NOW });
   const ex = await p.evaluate(async () => { store.set('prog', Object.assign(PROG.load(), { xp: 1 })); await new Promise((r) => setTimeout(r, 2600)); return { me: ACCOUNT.me, acct: localStorage.getItem('mmk.acct') }; });
   ok(!ex.me && !ex.acct, '세션이 끝나면 저절로 손님으로', ex);
+  // ── 선생님: 학급 관리를 한동안(기본 30분) 쓰지 않으면 저절로 나감 ──
+  await p.evaluate(() => ME.openLogin('teacher')); await p.waitForTimeout(1000);
+  const oldTok = await p.evaluate(() => JSON.parse(sessionStorage.getItem('mmk.tsess')).a);
+  const rest = (min) => p.evaluate((m) => { sessionStorage.setItem('mmk.tseen', String(Date.now() - m * 60000)); document.dispatchEvent(new Event('visibilitychange')); }, min);
+  const callT = (tok) => fetch(SERVER + '/rest/v1/rpc/mmk_classes', { method: 'POST', headers: { apikey: KEY, authorization: 'Bearer ' + tok, 'content-type': 'application/json' }, body: '{}' }).then((r) => r.status);
+  await rest(29); await p.waitForTimeout(500);
+  ok(!!(await p.$('#tOut')) && await p.evaluate(() => !!sessionStorage.getItem('mmk.tsess')) && (await callT(oldTok)) === 200, '29분 쉰 뒤에는 그대로 들어와 있음');
+  await p.click('.t-who'); await p.waitForTimeout(200);
+  ok(await p.evaluate(() => Date.now() - +sessionStorage.getItem('mmk.tseen') < 5000), "학급 관리 창을 만지면 '쓴 때'가 새로 적힘");
+  await rest(29); await p.goto('about:blank'); await p.goto(URL + '#find?atlas=korea&lv=1'); await p.waitForTimeout(2200); await p.click('#goBtn'); await p.waitForTimeout(500);
+  await p.mouse.click(300, 300); await p.keyboard.press('Tab'); await p.waitForTimeout(300);
+  ok(await p.evaluate(() => Date.now() - +sessionStorage.getItem('mmk.tseen') > 28 * 60000), "게임을 하는 것은 선생님이 '쓴 때'로 치지 않음");
+  await p.evaluate(() => finish(true)); await p.waitForTimeout(600); await p.evaluate(() => goHome()); await p.waitForTimeout(600);
+  await p.evaluate(() => ME.openLogin('teacher')); await p.waitForTimeout(1000);
+  ok(!!(await p.$('#tOut')), '아직 30분이 안 됐으면 학급 관리가 열림');
+  await p.click(`.cls[data-c="${pins.code}"] [data-act="roster"]`); await p.waitForTimeout(900);
+  await rest(31); await p.waitForTimeout(900); await shot('idle');
+  const idle = await p.evaluate(async () => ({ form: !!document.querySelector('#tMail'), note: (document.querySelector('.t-idle') || {}).textContent || '', roster: !!document.querySelector('#clsView table'), toast: (document.querySelector('.ach-toast') || {}).textContent || '',
+    sess: sessionStorage.getItem('mmk.tsess') || localStorage.getItem('mmk.tsess'), seen: sessionStorage.getItem('mmk.tseen'), call: await ACCOUNT.backend.classes().then(() => 'ok', (e) => e.code), who: (await ACCOUNT.backend.teacher()).signedIn }));
+  ok(idle.form && /30분 동안 쓰지 않아/.test(idle.note) && !idle.roster && /로그인이 풀렸어요/.test(idle.toast) && !idle.sess && !idle.seen && idle.call === 'auth' && idle.who === false, '31분 쉬면 저절로 나가고, 떠 있던 학급 기록이 로그인 칸으로 바뀜', idle);
+  ok((await callT(oldTok)) === 401, '저절로 나갈 때 서버 쪽 세션도 끊김(옛 토큰으로 못 부름)');
+  await p.waitForTimeout(Math.max(0, 61500 - (Date.now() - otpAt))); // 흉내 서버도 같은 주소로는 1분에 한 번만 숫자를 보내요
+  await p.fill('#tMail', mail); await p.click('#tForm .go'); await p.waitForTimeout(700);
+  ok(!(await p.$('.t-idle')), '숫자 넣는 칸에서는 저절로 나갔다는 안내를 접음');
+  await p.fill('#tOtp', (await (await fetch(SERVER + '/_test/otp?email=' + encodeURIComponent(mail))).json()).code); await p.click('#tForm .go'); await p.waitForTimeout(1200);
+  ok(!!(await p.$('#tOut')) && await p.evaluate(() => Date.now() - +sessionStorage.getItem('mmk.tseen') < 5000), '다시 로그인하면 학급 관리로');
+  await p.evaluate(() => document.querySelectorAll('dialog[open]').forEach((d) => d.close()));
   // ── 선생님 나가기·탈퇴 ──
   await p.evaluate(() => ME.openLogin('teacher')); await p.waitForTimeout(1000);
+  ok(!(await p.$('.t-idle')), '다시 들어온 뒤에는 저절로 나갔다는 안내가 없음');
   const out = await p.evaluate(() => ({ del: !!document.querySelector('#tDel'), out: !!document.querySelector('#tOut') }));
   ok(out.del && out.out, '선생님 화면에 나가기·계정 지우기', out);
   await p.click('#tDel'); await p.waitForTimeout(1500);
   const gone = await one(`select jsonb_build_array((select count(*) from mmk.classes), (select count(*) from mmk.students), (select count(*) from mmk.plays), (select count(*) from mmk.teachers), (select count(*) from auth.users where email = '${mail}'))`);
   ok(JSON.stringify(gone) === '[0,0,0,0,0]' && !!(await p.$('#tMail')), '탈퇴: 서버에서 학급·학생·판·계정이 모두 지워지고 로그인 칸으로', gone); await shot('left');
   ok(await p.evaluate(() => !sessionStorage.getItem('mmk.tsess') && !localStorage.getItem('mmk.tsess')), '이 기기의 선생님 세션도 지워짐');
+  const tl = await one(`select jsonb_build_object('acts', (select jsonb_agg(distinct act) from mmk.tlog where email = '${mail}'), 'wipe', (select jsonb_agg(jsonb_build_array(code, num)) from mmk.tlog where email = '${mail}' and act = 'student_clear'), 'left', (select count(*) from mmk.tlog where email = '${mail}' and act = 'teacher_delete'))`);
+  ok(['open', 'class_create', 'roster', 'student_clear', 'teacher_delete'].every((a) => tl.acts.includes(a)) && JSON.stringify(tl.wipe) === JSON.stringify([[pins.code, 1]]) && tl.left === 1, '접속기록: 화면에서 한 일이 서버에 적히고 탈퇴 뒤에도 남음', tl);
+
+  // ── 저절로 나가기를 끈 배포(teacherIdleMin 0): '로그인 유지'를 고를 수 있고, 쉬어도 나가지 않음 ──
+  const c2 = await b.newContext({ viewport: { width: 1280, height: 800 } }), q = await c2.newPage();
+  q.on('pageerror', e => errs.push(e.message));
+  await q.route('**/js/config.js', (r) => r.fulfill({ contentType: 'text/javascript', body: `window.MMK_CONFIG = { backend: "supabase", supabase: { url: ${JSON.stringify(SERVER)}, anonKey: ${JSON.stringify(KEY)} }, testUntil: "2027-02-28", bgm: { on: false, vol: 0.3 }, idleLogoutMin: 20, teacherIdleMin: 0, privacyUrl: "https://school.example/privacy" };` }));
+  await q.goto(URL); await q.waitForTimeout(1800); await q.evaluate(() => ME.openLogin('teacher')); await q.waitForTimeout(800);
+  const pv = await q.evaluate(() => { const a = document.querySelector('#acctBody .pv-link'); return a && [a.getAttribute('href'), a.target, a.rel, a.textContent.trim()]; });
+  ok(JSON.stringify(pv) === JSON.stringify(['https://school.example/privacy', '_blank', 'noopener noreferrer', '개인정보 처리방침']), '처리방침 주소를 넣은 배포: 선생님 로그인 칸에 이어지는 글자', pv);
+  const mail2 = 'keep-test@school.test';
+  await q.fill('#tMail', mail2); await q.click('#tForm .go'); await q.waitForTimeout(700);
+  ok(!!(await q.$('#tKeep')) && !/분 동안 쓰지 않거나/.test(await q.textContent('#acctBody')), "저절로 나가기를 끈 배포: '로그인 유지' 칸이 보임");
+  await q.check('#tKeep'); await q.fill('#tOtp', (await (await fetch(SERVER + '/_test/otp?email=' + encodeURIComponent(mail2))).json()).code); await q.click('#tForm .go'); await q.waitForTimeout(1200);
+  const kept = await q.evaluate(() => { sessionStorage.setItem('mmk.tseen', String(Date.now() - 600 * 60000)); document.dispatchEvent(new Event('visibilitychange')); return [!!sessionStorage.getItem('mmk.tsess'), !!localStorage.getItem('mmk.tsess'), !!document.querySelector('#tOut')]; });
+  ok(!kept[0] && kept[1] && kept[2], "'로그인 유지'를 고르면 이 기기에 두고, 오래 쉬어도 나가지 않음", kept);
+  await q.click('#acctBody [data-v="student"]'); await q.waitForTimeout(300);
+  ok(await q.evaluate(() => { const a = document.querySelector('#acctBody .pv-link'); return !!a && a.getAttribute('href') === 'https://school.example/privacy'; }), '학생 로그인 칸에도 처리방침 글자');
+  await q.evaluate(() => { document.querySelectorAll('dialog[open]').forEach((d) => d.close()); ME.openMe(); }); await q.waitForTimeout(400);
+  ok(await q.evaluate(() => !!document.querySelector('#meBody .pv-link')), "'내 기록' 창에도 처리방침 글자"); if (OUT) await q.screenshot({ path: `${OUT}/srv_privacy_${W}.png` });
+  await q.evaluate(() => ACCOUNT.backend.teacherDelete()); await c2.close();
 
   console.log(bad.length ? '어긋남 ' + bad.length + '건' : '어긋남: 없음');
   console.log('오류:', errs.length ? errs.join('\n') : '없음');

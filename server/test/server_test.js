@@ -48,6 +48,7 @@ const play = (o) => Object.assign({ id: "server-test-" + String(++seq).padStart(
     eq(`${role}: 속 함수를 직접 못 부름`, await sql("select mmk.login('AAAAAA', 1, '1234')", role), { err: "42501" });
     eq(`${role}: 조절값을 못 봄`, await sql("select mmk.cfg('session_h')", role), { err: "42501" });
     eq(`${role}: 치우기 함수를 못 부름`, await sql("select mmk.cleanup()", role), { err: "42501" });
+    eq(`${role}: 선생님 접속기록을 못 보고 못 적음`, [await sql("select count(*) from mmk.tlog", role), await sql("select mmk.tlog_add('00000000-0000-0000-0000-000000000000', 'open')", role)], [{ err: "42501" }, { err: "42501" }]);
     eq(`${role}: auth.users 를 못 봄`, await sql("select count(*) from auth.users", role), { err: "42501" });
   }
   eq("anon: 선생님 함수는 못 부름(권한 없음)", (await rpc("mmk_classes", {})).http, 401);
@@ -251,6 +252,28 @@ const play = (o) => Object.assign({ id: "server-test-" + String(++seq).padStart(
   eq("기록 지우기: 학급 기록에서도 빈 번호로", (await rpc("mmk_roster", { code: c }, t1)).ok[0], { num: 1, prog: null, last: null, locked: false });
   A.pins[1] = cl.pin;
 
+  // ── 바-3. 선생님 접속기록(누가·언제·어디서·누구의 정보를·무엇을) ──
+  const t4 = await teacher("log@school.test"), lgA = { ...t4, ip: "198.51.100.7" }, lgB = { ...t4, ip: "198.51.100.8" };
+  const logOf = () => one(`select coalesce(jsonb_agg(jsonb_build_array(act, code, num, ip, email) order by id), '[]'::jsonb) from mmk.tlog where email = 'log@school.test'`);
+  await rpc("mmk_teacher", {}, lgA); await rpc("mmk_teacher", {}, lgA); await rpc("mmk_classes", {}, lgA);
+  eq("접속기록: 학급 관리 열기는 30분에 한 줄, 학급 목록 보기는 적지 않음", await logOf(), [["open", null, null, "198.51.100.7", "log@school.test"]]);
+  const L = (await mk(lgA, { name: "7" })).ok, lc = L.cls.code;
+  await rpc("mmk_roster", { code: lc }, lgA); await rpc("mmk_roster", { code: lc }, lgA); await rpc("mmk_roster", { code: c }, lgA); // 남의 학급은 거절 → 안 적힘
+  await rpc("mmk_class_update", { code: lc, patch: { name: "8" } }, lgA); await rpc("mmk_students_add", { code: lc, n: 1 }, lgA);
+  await rpc("mmk_pin_reset", { code: lc, num: 2 }, lgA); await rpc("mmk_pin_reset", { code: lc, num: 9 }, lgA); // 없는 번호는 거절 → 안 적힘
+  await rpc("mmk_pins_reset", { code: lc }, lgA); await rpc("mmk_student_clear", { code: lc, num: 3 }, lgA);
+  eq("접속기록: 한 일마다 학급·번호와 함께(거절된 것은 안 적힘, 같은 학급 기록 보기는 10분에 한 줄)", (await logOf()).slice(1).map((r) => r.slice(0, 3)),
+    [["class_create", lc, null], ["roster", lc, null], ["class_update", lc, null], ["students_add", lc, null], ["pin_reset", lc, 2], ["pins_reset", lc, null], ["student_clear", lc, 3]]);
+  await rpc("mmk_teacher", {}, lgB); await rpc("mmk_roster", { code: lc }, lgB);
+  eq("접속기록: 다른 주소에서 오면 따로 한 줄", (await logOf()).slice(-2).map((r) => [r[0], r[3]]), [["open", "198.51.100.8"], ["roster", "198.51.100.8"]]);
+  await tick(1801); await rpc("mmk_teacher", {}, lgA); await rpc("mmk_roster", { code: lc }, lgA);
+  eq("접속기록: 시간이 지나면 다시 한 줄", (await logOf()).slice(-2).map((r) => [r[0], r[3]]), [["open", "198.51.100.7"], ["roster", "198.51.100.7"]]);
+  eq("접속기록: 로그인하지 않은 사람·학생이 부른 것은 없음", await one("select count(*) from mmk.tlog where uid not in (select id from auth.users)"), 0);
+  const nLog = (await logOf()).length;
+  eq("접속기록: 학급 지우기·탈퇴도 적히고, 계정이 사라져도 기록은 남음", [E(await rpc("mmk_class_delete", { code: lc }, lgA)), E(await rpc("mmk_class_delete", { code: lc }, lgA)), (await rpc("mmk_teacher_delete", {}, lgA)).ok, (await logOf()).slice(nLog).map((r) => r.slice(0, 2)),
+    await one("select count(*) from auth.users where email = 'log@school.test'")], ["ok", "ok", { account: true }, [["class_delete", lc], ["teacher_delete", null]], 0]);
+  const tlogAll = await one("select count(*) from mmk.tlog");
+
   // ── 사. 선생님 탈퇴·학급 지우기·치우기 ──
   const t3 = await teacher("park@school.test"), Z = (await mk(t3, { name: "9" })).ok, tz = (await login(Z.cls.code, 1, Z.pins[1])).ok.token; await send({ game: "zz" }, tz); await seqOf(Z.cls.code, 2, 2);
   const cnt = (code) => one(`select jsonb_build_array((select count(*) from mmk.classes where code = '${code}'), (select count(*) from mmk.students where code = '${code}'), (select count(*) from mmk.sessions where code = '${code}'), (select count(*) from mmk.plays where code = '${code}'), (select count(*) from mmk.days where code = '${code}'), (select count(*) from mmk.login_fail where code = '${code}'))`);
@@ -263,7 +286,11 @@ const play = (o) => Object.assign({ id: "server-test-" + String(++seq).padStart(
   eq("3일 뒤 치우기: 끝난 세션·횟수 창·옛 잠금 기록이 지워짐(판·학급은 그대로)", [await one("select count(*) from mmk.sessions"), await one("select count(*) from mmk.rate"), await one("select count(*) from mmk.login_fail"), cl1.plays, cl1.classes, await one("select jsonb_build_array((select count(*) from mmk.plays), (select count(*) from mmk.days), (select count(*) from mmk.classes))")], [0, 0, 0, 0, 0, before]);
   await tick(120 * 86400); const cl2 = await one("select mmk.cleanup()");
   eq("120일 뒤: 판 낱낱은 지워지고 모은 숫자는 남음", [cl2.plays, await one("select count(*) from mmk.plays"), await one("select count(*) from mmk.days")], [before[0], 0, before[1]]);
-  await tick(440 * 86400); const cl3 = await one("select mmk.cleanup()");
+  eq("접속기록은 123일 뒤에도 그대로(1년 이상 보관)", [cl1.tlog, cl2.tlog, (await one("select count(*) from mmk.tlog")) >= tlogAll], [0, 0, true]);
+  await cfg("keep_tlog_days", 30); await tick(200 * 86400); const cl2b = await one("select mmk.cleanup()");
+  eq("조절값을 365일보다 작게 줄여도 1년 안에는 지우지 않음", [cl2b.tlog, (await one("select count(*) from mmk.tlog")) >= tlogAll], [0, true]);
+  await cfg("keep_tlog_days", 400); await tick(240 * 86400); const cl3 = await one("select mmk.cleanup()");
+  eq("400일이 지난 접속기록은 지워짐", [cl3.tlog >= tlogAll, await one("select count(*) from mmk.tlog where at < mmk.now() - interval '400 days'")], [true, 0]);
   eq("550일이 지난 학급은 통째로 지워짐(선생님 계정은 남음)", [cl3.classes, await one("select count(*) from mmk.classes"), await one("select count(*) from mmk.students"), await one("select count(*) from mmk.days"), await one("select count(*) from mmk.teachers")], [before[2], 0, 0, 0, 2]);
 
   console.log(`살핀 것 ${checks}가지`);

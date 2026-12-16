@@ -417,10 +417,20 @@ begin
     returning * into t;
   return t;
 end $$;
+-- 접속기록 한 줄(mmk.tlog). p_quiet_s: 같은 선생님이 같은 일을 같은 학급·같은 주소에서 이 시간(초) 안에 또 하면 적지 않음(자주 불리는 '열기'·'보기'가 표를 채우지 않게)
+create or replace function mmk.tlog_add(p_uid uuid, p_act text, p_code text default null, p_num int default null, p_quiet_s int default 0) returns void language plpgsql volatile set search_path = '' as $$
+declare v_now timestamptz := mmk.now(); v_ip text := mmk.ip();
+begin
+  if p_quiet_s > 0 and exists (select 1 from mmk.tlog l where l.uid = p_uid and l.act = p_act and l.at > v_now - make_interval(secs => p_quiet_s)
+      and l.code is not distinct from p_code and l.ip = v_ip) then return; end if;
+  insert into mmk.tlog (at, uid, email, ip, act, code, num)
+    values (v_now, p_uid, coalesce((select lower(u.email) from auth.users u where u.id = p_uid), ''), v_ip, p_act, p_code, p_num);
+end $$;
 create or replace function mmk.teacher() returns jsonb language plpgsql volatile set search_path = '' as $$
 declare t mmk.teachers := mmk.me_teacher();
 begin
   if t.uid is null then return mmk.ok(jsonb_build_object('signedIn', false)); end if;
+  perform mmk.tlog_add(t.uid, 'open', null, null, 1800); -- 학급 관리 열기(30분에 한 줄)
   return mmk.ok(jsonb_build_object('signedIn', true, 'email', (select u.email from auth.users u where u.id = t.uid), 'verified', t.verified));
 end $$;
 
@@ -460,6 +470,7 @@ begin
   for i in 1 .. p_size loop
     v_pin := mmk.new_pin(); insert into mmk.students (code, num, pin_hash) values (v_code, i, mmk.pin_hash(v_pin)); v_pins := v_pins || jsonb_build_object(i::text, v_pin);
   end loop;
+  perform mmk.tlog_add(t.uid, 'class_create', v_code);
   return mmk.ok(jsonb_build_object('cls', mmk.cls_json(c), 'pins', v_pins));
 end $$;
 
@@ -492,6 +503,7 @@ begin
   end if;
   update mmk.classes k set grade = c.grade, name = c.name, board = c.board, school_id = c.school_id, school_name = c.school_name,
     school_sido = c.school_sido, school_sgg = c.school_sgg, school_custom = c.school_custom where k.code = c.code;
+  perform mmk.tlog_add(t.uid, 'class_update', c.code);
   return mmk.ok(mmk.cls_json(c));
 end $$;
 
@@ -507,6 +519,7 @@ begin
     delete from mmk.login_fail where code = c.code and num = i;
   end loop;
   update mmk.classes k set size = c.size + p_n where k.code = c.code returning * into c;
+  perform mmk.tlog_add(t.uid, 'students_add', c.code);
   return mmk.ok(jsonb_build_object('cls', mmk.cls_json(c), 'pins', v_pins));
 end $$;
 
@@ -517,6 +530,7 @@ begin
   if t.uid is null then return mmk.err('auth'); end if;
   c := mmk.own(t.uid, p_code); if c.code is null then return mmk.err('forbidden'); end if;
   if mmk.hit('tr:' || t.uid, 3600, mmk.cfg('teacher_read_per_h')) then return mmk.err('limit'); end if;
+  perform mmk.tlog_add(t.uid, 'roster', c.code, null, 600); -- 학급 기록 보기(같은 학급은 10분에 한 줄)
   return mmk.ok(coalesce((select jsonb_agg(jsonb_build_object('num', s.num, 'prog', case when jsonb_typeof(s.bundle->'prog') = 'object' then s.bundle->'prog' end,
       'last', to_char(s.last_day, 'YYYY-MM-DD'),
       'locked', exists (select 1 from mmk.login_fail f where f.code = s.code and f.num = s.num and f.until > v_now)) order by s.num)
@@ -534,6 +548,7 @@ begin
   update mmk.students set pin_hash = mmk.pin_hash(v_pin) where code = c.code and num = p_num;
   delete from mmk.sessions where code = c.code and num = p_num;   -- 그 번호로 들어와 있던 기기는 나가짐
   delete from mmk.login_fail where code = c.code and num = p_num; -- 잠금도 풀림
+  perform mmk.tlog_add(t.uid, 'pin_reset', c.code, p_num);
   return mmk.ok(jsonb_build_object('pin', v_pin));
 end $$;
 create or replace function mmk.pins_reset(p_code text) returns jsonb language plpgsql volatile set search_path = '' as $$
@@ -546,6 +561,7 @@ begin
     v_pin := mmk.new_pin(); update mmk.students set pin_hash = mmk.pin_hash(v_pin) where code = c.code and num = i; v_pins := v_pins || jsonb_build_object(i::text, v_pin);
   end loop;
   delete from mmk.sessions where code = c.code; delete from mmk.login_fail where code = c.code;
+  perform mmk.tlog_add(t.uid, 'pins_reset', c.code);
   return mmk.ok(jsonb_build_object('pins', v_pins));
 end $$;
 -- 내 학급이 아니거나 없는 코드면 아무 일도 하지 않고 똑같이 대답해요(그 코드가 있는지 떠볼 수 없게)
@@ -568,6 +584,7 @@ begin
   update mmk.students set pin_hash = mmk.pin_hash(v_pin), bundle = null, bundle_at = null, bundle_bytes = 0, last_day = null, kg = '{}', ku = '{}', wg = '{}', wu = '{}',
       gen = gen + 1 -- 기기에 남은 옛 사본·못 올린 판을 화면이 버리게(js/account.js 의 login)
     where code = c.code and num = p_num;
+  perform mmk.tlog_add(t.uid, 'student_clear', c.code, p_num);
   return mmk.ok(jsonb_build_object('pin', v_pin));
 end $$;
 
@@ -578,6 +595,7 @@ begin
   c := mmk.own(t.uid, p_code); if c.code is null then return mmk.ok(null); end if;
   delete from mmk.classes where code = c.code; -- 학생·세션·기록·올린 판이 함께 지워져요(on delete cascade)
   delete from mmk.login_fail where code = c.code;
+  perform mmk.tlog_add(t.uid, 'class_delete', c.code);
   return mmk.ok(null);
 end $$;
 -- 선생님 탈퇴: 내 학급과 그 안의 모든 기록, 그리고 로그인 계정(전자우편)까지 지움
@@ -585,6 +603,7 @@ create or replace function mmk.teacher_delete() returns jsonb language plpgsql v
 declare t mmk.teachers := mmk.me_teacher(); v_acct boolean := true;
 begin
   if t.uid is null then return mmk.err('auth'); end if;
+  perform mmk.tlog_add(t.uid, 'teacher_delete'); -- 계정을 지우기 전에 적어요(전자우편을 함께 남기려고). 이 기록은 계정이 사라져도 keep_tlog_days 동안 남아요
   delete from mmk.login_fail f where f.code in (select code from mmk.classes where teacher = t.uid);
   delete from mmk.teachers where uid = t.uid;
   begin delete from auth.users where id = t.uid; -- 권한이 없는 환경이면 학급·기록만 지워지고, 계정은 운영자가 관리 화면에서 지워요

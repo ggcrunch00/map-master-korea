@@ -5,7 +5,8 @@
 //   - 막는지: 문서 안 스크립트·누름 처리기·eval·바깥 스크립트·바깥 그림·바깥으로 보내기가 실제로 막히는지
 //   - 안 깨지는지: 첫 화면 → 한 판 → 결과 → 내 기록 → 선생님 학급 만들기(학교 찾기) → 순위표 → 세계·읍면동 지도 → 배경음, 보안 머리말에 걸리는 것 0건
 //   - 틀: 남의 페이지 틀 안에서는 브라우저가 막고(머리말), 머리말을 못 정하는 곳(GitHub Pages 흉내)에서도 스크립트가 가리는지
-// 쓰기: node tests/deploy_test.js [사진 폴더]     (다른 서버를 켤 필요 없음. 포트 8145~8147 을 잠깐 씀)
+//   - 처리방침: 덜 채운 글·스크립트가 든 글을 거절하는지, 채운 글이 privacy.html 로 들어가 로그인 창에 이어지는지, 그 글이 바깥으로 아무것도 부르지 않는지
+// 쓰기: node tests/deploy_test.js [사진 폴더]     (다른 서버를 켤 필요 없음. 포트 8145~8148 을 잠깐 씀)
 // 배포본을 기존 시험으로 더 깊이 보려면: node tests/serve_dist.js <배포본> 8145 를 켜 두고  MMK_PORT=8145 node tests/play_test.js …
 const { chromium } = require("playwright");
 const { spawnSync } = require("child_process");
@@ -35,6 +36,27 @@ const bad = [], ok = (c, m, info) => { if (!c) { bad.push(m); console.log("  ✗
   const sbCfg = fs.readFileSync(path.join(sb.out, "js", "config.js"), "utf8"), sbHd = fs.readFileSync(path.join(sb.out, "_headers"), "utf8");
   ok(/"backend": "supabase"/.test(sbCfg) && sbCfg.includes('"url": "https://abc.supabase.co"') && sbCfg.includes("sb_publishable_abc123"), "서버 설정이 배포본에 들어감");
   ok(/connect-src 'self' https:\/\/abc\.supabase\.co;/.test(sbHd) && fs.readFileSync(path.join(sb.out, "index.html"), "utf8").includes("connect-src 'self' https://abc.supabase.co;"), "자료를 주고받는 곳이 우리 서버 하나로 묶임");
+
+  // ── 1-2. 개인정보 처리방침·선생님 저절로 나가기 옵션 ──
+  ok(/"teacherIdleMin": 30/.test(sbCfg) && /"privacyUrl": ""/.test(sbCfg) && /⚠ 개인정보 처리방침이 이어져 있지 않아요/.test(sb.text) && !/선생님 저절로 나가기를 껐어요/.test(sb.text), "서버 배포본: 선생님 저절로 나가기 30분이 기본, 처리방침이 없으면 크게 알림", sb.text.slice(-500));
+  const t0 = build("t0", [...S, "sb_publishable_abc123", "--teacher-idle-min", "0", "--privacy-url", "https://school.example/privacy"]), t0Cfg = t0.code === 0 ? fs.readFileSync(path.join(t0.out, "js", "config.js"), "utf8") : "";
+  ok(t0.code === 0 && /"teacherIdleMin": 0/.test(t0Cfg) && /"privacyUrl": "https:\/\/school\.example\/privacy"/.test(t0Cfg) && /선생님 저절로 나가기를 껐어요/.test(t0.text) && !/처리방침이 이어져 있지 않아요/.test(t0.text), "옵션: 선생님 저절로 나가기 끔(알림)·처리방침 주소", t0.text.slice(-400));
+  const tpl = fs.readFileSync(path.join(ROOT, "server", "privacy_template.html"), "utf8"), filled = tpl.replace(/\{\{[^{}]*\}\}/g, "가나다");
+  const pvFile = (name, text) => { const f = path.join(tmp, name); fs.writeFileSync(f, text); return f; };
+  ok((tpl.match(/\{\{[^{}]*\}\}/g) || []).length >= 20 && !/<script|\son\w+=/i.test(tpl), "처리방침 틀: 채울 자리가 있고 스크립트가 없음");
+  for (const [why, args] of [["덜 채운 처리방침(틀 그대로)", ["--privacy-file", pvFile("raw.html", tpl)]], ["스크립트가 든 처리방침", ["--privacy-file", pvFile("js.html", filled.replace("</main>", "<script>1</script></main>"))]],
+    ["누름 처리기가 든 처리방침", ["--privacy-file", pvFile("on.html", filled.replace("<h1>", '<h1 onclick="x()">'))]], ["바깥 그림을 부르는 처리방침", ["--privacy-file", pvFile("img.html", filled.replace("</main>", '<img src="https://example.com/a.png"></main>'))]],
+    ["바깥 글꼴을 부르는 처리방침", ["--privacy-file", pvFile("font.html", filled.replace("</style>", '@import url("https://fonts.googleapis.com/css2?family=X");</style>'))]],
+    ["<!doctype> 없는 처리방침", ["--privacy-file", pvFile("nodoc.html", filled.replace(/^<!doctype html>/i, ""))]], ["없는 파일", ["--privacy-file", path.join(tmp, "nope.html")]],
+    ["http 처리방침 주소", ["--privacy-url", "http://school.example/privacy"]], ["주소 꼴이 아닌 처리방침 주소", ["--privacy-url", 'https://a.b/"><script>']],
+    ["처리방침 파일과 주소를 함께", ["--privacy-file", pvFile("ok0.html", filled), "--privacy-url", "https://school.example/privacy"]]]) {
+    const r = build("no", args); ok(r.code !== 0 && !fs.existsSync(r.out), "거절: " + why, r.text.slice(0, 200));
+  }
+  const rawMsg = build("no", ["--privacy-file", pvFile("raw.html", tpl)]).text; ok(/아직 채우지 않은 자리/.test(rawMsg) && /\{\{/.test(rawMsg), "덜 채운 자리가 어디인지 알려 줌", rawMsg.slice(0, 300));
+  const pv = build("pv", ["--privacy-file", pvFile("ok.html", filled)]); ok(pv.code === 0, "채운 처리방침은 받음", pv.text);
+  const pvHtml = pv.code === 0 ? fs.readFileSync(path.join(pv.out, "privacy.html"), "utf8") : "";
+  ok(/"privacyUrl": "privacy.html"/.test(pv.code === 0 ? fs.readFileSync(path.join(pv.out, "js", "config.js"), "utf8") : "") && /Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'/.test(pvHtml) && !/\{\{/.test(pvHtml)
+    && /\/privacy\.html\n  Cache-Control: no-cache/.test(fs.readFileSync(path.join(pv.out, "_headers"), "utf8")), "처리방침이 privacy.html 로 들어가고 설정·머리말에 반영됨");
 
   // ── 2. 서버 없는 배포본 ──
   const m = build("mock", []); ok(m.code === 0, "배포본 만들기", m.text); if (m.code !== 0) { console.log(m.text); process.exit(1); }
@@ -141,6 +163,25 @@ const bad = [], ok = (c, m, info) => { if (!c) { bad.push(m); console.log("  ✗
   ok(!r2.headers()["content-security-policy"] && await g.evaluate(() => document.body.dataset.screen === "home"), "머리말 없는 곳에서도 첫 화면이 열림");
   ok(csp.length === 0 && errs.length === 0, "머리말 없는 곳: 걸린 것·오류 없음", [csp, errs]);
   const b2 = await tryBad(g); ok(!b2.inline && !b2.handler && !b2.eval && !b2.fn && !b2.timer && !b2.send, "머리말 없는 곳: <meta> 만으로도 스크립트 끼워 넣기·바깥으로 보내기가 막힘", b2);
+
+  // ── 6. 처리방침이 든 배포본: 로그인 창에서 이어지고, 그 글은 바깥으로 아무것도 부르지 않음 ──
+  csp.length = 0; errs.length = 0;
+  const s3 = await serve(pv.out, PORT + 3), v = await open(1280, 800), base3 = `http://localhost:${PORT + 3}`;
+  await v.goto(base3 + "/"); await v.waitForTimeout(2500); await v.click("#meBtn"); await v.waitForTimeout(500);
+  ok(await v.evaluate(() => { const a = document.querySelector("#meBody .pv-link"); return !!a && a.getAttribute("href") === "privacy.html" && a.target === "_blank" && a.rel === "noopener noreferrer"; }), "'내 기록' 창에 처리방침으로 가는 글자");
+  await v.click("#acctBtn"); await v.waitForTimeout(500);
+  const link = await v.$("#acctBody .pv-link"); ok(!!link, "학생 로그인 칸에 처리방침으로 가는 글자"); await v.screenshot({ path: `${OUT}/deploy_login_privacy_1280.png` });
+  const [doc] = await Promise.all([v.context().waitForEvent("page"), link.click()]); const outside = [];
+  doc.on("request", (r) => { if (!r.url().startsWith(base3)) outside.push(r.url()); }); doc.on("pageerror", (e) => errs.push("privacy: " + e.message)); doc.on("console", (x) => x.type() === "error" && errs.push("privacy: " + x.text()));
+  await doc.waitForLoadState("load"); const r3 = await doc.reload(); await doc.waitForTimeout(600);
+  ok(doc.url() === base3 + "/privacy.html" && r3.headers()["cache-control"] === "no-cache" && /frame-ancestors 'none'/.test(r3.headers()["content-security-policy"] || "") && r3.headers()["x-content-type-options"] === "nosniff", "처리방침 글에도 응답 머리말이 붙음", [doc.url(), r3.headers()["cache-control"]]);
+  const pvSeen = await doc.evaluate(() => ({ h1: document.querySelector("h1").textContent, opener: window.opener === null, mode: document.compatMode, w: document.documentElement.scrollWidth <= innerWidth + 1, tables: document.querySelectorAll("table").length, scripts: document.scripts.length, font: getComputedStyle(document.body).fontSize }));
+  ok(pvSeen.h1 === "개인정보 처리방침" && pvSeen.opener && pvSeen.mode === "CSS1Compat" && pvSeen.w && pvSeen.tables >= 5 && pvSeen.scripts === 0 && pvSeen.font === "16px", "처리방침 글이 새 창에서 열림(연 창과 끊김·스크립트 없음·모양 적용)", pvSeen);
+  ok(outside.length === 0, "처리방침 글은 바깥으로 아무것도 부르지 않음", outside); await doc.screenshot({ path: `${OUT}/deploy_privacy_1280.png` });
+  await doc.setViewportSize({ width: 390, height: 844 }); await doc.waitForTimeout(300);
+  ok(await doc.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "처리방침 글: 좁은 화면에서 옆으로 넘치지 않음(표는 표 안에서만 밀림)", await doc.evaluate(() => [document.documentElement.scrollWidth, innerWidth])); await doc.screenshot({ path: `${OUT}/deploy_privacy_390.png` });
+  ok(csp.length === 0 && errs.length === 0, "처리방침이 든 배포본: 걸린 것·오류 없음", [csp, errs]);
+  await s3.close();
 
   await b.close(); await s1.close(); await s2.close(); await new Promise((r) => frameHost.close(r)); fs.rmSync(tmp, { recursive: true, force: true });
   console.log("사진:", OUT);

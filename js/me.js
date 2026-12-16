@@ -10,6 +10,12 @@
   const mockNote = () => (isMock() ? `<p class="acct-note mock">${icon("info")}지금은 <b>시험용</b>이에요. 학급과 기록이 이 기기(브라우저) 안에만 저장돼요. 배포할 때 학교용 서버에 연결해요.</p>` : "");
   // 서버가 준 오류를 아이에게 보일 말로(서버 말이 있으면 그대로)
   const say = (e, d) => (e && e.code === "net" ? "서버에 닿지 못했어요. 인터넷을 확인하고 다시 해 봐요." : (e && e.message) || d || "잘 안 됐어요. 다시 해 봐요.");
+  // 개인정보 처리방침 글(js/config.js 의 privacyUrl): https 주소나 이 사이트 안의 .html 파일만 받아요(다른 꼴은 버림)
+  const privacyUrl = () => {
+    const u = String((window.MMK_CONFIG || {}).privacyUrl || "").trim();
+    return /^https:\/\/[^\s"'<>\\]+$/.test(u) || (/^[\w][\w./-]*\.html$/.test(u) && !u.includes("..") && !u.includes("//")) ? u : "";
+  };
+  const privacyLink = (pre = "") => (privacyUrl() ? `${pre}<a class="pv-link" href="${esc(privacyUrl())}" target="_blank" rel="noopener noreferrer">개인정보 처리방침${icon("caret-right")}</a>` : "");
   // 위에서 잠깐 내려오는 알림(도전과제 알림과 같은 모양)
   function note(title, sub, ic = "info") {
     const t = document.createElement("div"); t.className = "ach-toast show"; t.setAttribute("role", "status");
@@ -20,7 +26,7 @@
   // ── 내 기록 창 ──
   function openMe() {
     const box = $("#meBox");
-    $("#meBody").innerHTML = PROG.sheet();
+    $("#meBody").innerHTML = PROG.sheet() + (privacyLink() ? `<p class="me-note pv">${privacyLink()}</p>` : "");
     $("#acctBtn").onclick = async () => {
       if (ACCOUNT.me) {
         if (!confirm("나갈까요? 내 기록은 서버에 저장되고, 이 기기에서는 손님으로 바뀌어요.")) return;
@@ -66,7 +72,7 @@
           <p class="feedback" id="lMsg" aria-live="polite"></p>
           <button class="go" id="lGo">${icon("sign-in")}들어가기</button>
         </form>
-        <p class="acct-note">${icon("lock-simple")}이름·전화번호·이메일은 받지 않아요. 학급 코드와 번호, 비밀번호만 써요. 다 쓰고 나면 ‘나가기’를 눌러요.</p>
+        <p class="acct-note">${icon("lock-simple")}이름·전화번호·이메일은 받지 않아요. 학급 코드와 번호, 비밀번호만 써요. 다 쓰고 나면 ‘나가기’를 눌러요.${privacyLink(" ")}</p>
         ${mockNote()}`;
       bindTabs();
       $("#lCode").oninput = (e) => (e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""));
@@ -103,27 +109,38 @@
   function bindTabs() { $("#acctBody").querySelectorAll(".acct-tabs [data-v]").forEach((b) => (b.onclick = () => { view = b.dataset.v; paintLogin(); })); }
 
   // ── 선생님 ──
+  // 한동안 학급 관리를 쓰지 않아 선생님 로그인이 저절로 풀렸을 때(js/backend-supabase.js 가 알림): 학급 화면이 떠 있으면 로그인 칸으로
+  let tLeft = 0; // 저절로 나간 뒤 아직 다시 들어오지 않았으면 그 시간(분)
+  addEventListener("mmk:teacher-out", (e) => {
+    tLeft = (e.detail && e.detail.min) || 30;
+    if ($("#acctBox").open && view === "teacher") paintSignIn();
+    note("선생님 로그인이 풀렸어요", "한동안 학급 관리를 쓰지 않았어요", "sign-out");
+  });
+  // 학급 관리 창을 만지는 동안에는 '쓰는 중'으로 침
+  ["pointerdown", "keydown"].forEach((t) => $("#acctBox").addEventListener(t, () => { if (view === "teacher" && B().teacherTouch) B().teacherTouch(); }, { capture: true, passive: true }));
+  const caps = () => B().caps || {};
   // 실제 서버: 전자우편으로 받은 6자리 숫자로 로그인(시험용은 로그인 없음)
   function paintSignIn(email) {
-    const body = $("#acctBody");
+    const body = $("#acctBody"), idle = caps().teacherIdleMin || 0;
     body.innerHTML = `${tabs()}
       <form class="acct-form" id="tForm" autocomplete="off">
         <p class="acct-h">선생님 로그인</p>
+        ${tLeft && !email ? `<p class="acct-note t-idle" role="status">${icon("clock")}학급 관리를 ${tLeft}분 동안 쓰지 않아 로그인이 저절로 풀렸어요. 다시 로그인해 주세요.</p>` : ""}
         ${email ? `<p class="hint"><b>${esc(email)}</b>(으)로 6자리 숫자를 보냈어요. 몇 분 안에 오지 않으면 스팸함을 살펴보세요.</p>
           <label class="field"><span class="label">받은 6자리 숫자</span><input class="text-in code-in" id="tOtp" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code" required></label>
-          <label class="check"><input type="checkbox" id="tKeep"><span>이 기기에서 로그인 유지<small>내 컴퓨터일 때만 켜세요. 끄면 이 창을 닫을 때 로그인이 풀려요</small></span></label>`
+          ${caps().teacherKeep === false ? "" : '<label class="check"><input type="checkbox" id="tKeep"><span>이 기기에서 로그인 유지<small>내 컴퓨터일 때만 켜세요. 끄면 이 창을 닫을 때 로그인이 풀려요</small></span></label>'}`
           : `<label class="field"><span class="label">전자우편 주소</span><input class="text-in" id="tMail" type="email" maxlength="120" autocomplete="email" placeholder="학교·교육청 전자우편을 권해요" required></label>`}
         <p class="feedback" id="tMsg" aria-live="polite"></p>
         <div class="row"><button class="go">${email ? icon("sign-in") + "들어가기" : icon("envelope-simple") + "숫자 받기"}</button>${email ? '<button class="ghost" type="button" id="tBack">주소 다시 쓰기</button>' : ""}</div>
       </form>
-      <p class="acct-note">${icon("shield-check")}비밀번호 없이 전자우편으로 받은 숫자로 들어와요. 교육청·학교 전자우편으로 확인된 선생님의 학급만 ‘학교 순위’에 들어가요(다른 주소로도 학급은 만들고 쓸 수 있어요).</p>`;
+      <p class="acct-note">${icon("shield-check")}비밀번호 없이 전자우편으로 받은 숫자로 들어와요. 교육청·학교 전자우편으로 확인된 선생님의 학급만 ‘학교 순위’에 들어가요(다른 주소로도 학급은 만들고 쓸 수 있어요).${idle ? ` 학급 관리를 ${idle}분 동안 쓰지 않거나 이 창(탭)을 닫으면 로그인이 저절로 풀려요.` : ""}${privacyLink(" ")}</p>`;
     bindTabs();
     if (email) $("#tBack").onclick = () => paintSignIn();
     $("#tForm").onsubmit = async (e) => {
       e.preventDefault();
       const msg = $("#tMsg"), go = $("#tForm .go"); msg.className = "feedback"; msg.textContent = "잠깐만요…"; go.disabled = true;
       try {
-        if (email) { await B().teacherVerify(email, $("#tOtp").value.trim(), $("#tKeep").checked); paintTeacher(); }
+        if (email) { await B().teacherVerify(email, $("#tOtp").value.trim(), !!($("#tKeep") && $("#tKeep").checked)); tLeft = 0; paintTeacher(); }
         else { const m = $("#tMail").value.trim(); await B().teacherSignIn(m); paintSignIn(m); }
       } catch (err) { msg.className = "feedback no"; msg.textContent = say(err); go.disabled = false; }
     };

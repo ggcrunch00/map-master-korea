@@ -48,10 +48,10 @@ SQL Editor 에서 아래 차례로 **파일 하나씩 통째로** 붙여 넣고 
 
 | 차례 | 파일 | 하는 일 |
 |---|---|---|
-| 1 | `server/sql/01_schema.sql` | 비공개 스키마 `mmk`, 표 14개, 조절값, 권한 거두기·RLS |
+| 1 | `server/sql/01_schema.sql` | 비공개 스키마 `mmk`, 표 15개(선생님 접속기록 `mmk.tlog` 포함), 조절값, 권한 거두기·RLS |
 | 2 | `server/sql/02_functions.sql` | 진짜 일을 하는 함수(로그인·판·순위표·선생님) |
 | 3 | `server/sql/03_api.sql` | 바깥 문 `public.mmk_*` 18개와 권한 |
-| 4 | `server/sql/04_cron.sql` | 치우기 함수 `mmk.cleanup()` |
+| 4 | `server/sql/04_cron.sql` | 치우기 함수 `mmk.cleanup()`(보관 기간이 지난 것을 지움. 접속기록은 400일) |
 | 5 | `server/sql/05_codes.sql` | 지도 코드 495개('함께 찾은 곳'에 가짜 코드가 못 섞이게) |
 | 6 | 학교 목록(아래) | 학교 12,004곳 |
 
@@ -152,10 +152,22 @@ MMK_SUPABASE_URL="https://<프로젝트>.supabase.co" MMK_SUPABASE_KEY="sb_publi
 python3 tools/make_deploy.py
 ```
 
+실제 서버에 이을 때는 **개인정보 처리방침**도 함께 넣어요([PRIVACY.md 12번](PRIVACY.md#12-처리방침-올리기)).
+
+```bash
+# 채운 처리방침 파일을 배포본에 싣기(dist/privacy.html) — 틀은 server/privacy_template.html
+MMK_SUPABASE_URL="…" MMK_SUPABASE_KEY="…" python3 tools/make_deploy.py --backend supabase --privacy-file <채운 파일>
+
+# 또는 학교 누리집에 올린 처리방침 주소 잇기(https 만)
+MMK_SUPABASE_URL="…" MMK_SUPABASE_KEY="…" python3 tools/make_deploy.py --backend supabase --privacy-url https://<학교 누리집>/<처리방침>
+```
+
 - `dist/` 폴더가 생겨요(370여 개 파일, 15MB쯤). 시험·도구·서버 규칙·문서는 들어가지 않아요.
 - `dist/js/config.js` 에 서버 주소와 공개용 키가 들어가요. 공개돼도 되는 값이에요.
 - `dist/_headers` 에 보안 머리말(CSP·HSTS·틀 금지 등)이 들어가요. 보안 머리말의 `connect-src` 에는 방금 넣은 서버 주소 하나만 들어가요.
-- 교실에서 배경음이 한꺼번에 울리는 것이 걱정되면 `--bgm off`, 저절로 나가는 시간은 `--idle-min 20`(분)으로 바꿔요.
+- 교실에서 배경음이 한꺼번에 울리는 것이 걱정되면 `--bgm off`, 저절로 나가는 시간은 학생 `--idle-min 20`, 선생님 `--teacher-idle-min 30`(분)으로 바꿔요. 0 은 끄기인데, 끄면 도구가 경고해요([SECURITY.md 5번](SECURITY.md#5-지키지-못하는-것알고-쓰기)의 11).
+- 처리방침 파일에 채우지 않은 자리(`{{…}}`)나 스크립트·바깥 그림·입력 양식이 있으면 도구가 멈춰요. 서버에 이으면서 처리방침을 넣지 않으면 경고해요.
+- 처리방침을 넣으면 학생 로그인 창·선생님 로그인 창·'내 기록' 아래에 '개인정보 처리방침' 링크가 생겨요.
 - 올리기 전에 한 번 살펴요: `node tests/deploy_test.js` (로컬에서 머리말이 실제로 막는지까지 봄).
 
 ### 올리기
@@ -182,6 +194,7 @@ H=(-H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H "Content-Type: applicati
 - [ ] `curl -sI "$SITE/" | grep -i -E "content-security-policy|strict-transport|x-frame|x-content-type|referrer-policy|permissions-policy"` — 여섯 가지가 모두 보임(GitHub Pages 면 안 보이는 것이 정상)
 - [ ] 휴대폰·태블릿·컴퓨터에서 첫 화면이 뜨고, 개발자 도구 Console 에 CSP 오류가 없음
 - [ ] 놀이 한 판, 배경음, 순위표 창이 열림
+- [ ] 로그인 창의 '개인정보 처리방침'을 누르면 새 탭에 처리방침이 열리고, 내용이 실제 설정(보관 기간·맡긴 회사)과 같음
 
 **나. 서버의 문이 잠겨 있는지**
 
@@ -204,7 +217,9 @@ H=(-H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H "Content-Type: applicati
 - [ ] 다른 기기에서 학생 로그인 → 한 판 → 선생님 '학급 기록'에 보임 → 순위표에 숫자가 오름
 - [ ] 틀린 비밀번호 5번 → 잠김 안내 → 선생님이 '새 비밀번호' → 바로 풀림
 - [ ] 학급 기록의 '지우기'로 한 번호의 기록이 사라짐
-- [ ] 선생님 '계정 지우기' → Authentication > Users 에서도 사라짐(안 사라지면 그 사용자를 손으로 지워요 — 서버 함수에 `auth.users` 를 지울 권한이 없는 경우)
+- [ ] 선생님 화면을 켜 둔 채 30분 넘게 두면(놀이만 하거나 다른 탭을 보는 것은 '쓰는 것'이 아님) 로그인 창으로 바뀌고 "로그인이 저절로 풀렸어요" 안내가 뜸
+- [ ] 접속기록이 쌓임: `select at at time zone 'Asia/Seoul' as 때, left(email, 2) as 누구, ip, act, code, num from mmk.tlog order by at desc limit 10;` — 방금 한 일(open·class_create·roster·pin_reset·student_clear …)이 보이고 `ip` 가 **내 진짜 주소**임
+- [ ] 선생님 '계정 지우기' → Authentication > Users 에서도 사라짐(안 사라지면 그 사용자를 손으로 지워요 — 서버 함수에 `auth.users` 를 지울 권한이 없는 경우). 접속기록에는 `teacher_delete` 가 남아 있음
 - [ ] `select * from mmk.cfg order by k;` 의 값이 [SECURITY.md 의 한도 표](SECURITY.md#3-무엇을-어떻게-막나)와 같음
 
 **마. 기록(로그)에 비밀번호가 남지 않는지**
@@ -222,7 +237,7 @@ select cron.schedule('mmk-cleanup', '17 18 * * *', 'select mmk.cleanup()');   --
 select cron.schedule('mmk-cron-log', '27 18 * * 0', $$delete from cron.job_run_details where end_time < now() - interval '14 days'$$);
 ```
 
-- [ ] 한 번 손으로 돌려 봄: `select mmk.cleanup();` — 지운 줄 수가 JSON 으로 나옴
+- [ ] 한 번 손으로 돌려 봄: `select mmk.cleanup();` — 지운 줄 수가 JSON 으로 나옴(`sessions`·`rate`·`login_fail`·`plays`·`classes`·`reps`·`tlog`)
 - [ ] 다음 날 `select jobname, status, start_time from cron.job_run_details j join cron.job using (jobid) order by start_time desc limit 5;` 에 성공 기록
 
 **사. Supabase 의 Security Advisor** 를 열어 봐요. 아래는 뜻한 대로라 그냥 둬도 돼요(실제로 뜨는지는 확인하지 못했어요).
@@ -254,6 +269,9 @@ pg_dump "<이음 문자열>" --schema=mmk --no-owner --no-privileges -f mmk_$(da
 - F3: 학급·판이 유난히 많은 선생님 → 순위표를 노린 가짜 학급 낌새([SECURITY.md](SECURITY.md#6-일이-났을-때))
 - F4: 표 크기
 - G1: 확인 전 선생님의 도메인 → 확인 도메인에 더할지 판단
+- **H1~H3: 선생님 접속기록 점검.** 지우기·비밀번호 새로 만들기가 유난히 많은 사람, 한밤의 지우기, 기록이 쌓인 양을 봐요.
+  「개인정보의 안전성 확보조치 기준」 제8조는 접속기록을 1년 이상 보관하고 **점검 주기를 정해 지키라**고 해요. 돌린 날짜와 본 결과(이상 없음 등)를 학교 양식에 적어 두세요([PRIVACY.md 10번](PRIVACY.md#10-안전조치-고시와-맞대-보기)).
+  접속기록은 400일 뒤에 저절로 지워져요(`keep_tlog_days`. 365 보다 작게 넣어도 365일은 지켜요). 어림으로 선생님 한 명이 하루에 1KB 안쪽이에요.
 
 **열쇠와 계정**
 
@@ -262,6 +280,7 @@ pg_dump "<이음 문자열>" --schema=mmk --no-owner --no-privileges -f mmk_$(da
 - Supabase·Cloudflare·SMTP 계정에는 모두 2단계 인증을 켜요. 함께 관리하는 사람은 꼭 필요한 만큼만.
 
 **새 학년도.** 학급은 만든 지 550일이 지나면 저절로 통째로 지워져요(`keep_class_days`). 3월에는 새 학급을 만들고, 지난 학급은 선생님이 '지우기'로 바로 지우는 것을 권해요.
+처리방침에 "학년도가 끝나면 지운다"고 적었다면 그대로 해야 해요. 학년 말에 할 일은 [PRIVACY.md 8번](PRIVACY.md#8-보관-기간과-지우기)에 있어요.
 
 **조절값 바꾸기.** 서버를 다시 올리지 않고 바꿀 수 있어요. 예: `update mmk.cfg set v = 200 where k = 'ip_fail_per_10m';` 전체 목록은 `select * from mmk.cfg order by k;`
 
@@ -283,6 +302,8 @@ pg_dump "<이음 문자열>" --schema=mmk --no-owner --no-privileges -f mmk_$(da
 | 서버 기록 설정 기본값 | 비밀번호가 기록에 남지 않게 | 마 |
 | 대시보드에서 손으로 넣은 사용자의 숫자 로그인 | 가입을 닫아 두는 운영 | 4번 |
 | Security Advisor 가 무엇을 알리는지 | 뜻한 것과 아닌 것을 가리기 | 사 |
+| 선생님 저절로 나가기 때 서버 쪽 로그아웃(`/auth/v1/logout?scope=local`)이 듣는지 | 안 들어도 이 기기의 로그인 정보는 지워져요. 서버의 접속 토큰은 길어도 1시간 뒤 끝남 | 라 |
+| 접속기록의 인터넷 주소가 진짜 방문자 주소인지 | 방문자 주소 머리말과 같은 문제 | 다·라 |
 
 ## 참고한 문서(2026-12-15 에 읽음)
 
