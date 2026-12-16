@@ -16,7 +16,19 @@ const [OUT = require('fs').mkdtempSync(require('path').join(require('os').tmpdir
   await p.click("#goBtn");
   const n = await p.evaluate(() => Q.length);
   let shots = 0;
-  const pt = (code) => p.evaluate((c) => { const u = unitBy[c]; const r = new DOMPoint(u.x, u.y).matrixTransform(svg.getScreenCTM()); const h = document.elementFromPoint(r.x, r.y); return { x: r.x, y: r.y, ok: !!(h && h.closest("path.u") && h.closest("path.u").dataset.c === c) }; }, code);
+  // 키보드: 화살표로 건너뛴 표시가 그 곳의 땅 안에 놓여 Enter가 그 곳을 누르는지. 이름표 자리가 바다·이웃 땅에 떨어지는 곳(사천시)으로 봄
+  //   본체의 landAt(u)이 정하는 자리예요. 예전에는 이름표 자리로 건너뛰어 Enter가 이웃 땅이나 바다를 눌렀어요
+  const kbJump = (name) => p.evaluate((name) => {
+    const u = M.units.find((v) => v.n === name); if (!u) return { name, none: true };
+    fitBox(u.el.getBBox(), 1.5); const a = landAt(u), upp = vb.w / svg.clientWidth;
+    kb = { x: a.x, y: a.y + 8 * upp }; // 그 자리 바로 아래 8px에서 위쪽 화살표 → 가장 가까운 자리는 이 곳
+    svg.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+    const s = new DOMPoint(kb.x, kb.y).matrixTransform(svg.getScreenCTM()), hit = unitAt(s.x, s.y);
+    return { name, jumped: Math.hypot(kb.x - a.x, kb.y - a.y) < upp, hit: hit ? hit.n : null, labelOnLand: u.el.isPointInFill(new DOMPoint(u.x, u.y)) && unitAtPoint(u.x, u.y) === u };
+  }, name);
+  if (GAME === "quiz") { const k = await kbJump("사천시"); console.log("키보드로 사천시:", JSON.stringify(k)); if (!k.jumped || k.hit !== "사천시") errs.push("키보드 화살표·Enter가 사천시를 못 누름: " + JSON.stringify(k)); await p.evaluate(() => fitHome()); }
+  // 누를 자리: 그 곳을 틀림없이 누를 수 있는 자리(본체의 landAt). 이름표 자리(u.x, u.y)는 사천시처럼 바다에 떨어지는 곳이 있어 정답을 눌러도 안 눌렸음(역사 문제의 사천 문제에서 가끔 멈춤)
+  const pt = (code) => p.evaluate((c) => { const u = unitBy[c], a = landAt(u); const r = new DOMPoint(a.x, a.y).matrixTransform(svg.getScreenCTM()); const h = document.elementFromPoint(r.x, r.y); return { x: r.x, y: r.y, ok: !!(h && h.closest("path.u") && h.closest("path.u").dataset.c === c) }; }, code);
   for (let i = 0; i < n; i++) {
     const q = await p.evaluate(() => ({ groups: cur().groups.map((g) => g.slice()), all: cur().all, title: cur().title }));
     if (i % 3 === 2) { await p.click("#skipBtn"); }
@@ -48,5 +60,6 @@ const [OUT = require('fs').mkdtempSync(require('path').join(require('os').tmpdir
   await p.screenshot({ path: `${OUT}/${GAME}_result_${VW}.png` });
   console.log(`문제 ${n}개 끝까지 풀기:`, res);
   console.log("오류:", errs.length ? errs : "없음");
+  if (errs.length) process.exitCode = 1;
   await b.close();
 })();

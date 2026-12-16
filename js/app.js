@@ -217,6 +217,32 @@ function unitAtPoint(x, y) {
   }
   return null;
 }
+// 그 곳(u)을 틀림없이 누를 수 있는 자리 { x, y }(지도 좌표). 이름표 자리(u.x, u.y)가 제 땅 안이고 겹쳐 그려진 다른 곳의 땅이 아니면 그 자리 그대로.
+// 아니면(굽은 땅·둘로 나뉜 땅·섬이 딸린 땅: 사천시는 바다, 베트남은 라오스, 노르웨이는 스웨덴에 이름표 자리가 떨어짐) 제 땅 안에서 테두리와 가장 먼 눈금 점.
+// 키보드 화살표가 건너뛸 자리로 씀: 이름표 자리로 건너뛰면 Enter가 이웃 땅이나 바다를 눌렀음. 한 번 셈하면 그 곳에 적어 둠(u.land)
+function landAt(u) {
+  if (u.land) return u.land;
+  const mine = (x, y) => { // 이 점이 이 곳의 땅 안이고, 다른 곳의 땅 안은 아닌지
+    const pt = new DOMPoint(x, y); if (!u.el.isPointInFill(pt)) return false;
+    for (const v of M.units) { if (v === u) continue; const b = v.bb || (v.bb = v.el.getBBox()); if (x >= b.x && x <= b.x + b.width && y >= b.y && y <= b.y + b.height && v.el.isPointInFill(pt)) return false; }
+    return true;
+  };
+  if (mine(u.x, u.y)) return (u.land = { x: u.x, y: u.y });
+  const b = u.bb || (u.bb = u.el.getBBox()); let best = null;
+  for (let n = 28; n <= 112 && !best; n *= 2) { // 눈금(긴 쪽을 n칸)에 땅이 하나도 안 걸리면(넓은 바다에 흩어진 작은 섬들) 더 잘게
+    const st = Math.max(b.width, b.height, 1e-6) / n, nx = Math.max(1, Math.ceil(b.width / st)), ny = Math.max(1, Math.ceil(b.height / st)), W = nx + 2, d = new Float32Array(W * (ny + 2)); // 둘레 한 칸은 바깥(0)
+    for (let j = 1; j <= ny; j++) for (let i = 1; i <= nx; i++) d[j * W + i] = mine(b.x + (i - 0.5) * st, b.y + (j - 0.5) * st) ? 1e9 : 0;
+    // 바깥까지의 거리(칸 수, 대각선은 1.4)를 앞·뒤 두 번 훑어 셈
+    for (let j = 1; j <= ny; j++) for (let i = 1; i <= nx; i++) { const k = j * W + i; if (d[k]) d[k] = Math.min(d[k], d[k - 1] + 1, d[k - W] + 1, d[k - W - 1] + 1.4, d[k - W + 1] + 1.4); }
+    for (let j = ny; j >= 1; j--) for (let i = nx; i >= 1; i--) { const k = j * W + i; if (d[k]) d[k] = Math.min(d[k], d[k + 1] + 1, d[k + W] + 1, d[k + W + 1] + 1.4, d[k + W - 1] + 1.4); }
+    for (let j = 1; j <= ny; j++) for (let i = 1; i <= nx; i++) { // 가장 깊은 칸. 같으면 이름표 자리와 가까운 칸
+      const v = d[j * W + i]; if (!v) continue;
+      const x = b.x + (i - 0.5) * st, y = b.y + (j - 0.5) * st, far = (x - u.x) ** 2 + (y - u.y) ** 2;
+      if (!best || v > best.v || (v === best.v && far < best.far)) best = { v, far, x, y };
+    }
+  }
+  return (u.land = best ? { x: best.x, y: best.y } : { x: u.x, y: u.y });
+}
 // 묶음(시도·대륙) 단위 문제는 묶음 전체를 한꺼번에 밝힘
 let hotGroup = null;
 function hover(e) {
@@ -250,10 +276,10 @@ svg.addEventListener("keydown", (e) => {
   if (D) {
     e.preventDefault(); kbCur.hidden = false;
     const upp = vb.w / Math.max(1, svg.clientWidth); let best = null;
-    const at = G.on && ENG().kbAt; // 건너뛸 자리를 엔진이 정하는 게임(이웃은 다른 색). 이름표 자리(u.x, u.y)는 굽은 땅(베트남·사천시)에서 이웃 땅이나 바다에 떨어져 Enter가 다른 곳을 눌렀음
+    const at = G.on && ENG().kbAt; // 건너뛸 자리를 엔진이 정하는 게임(이웃은 다른 색: 기호 자리). 그 밖에는 그 곳을 틀림없이 누를 수 있는 자리(landAt)
     if (!e.shiftKey && M) for (const u of M.units) { // 그 방향 ±50° 안에서 가장 가까운 곳
       if (u.el.classList.contains("off")) continue;
-      const t = (at && at(u)) || u, dx = t.x - kb.x, dy = t.y - kb.y, d = Math.hypot(dx, dy), along = dx * D[0] + dy * D[1];
+      const t = (at && at(u)) || landAt(u), dx = t.x - kb.x, dy = t.y - kb.y, d = Math.hypot(dx, dy), along = dx * D[0] + dy * D[1];
       if (d < 3 * upp || along < d * 0.64 || t.x < vb.x || t.x > vb.x + vb.w || t.y < vb.y || t.y > vb.y + vb.h) continue;
       if (!best || d < best.d) best = { d, x: t.x, y: t.y };
     }

@@ -14,6 +14,18 @@ const [OUT = require('fs').mkdtempSync(require('path').join(require('os').tmpdir
   await p.click('#atlasSeg [data-a="world"]'); await p.waitForTimeout(800);
   const atlas = await p.evaluate(() => ({ id: M.id, units: M.units.length, quiz: M.units.filter(isQuiz).length, groups: M.groups.filter(isQuiz).map((g) => g.n) }));
   await p.screenshot({ path: `${OUT}/world_setup_${VW}.png` });
+  // 키보드: 화살표로 건너뛴 표시가 그 곳의 땅 안에 놓여 Enter가 그 곳을 누르는지. 이름표 자리가 바다·이웃 땅에 떨어지는 곳(베트남·노르웨이·소말리아)으로 봄
+  //   본체의 landAt(u)이 정하는 자리예요. 예전에는 이름표 자리로 건너뛰어 Enter가 이웃 땅이나 바다를 눌렀어요
+  const kbJump = (name) => p.evaluate((name) => {
+    const u = M.units.find((v) => v.n === name); if (!u) return { name, none: true };
+    fitBox(u.el.getBBox(), 1.5); const a = landAt(u), upp = vb.w / svg.clientWidth;
+    kb = { x: a.x, y: a.y + 8 * upp }; // 그 자리 바로 아래 8px에서 위쪽 화살표 → 가장 가까운 자리는 이 곳
+    svg.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+    const s = new DOMPoint(kb.x, kb.y).matrixTransform(svg.getScreenCTM()), hit = unitAt(s.x, s.y);
+    return { name, jumped: Math.hypot(kb.x - a.x, kb.y - a.y) < upp, hit: hit ? hit.n : null, labelOnLand: u.el.isPointInFill(new DOMPoint(u.x, u.y)) && unitAtPoint(u.x, u.y) === u };
+  }, name);
+  for (const name of ["베트남", "노르웨이", "소말리아"]) { const k = await kbJump(name); console.log("키보드로 " + name + ":", JSON.stringify(k)); if (!k.jumped || k.hit !== name) errs.push(`키보드 화살표·Enter가 ${name}을(를) 못 누름: ` + JSON.stringify(k)); }
+  await p.evaluate(() => fitHome());
   // 독도가 대한민국 안에 있는지: 독도 좌표 근처를 누르면 KOR
   const play = async (lv, n) => {
     await p.click(`.stage[data-lv="${lv}"]`);
@@ -28,8 +40,8 @@ const [OUT = require('fs').mkdtempSync(require('path').join(require('os').tmpdir
         fitBox(unitBy[c].el.getBBox(), 1.5);
         const u = unitBy[c], m = svg.getScreenCTM();
         const hits = (r) => { const h = document.elementFromPoint(r.x, r.y); return !!(h && h.closest("path.u") && g.includes(h.closest("path.u").dataset.c)); };
-        let r = new DOMPoint(u.x, u.y).matrixTransform(m);
-        // 중심점이 나라 밖이면(휘어진 모양) 상자 안을 훑어 나라 안의 점을 찾음
+        const a = landAt(u); let r = new DOMPoint(a.x, a.y).matrixTransform(m); // 그 나라를 틀림없이 누를 수 있는 자리(본체의 landAt)
+        // 그래도 다른 것에 걸리면(화면 위 단추 등) 상자 안을 훑어 나라 안의 점을 찾음
         if (!hits(r)) {
           const bb = u.el.getBBox();
           outer: for (let i = 1; i < 12; i++) for (let j = 1; j < 12; j++) {
@@ -70,5 +82,6 @@ const [OUT = require('fs').mkdtempSync(require('path').join(require('os').tmpdir
   console.log("대륙 찾기", r1, "| 나라 10문제", r3);
   console.log("빈 지도 대륙", f1, "| 나라 8개 써서 채운 수", filled, "| '터키'", oldMsg);
   console.log("오류:", errs.length ? errs : "없음");
+  if (errs.length) process.exitCode = 1;
   await b.close();
 })();
