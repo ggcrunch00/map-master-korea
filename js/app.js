@@ -212,11 +212,12 @@ svg.addEventListener("keydown", (e) => {
   if (D) {
     e.preventDefault(); kbCur.hidden = false;
     const upp = vb.w / Math.max(1, svg.clientWidth); let best = null;
+    const at = G.on && ENG().kbAt; // 건너뛸 자리를 엔진이 정하는 게임(이웃은 다른 색). 이름표 자리(u.x, u.y)는 굽은 땅(베트남·사천시)에서 이웃 땅이나 바다에 떨어져 Enter가 다른 곳을 눌렀음
     if (!e.shiftKey && M) for (const u of M.units) { // 그 방향 ±50° 안에서 가장 가까운 곳
       if (u.el.classList.contains("off")) continue;
-      const dx = u.x - kb.x, dy = u.y - kb.y, d = Math.hypot(dx, dy), along = dx * D[0] + dy * D[1];
-      if (d < 3 * upp || along < d * 0.64 || u.x < vb.x || u.x > vb.x + vb.w || u.y < vb.y || u.y > vb.y + vb.h) continue;
-      if (!best || d < best.d) best = { d, x: u.x, y: u.y };
+      const t = (at && at(u)) || u, dx = t.x - kb.x, dy = t.y - kb.y, d = Math.hypot(dx, dy), along = dx * D[0] + dy * D[1];
+      if (d < 3 * upp || along < d * 0.64 || t.x < vb.x || t.x > vb.x + vb.w || t.y < vb.y || t.y > vb.y + vb.h) continue;
+      if (!best || d < best.d) best = { d, x: t.x, y: t.y };
     }
     const step = (e.shiftKey ? 6 : 28) * upp;
     kb = best ? { x: best.x, y: best.y } : { x: Math.min(vb.x + vb.w, Math.max(vb.x, kb.x + D[0] * step)), y: Math.min(vb.y + vb.h, Math.max(vb.y, kb.y + D[1] * step)) };
@@ -904,9 +905,13 @@ function endRound(r) {
   $("#score").textContent = scoreText();
   done(r.msg, r.kind);
 }
-$("#skipBtn").onclick = () => { if (!G.on || busy) return; if (ENG().skip) return ENG().skip(); tries = 3; paintTries(); sfx.no(); miss(); };
-$("#quitBtn").onclick = () => { if (G.on) finish(true); };
-$("#nextBtn").onclick = () => { if (G.on && busy) { gTags.innerHTML = ""; next(); } };
+// '다음 문제'를 두 번 누르면(연타) 둘째 누름이 새 문제의 '모르겠어요'·'그만하기'에 떨어졌어요(12-16): 컴퓨터·태블릿에서는 다음 문제 단추가 사라지면서 두 단추가 그 자리로 올라옴
+// → 다음 문제를 누른 바로 그 자리를 0.7초 안에 다시 누른 것은 무시. 키보드로 누른 것(좌표 없음)과 다른 자리를 누른 것은 그대로
+let nextAt = null;
+const twice = (e) => !!(nextAt && e && (e.clientX || e.clientY) && performance.now() - nextAt.t < 700 && Math.hypot(e.clientX - nextAt.x, e.clientY - nextAt.y) < 30);
+$("#skipBtn").onclick = (e) => { if (!G.on || busy || twice(e)) return; if (ENG().skip) return ENG().skip(); tries = 3; paintTries(); sfx.no(); miss(); };
+$("#quitBtn").onclick = (e) => { if (G.on && !twice(e)) finish(true); };
+$("#nextBtn").onclick = (e) => { if (G.on && busy) { nextAt = e && (e.clientX || e.clientY) ? { t: performance.now(), x: e.clientX, y: e.clientY } : null; gTags.innerHTML = ""; next(); } };
 document.addEventListener("keydown", (e) => { if (e.defaultPrevented || e.target === svg || document.querySelector("dialog[open]")) return; if (e.key === "Enter" && !$("#nextBtn").hidden && G.on) { e.preventDefault(); $("#nextBtn").click(); } });
 function next() { qi++; if (qi >= Q.length) finish(); else ask(); }
 

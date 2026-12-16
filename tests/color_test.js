@@ -4,7 +4,11 @@
 //   3) 일부러 겹치게 칠했을 때 안내·굵은 테두리, 키보드(숫자 키·Enter), 같은 색으로 지우기, 확대했을 때 기호 크기
 //   4) 모르겠어요(풀이 보기), 겹침을 고쳐 완성, 그만하기, 결과에서 다시 보기, 틀린 곳만, 다시 하기
 //   5) 다른 게임으로 넘어갔을 때 칠·기호·팔레트·키 처리가 남지 않는지
-//   6) 밝은·어두운·선명한 화면에서 네 색이 서로 다르고 기호와 명도 대비 3:1 이상인지
+//   6) 밝은·어두운·선명한 화면에서 네 색이 서로 다르고 기호와 명도 대비 3:1 이상인지(시스템 설정과 앱의 화면 모드 설정 둘 다)
+//   7) 작은 곳만 남았을 때 이름표·안내(아프리카의 섬나라 넷), 이름표가 지도 칸 밖으로 잘리지 않는지
+//   8) 기호가 모든 곳에 보이고 제 땅 안에 놓이는지(같은 땅이 두 번 겹쳐 그려진 사천시), 키보드 화살표가 제 땅 안의 자리로 건너뛰는지(베트남)
+//   9) 연타: 같은 곳 여러 번, '다음 문제' 두 번(새 장의 모르겠어요·그만하기에 떨어지지 않게), 마지막 곳을 Enter로 끝낸 뒤 바로 그만하기
+//   10) 첫 화면 카드 → 설정 화면의 지도·단계 단추로 시작, 바로 그만두면 경험치 칸이 안 나옴
 // 사용: (저장소 폴더에서) python3 -m http.server 8140 을 켠 뒤 node tests/color_test.js <사진 저장 폴더>
 const { chromium } = require("playwright");
 const { execFileSync } = require("child_process");
@@ -57,6 +61,10 @@ const U = `http://localhost:${PORT}/index.html`;
       let i = 0; for (const [key, c] of plan) { await paint(key, c); if (half && ++i === Math.ceil(plan.length / 2)) { await p.waitForTimeout(250); await half(); } }
       await p.waitForTimeout(200); return plan.length;
     };
+    // 범위 하나만 한 장으로 시작: 엔진의 문제 목록에서 골라 본체의 start에 넘김('틀린 곳만'과 같은 길이라 기록에는 안 들어감)
+    const one = async (a, lv, label) => { await open(`#color?atlas=${a}&lv=${lv}`); await p.evaluate((label) => start(window.ENGINES.color.pool().filter((q) => q.label === label)), label); await p.waitForTimeout(400); };
+    // 지금 장의 풀이를 넓은 곳부터 늘어놓음: [곳, 색, 넓이, 이름]
+    const bySize = () => p.evaluate(() => { const { s, k } = cur().colr, sol = window.ENGINES.color.solve(s, k); return s.nodes.map((n) => [n.key, sol.get(n.key), n.codes.reduce((t, c) => t + s.rep[c].ar, 0), n.name]).sort((x, y) => y[2] - x[2]); });
     // 색칠의 흔적: 기호·테두리 층, 칠(style), 팔레트, 키 처리
     const traces = () => p.evaluate(() => ({ sym: document.querySelectorAll(".colr-sym, .colr-syms, .colr-hi, .colr-hi-line, .colr-hi-case").length, style: M.units.filter((u) => u.el.hasAttribute("style")).length, off: M.units.filter((u) => u.el.classList.contains("off")).length,
       pal: document.querySelectorAll(".colr-pal, .colr-btn").length, key: svg.onkeydown === null, optsClick: document.querySelector("#ansOpts").onclick === null }));
@@ -111,8 +119,119 @@ const U = `http://localhost:${PORT}/index.html`;
       must((await txt("#rNote")) === names.map((n) => `${n} 겹침 0번`).join(" · ") && (await txt("#review")).includes("모두 한 번에"), `${a} ${lv} 결과 글: ${await txt("#rNote")}`);
       must((await p.evaluate(() => { const v = store.get(bestKey(), null); return v ? v.score + "/" + v.of : ""; })) === `${100 * N}/${N}`, `${a} ${lv} 최고 기록`);
       const t = await traces(); must(t.sym === 0 && t.style === 0 && t.off === 0 && t.pal === 0 && t.key && t.optsClick, `${a} ${lv} 끝난 뒤 흔적 ${JSON.stringify(t)}`);
+      if (a === "korea" && lv === 1) must(!(await p.isHidden("#rXp")) && (await txt("#rXp")).includes("경험치"), `끝까지 하면 결과에 경험치: ${await txt("#rXp")}`);
       say(vw, a, lv + "단계", names.join("·"), await txt("#rScore") + "점");
       if (lv === 1) await shot(`${a}_result`);
+    }
+
+    // ── 7) 작은 곳만 남았을 때: 남은 곳마다 이름표 + 크게 보라는 안내. 아프리카는 눈에 안 띄는 섬나라가 넷이라 '3곳 이하' 규칙만으로는 어디가 남았는지 알 길이 없었음 ──
+    await one("world", 2, "아프리카");
+    {
+      const ord = await bySize(), big = ord[0], isl = ord.slice(-4);
+      for (const [key, c] of ord.slice(1, -4)) await paint(key, c);
+      await p.evaluate(() => fitHome()); await p.waitForTimeout(200);
+      let s = await state(); must(s.painted === s.n - 5 && s.tags.length === 0 && (await txt("#feedback")) === "", `작은 섬 넷과 큰 나라 하나가 남음: 이름표 없음 ${JSON.stringify(s.tags)} ${await txt("#feedback")}`);
+      await paint(big[0], big[1]); await p.evaluate(() => fitHome()); await p.waitForTimeout(250); s = await state();
+      must(s.tags.length === 4 && isl.every((x) => s.tags.includes(x[3])), `작은 곳만 남으면 남은 곳마다 이름표: ${JSON.stringify(s.tags)} ≠ ${isl.map((x) => x[3])}`);
+      must((await txt("#feedback")) === "4곳 남았어요. 이름표가 붙은 곳을 칠해요. 작은 곳은 지도를 크게 보고 눌러요.", `작은 곳 안내: ${await txt("#feedback")}`);
+      must(await p.evaluate(() => { const m = svg.getBoundingClientRect(); return [...document.querySelectorAll("#map .tag text")].every((t) => { const r = t.getBoundingClientRect(); return r.left >= m.left - 1 && r.right <= m.right + 1; }); }), "끝에 놓인 곳의 이름표가 지도 칸 밖으로 잘림");
+      await shot("world_rest");
+      for (const [key, c] of isl) await paint(key, c);
+      await p.waitForTimeout(250); s = await state();
+      must(s.painted === s.n && s.clash === 0 && s.tags.length === 0 && !(await p.isHidden("#nextBtn")), `작은 섬까지 칠해 완성 ${JSON.stringify(s)}`);
+      await p.click("#quitBtn"); await p.waitForTimeout(350);
+    }
+
+    // ── 8) 기호: 우리나라 범위는 컴퓨터 화면에서 모든 곳에 기호가 보이고(색만으로 가리지 않게), 어느 범위든 기호는 제 땅 안. 같은 땅이 두 번 겹쳐 그려진 사천시는 안쪽을 못 찾아 기호가 안 보였음 ──
+    if (vw > 500) for (const a of ["korea", "world"]) {
+      const seen = new Set();
+      for (const lv of [1, 2, 3]) {
+        await open(`#color?atlas=${a}&lv=${lv}`);
+        for (const label of await p.evaluate(() => window.ENGINES.color.pool().map((q) => q.label))) {
+          if (seen.has(label)) continue; seen.add(label);
+          await p.evaluate((label) => start(window.ENGINES.color.pool().filter((q) => q.label === label)), label); await p.waitForTimeout(250);
+          await p.click("#skipBtn"); await p.waitForTimeout(200);
+          const r = await p.evaluate(() => {
+            const { s } = cur().colr, inS = new Set(s.nodes.flatMap((n) => n.codes)), syms = [...document.querySelectorAll("#map .colr-sym")];
+            return { n: s.n, vis: syms.filter((m) => m.getAttribute("visibility") !== "hidden").length, out: syms.filter((m) => { const t = m.transform.baseVal[0].matrix, pt = new DOMPoint(t.e, t.f); return !M.units.some((u) => inS.has(u.c) && u.el.isPointInFill(pt)); }).length };
+          });
+          must(r.out === 0 && (a !== "korea" || r.vis === r.n), `${label} 기호: ${r.n}곳 중 ${r.vis}개 보임, 제 땅 밖 ${r.out}개`);
+          await p.click("#quitBtn"); await p.waitForTimeout(150);
+        }
+      }
+      say(vw, a, "범위", seen.size, "개: 기호가 제 땅 안" + (a === "korea" ? ", 모두 보임" : ""));
+    }
+
+    // ── 8) 키보드: 화살표는 그 곳의 기호 자리(제 땅 안, 처음 화면 안)로 건너뜀. 이름표 자리가 이웃 나라(라오스)에 떨어지는 베트남도 Enter로 칠해짐 ──
+    await one("world", 2, "아시아");
+    {
+      const r = await p.evaluate(() => {
+        const E = window.ENGINES.color, s = cur().colr.s, at = (u) => (E.kbAt ? E.kbAt(u) : null);
+        const bad = s.nodes.filter((n) => { const a = at(unitBy[n.codes[0]]); return !a || !n.codes.some((c) => unitBy[c].el.isPointInFill(new DOMPoint(a.x, a.y))) || a.x < vb.x || a.x > vb.x + vb.w || a.y < vb.y || a.y > vb.y + vb.h; }).map((n) => n.name);
+        const a = at(unitBy.VNM) || unitBy.VNM, u = vb.w / svg.clientWidth; kb = { x: a.x - 4 * u, y: a.y }; svg.focus();
+        return { bad, x: a.x, y: a.y, label: unitBy.VNM.el.isPointInFill(new DOMPoint(unitBy.VNM.x, unitBy.VNM.y)) };
+      });
+      must(!r.bad.length, `건너뛸 자리가 제 땅 안·처음 화면 안이어야 함: ${r.bad.slice(0, 6).join(" ")}${r.bad.length > 6 ? " …" : ""}`);
+      await p.keyboard.press("ArrowRight");
+      must(await p.evaluate((r) => Math.abs(kb.x - r.x) < 1e-6 && Math.abs(kb.y - r.y) < 1e-6, r), "화살표가 베트남의 기호 자리로 건너뛰어야 함");
+      await p.keyboard.press("2"); await p.keyboard.press("Enter"); await p.waitForTimeout(150);
+      must(await p.evaluate(() => unitBy.VNM.el.style.fill.includes("--colr-1") && document.querySelectorAll("#map .colr-sym").length === 1), "베트남을 키보드로 칠하기(이름표 자리는 제 땅 " + (r.label ? "안" : "밖") + ")");
+      await p.click("#quitBtn"); await p.waitForTimeout(350);
+    }
+
+    // ── 9) 연타 ──
+    await go("#color?atlas=korea&lv=3");
+    {
+      // 같은 곳을 빠르게 다섯 번: 칠함·지움이 번갈아 → 칠해진 채로 끝나고 기호도 하나
+      const k0 = await p.evaluate(() => cur().colr.s.nodes[0].key), pt = await pointOf(k0);
+      for (let i = 0; i < 5; i++) await p.mouse.click(pt[0], pt[1]);
+      let s = await state(); must(s.painted === 1 && s.syms === 1 && s.clash === 0, `같은 곳 다섯 번 ${JSON.stringify(s)}`);
+      await p.mouse.click(pt[0], pt[1]); s = await state(); must(s.painted === 0 && s.syms === 0, `한 번 더 누르면 지워짐 ${JSON.stringify(s)}`);
+      // '다음 문제'를 같은 자리에서 두 번: 한 장만 넘어가고, 둘째 누름이 그 자리로 올라온 '모르겠어요'(왼쪽)·'그만하기'(오른쪽)를 누르지 않음
+      let dbl = true;
+      for (const [i, f] of [[0, 0.25], [1, 0.75]]) {
+        if (!dbl) break;
+        await solveSheet(); await p.waitForTimeout(150);
+        const nb = await p.evaluate(() => { const r = document.querySelector("#nextBtn").getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; });
+        await p.mouse.click(nb[0] + nb[2] * f, nb[1] + nb[3] / 2); await p.waitForTimeout(90); await p.mouse.click(nb[0] + nb[2] * f, nb[1] + nb[3] / 2); await p.waitForTimeout(400);
+        s = await state();
+        dbl = must((await p.evaluate(() => [qi, G.on, busy, document.querySelector("#result").hidden].join())) === `${i + 1},true,false,true` && s.painted === 0 && s.syms === 0, `다음 문제 두 번(${f < 0.5 ? "왼쪽" : "오른쪽"}): ${await p.evaluate(() => [qi, G.on, busy, document.querySelector("#result").hidden].join())} ${JSON.stringify(s)}`);
+      }
+      // 조금 뒤에 누른 '모르겠어요'·'그만하기'는 그대로 들음
+      if (dbl) {
+        await p.waitForTimeout(400); await p.click("#skipBtn"); await p.waitForTimeout(250);
+        must((await txt("#feedback")).startsWith("칠하는 방법 한 가지"), "연타 막기 뒤에도 모르겠어요가 들어야 함");
+        await p.click("#quitBtn"); await p.waitForTimeout(350);
+        must(!(await p.isHidden("#result")) && (await txt("#rTitle")) === "그만한 곳까지 결과", "연타 막기 뒤에도 그만하기가 들어야 함");
+      } else if (await p.evaluate(() => G.on)) { await p.click("#quitBtn"); await p.waitForTimeout(350); }
+    }
+    // 마지막 곳을 키보드 Enter로 칠해 끝냄: 같은 Enter가 '결과 보기'까지 누르지 않음 → 끝내자마자 그만하기: 그만한 판(최고 기록·별 없음), 흔적 없음
+    await open("#color?atlas=world&lv=3"); await p.evaluate(() => store.set(bestKey(), null)); await p.click("#goBtn"); await p.waitForTimeout(450);
+    {
+      const ord = await bySize(), last = ord.shift(); // 가장 넓은 곳을 마지막에(자리가 화면 단추에 가리지 않게)
+      for (const [key, c] of ord) await paint(key, c);
+      await p.evaluate(() => fitHome()); await p.waitForTimeout(150);
+      await p.evaluate((key) => { const E = window.ENGINES.color, u = unitBy[cur().colr.s.by[key].codes[0]], a = (E.kbAt && E.kbAt(u)) || u; kb = { x: a.x, y: a.y }; svg.focus(); }, last[0]);
+      await p.keyboard.press(String(last[1] + 1)); await p.keyboard.press("Enter"); await p.waitForTimeout(200);
+      const z = await p.evaluate(() => [qi, G.on, busy, !document.querySelector("#nextBtn").hidden, document.querySelector("#result").hidden, document.activeElement.id].join());
+      must(z === "0,true,true,true,true,nextBtn" && (await txt("#feedback")).startsWith("한 번에 완성했어요"), `Enter로 끝낸 뒤: ${z} ${await txt("#feedback")}`);
+      await p.click("#quitBtn"); await p.waitForTimeout(450);
+      must(!(await p.isHidden("#result")) && (await txt("#rTitle")) === "그만한 곳까지 결과" && (await txt("#rScore")) === "100" && (await txt("#rOk")) === "1 / 1" && (await txt("#rBest")) === "-" && (await p.isHidden("#rStars")) && (await p.evaluate(() => store.get(bestKey(), null))) === null,
+        `끝내자마자 그만하기: ${await txt("#rTitle")} ${await txt("#rScore")} ${await txt("#rBest")}`);
+      const t = await traces(); must(t.sym === 0 && t.style === 0 && t.off === 0 && t.pal === 0 && t.key && t.optsClick, `끝내자마자 그만한 뒤 흔적 ${JSON.stringify(t)}`);
+    }
+
+    // ── 10) 첫 화면 카드 → 설정 화면의 지도·단계 단추 → 시작 → 바로 그만하기(끝낸 장이 없으면 경험치 칸이 안 나옴) ──
+    await p.evaluate(() => goHome("play")); await p.waitForSelector("#home", { state: "visible" }); await p.waitForTimeout(700);
+    await p.click('#home .gtile.card[data-g="color"]'); await p.waitForSelector("#goBtn", { state: "visible" }); await p.waitForTimeout(500);
+    must((await txt("#setTitle")) === "이웃은 다른 색" && (await p.evaluate(() => location.hash)) === "#color", `첫 화면 카드로 열기: ${await txt("#setTitle")} ${await p.evaluate(() => location.hash)}`);
+    await p.click('#atlasSeg button[data-a="world"]'); await p.waitForFunction(() => M && M.id === "world"); await p.waitForTimeout(300);
+    await p.click('#colrStages .stage[data-lv="3"]'); await p.waitForTimeout(150);
+    await p.click("#goBtn"); await p.waitForTimeout(450);
+    {
+      const s = await state(); must(s.btns === 3 && (await p.evaluate(() => [Q.length, M.id, bestKey()].join())) === "1,world,color.world.3", `설정 단추로 시작: ${JSON.stringify(s.btns)} ${await p.evaluate(() => [Q.length, M.id, bestKey()].join())}`);
+      await p.click("#quitBtn"); await p.waitForTimeout(400);
+      must((await txt("#rTitle")) === "그만한 곳까지 결과" && (await txt("#rScore")) === "0" && (await txt("#rMax")) === "0" && (await p.isHidden("#rXp")), `바로 그만하기: ${await txt("#rTitle")} ${await txt("#rScore")}/${await txt("#rMax")} 경험치 칸 ${await p.isHidden("#rXp") ? "숨김" : "보임"}`);
     }
 
     // ── 3)~5) 겹침·키보드·건너뛰기·그만하기·복습·다시 하기·다른 게임 ──
@@ -224,6 +343,18 @@ const U = `http://localhost:${PORT}/index.html`;
       must(new Set(C.btn).size === 4 && C.ink === C.sym && C.minInk >= 3 && C.fills >= 4, `${name} 화면 색 ${JSON.stringify(C)}`);
       await shot(`theme_${name}`);
       say(vw, name, "색", C.btn.join(" "), "기호 대비", C.minInk.toFixed(1));
+    }
+    // 앱의 화면 모드 설정(data-theme)이 시스템 설정보다 먼저: 시스템은 밝은데 앱을 어둡게, 시스템은 어두운데 앱을 밝게
+    {
+      const btns = () => p.evaluate(() => [...document.querySelectorAll("#ansOpts .colr-btn")].map((b) => getComputedStyle(b).backgroundColor).join(" "));
+      await p.evaluate(() => { document.documentElement.dataset.contrast = "normal"; delete document.documentElement.dataset.theme; });
+      await p.emulateMedia({ colorScheme: "light" }); await p.waitForTimeout(200); const L = await btns();
+      await p.emulateMedia({ colorScheme: "dark" }); await p.waitForTimeout(200); const D = await btns();
+      await p.evaluate(() => { document.documentElement.dataset.theme = "light"; }); await p.waitForTimeout(200); const L2 = await btns();
+      await p.emulateMedia({ colorScheme: "light" }); await p.evaluate(() => { document.documentElement.dataset.theme = "dark"; }); await p.waitForTimeout(200); const D2 = await btns();
+      must(L !== D && L2 === L && D2 === D, `앱의 화면 모드 설정대로 색이 바뀌어야 함: 밝게 ${L2 === L}, 어둡게 ${D2 === D}`);
+      await shot("theme_app_dark");
+      await p.evaluate(() => { delete document.documentElement.dataset.theme; });
     }
     await p.emulateMedia({ colorScheme: "light" });
     await p.close();

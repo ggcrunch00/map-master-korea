@@ -290,6 +290,9 @@
   return {
     rounds: 3, free: true, fresh: true, wait: true, unitWord: "장", pool, ask, click, skip, review,
     lv: lvNow, setLv(v) { G.colrLv = v; },
+    // 키보드 화살표가 건너뛸 자리(본체가 곳마다 물어봄): 기호 자리. 제 땅 안이고 처음 화면 안이라 Enter가 늘 그 곳을 칠함.
+    // 이름표 자리로 건너뛰면 굽은 땅(베트남·노르웨이·소말리아·사천시)은 이웃 땅이나 바다를 누르게 되고, 먼 섬이 딸린 곳(옹진군)·큰 나라(러시아)는 그 자리가 화면 밖이라 못 골랐음
+    kbAt(u) { const n = st && st.s.by[st.s.groupLv ? u.g : u.c]; return n ? spot(st.s, n) : null; },
     menu(box) {
       const lvs = [1, 2, 3].filter((l) => mine(l).length); if (!lvs.length) { box.innerHTML = ""; return; }
       if (!lvs.includes(lvNow())) G.colrLv = lvs[0];
