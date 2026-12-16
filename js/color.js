@@ -95,13 +95,15 @@
       cnt.forEach((v, k) => { if (v === 1) k.split(/[|,]/).forEach((t) => seg.push(+t)); });
     }
     n.seg = seg;
+    // 안쪽인지는 화면에 칠해지는 규칙(감긴 수가 0이 아니면 안쪽)대로 따짐. 같은 땅이 두 번 겹쳐 그려진 곳(사천시·남해군)을 바깥으로 보면 기호 자리를 못 찾아 기호가 안 보였음.
+    // 반대로 감긴 구멍(남아프리카 공화국 안의 레소토)은 감긴 수가 0이라 그대로 바깥
     const inside = (x, y) => {
-      let c = false;
+      let w = 0;
       for (const r of rs) {
         if (x < r.x1 || x > r.x2 || y < r.y1 || y > r.y2) continue;
-        const a = r.a; for (let i = 0, m = a.length, j = m - 2; i < m; j = i, i += 2) if ((a[i + 1] > y) !== (a[j + 1] > y) && x < ((a[j] - a[i]) * (y - a[i + 1])) / (a[j + 1] - a[i + 1]) + a[i]) c = !c;
+        const a = r.a; for (let i = 0, m = a.length, j = m - 2; i < m; j = i, i += 2) if ((a[i + 1] > y) !== (a[j + 1] > y) && x < ((a[j] - a[i]) * (y - a[i + 1])) / (a[j + 1] - a[i + 1]) + a[i]) w += a[i + 1] > a[j + 1] ? 1 : -1;
       }
-      return c;
+      return w !== 0;
     };
     const dist = (x, y) => {
       let best = Infinity;
@@ -194,7 +196,23 @@
   // 몇 곳 안 남았으면 남은 곳에 이름표(작은 나라·구를 못 찾아 헤매지 않게)
   function restTags(show) {
     st.rest.forEach((g) => g.remove()); st.rest = [];
-    if (show) st.s.nodes.filter((n) => !st.col.has(n.key)).forEach((n) => { const a = spot(st.s, n); st.rest.push(tag(n.name, a.x, a.y, "")); });
+    if (show) { st.rest = st.s.nodes.filter((n) => !st.col.has(n.key)).map((n) => nameTag(n, "")); setVB(); }
+  }
+  // 이름표는 기호 자리에 붙임. 범위의 왼쪽·오른쪽 끝에 있는 곳(카보베르데·모리셔스)은 글이 화면 밖으로 잘리지 않게 안쪽으로 뻗게 함.
+  // 글 맞춤을 바꾼 뒤에는 setVB()를 한 번 불러 이름표끼리 겹치지 않게 다시 놓게 함
+  function nameTag(n, kind, ms) {
+    const a = spot(st.s, n), B = st.s.box, f = (a.x - B.x) / B.width, g = tag(n.name, a.x, a.y, kind, ms);
+    if (f < 0.2 || f > 0.8) g.firstChild.setAttribute("text-anchor", f < 0.2 ? "start" : "end");
+    return g;
+  }
+  // 이름표를 붙일 때: 3곳 이하로 남았거나, 남은 곳(12곳까지)이 모두 '작은 곳'일 때. 작은 곳 = 범위를 화면에 맞춘 처음 화면에서 한 변 8px인 네모보다 좁게 보이는 곳.
+  // 휴대폰의 아프리카는 눈에 안 띄는 섬나라가 넷이라(코모로·상투메 프린시페·카보베르데·모리셔스) 3곳 규칙만으로는 어디가 남았는지 알 길이 없었음
+  // 돌려주는 값: { show: 이름표를 붙일지, tiny: 남은 곳 가운데 작은 곳이 있는지(크게 보고 누르라고 알려 줌) }
+  function restHint(left) {
+    if (!left || left > 12) return { show: false, tiny: false };
+    const B = st.s.box, u = 1.06 * Math.max(B.width / Math.max(1, svg.clientWidth), B.height / Math.max(1, svg.clientHeight)); // 처음 화면에서 1px이 지도에서 얼마인지
+    const k = st.s.nodes.filter((n) => !st.col.has(n.key) && Math.sqrt(n.codes.reduce((t, c) => t + st.s.rep[c].ar, 0)) < 8 * u).length;
+    return { show: left <= 3 || k === left, tiny: k > 0 };
   }
   const status = () => { $("#triesT").textContent = `${st.s.n}곳 중 ${st.col.size}곳 칠함` + (st.clash ? ` · 겹침 ${st.clash}번` : ""); };
   function pick(i) {
@@ -227,17 +245,17 @@
         const two = same.slice(0, 2);
         note = [`${josa(n.name, "과", "와")} ${josa(two.map((x) => x.name).join("·"), "이", "가")} 같은 색이에요. 이웃은 다른 색으로 칠해요.`, "no"];
         st.warn.forEach((g) => g.remove()); // 앞서 붙인 겹침 이름표가 아직 있으면 지우고 새로
-        st.warn = [n, ...two].map((x) => { const a = spot(s, x); return tag(x.name, a.x, a.y, "bad", 1800); });
+        st.warn = [n, ...two].map((x) => nameTag(x, "bad", 1800)); setVB();
       } else sfx.tap();
     }
-    const bad = marks(), left = s.n - st.col.size, was = st.bad; st.bad = bad;
-    restTags(left > 0 && left <= 3 && !note);
+    const bad = marks(), left = s.n - st.col.size, was = st.bad, hint = restHint(left); st.bad = bad;
+    restTags(hint.show && !note);
     status();
     if (!left && !bad) return win();
     if (note) return fb(...note);
     if (bad) return fb(left ? "굵은 테두리로 표시한 곳은 이웃과 같은 색이에요. 색을 바꿔 봐요." : "다 칠했지만 굵은 테두리로 표시한 곳이 이웃과 같은 색이에요. 색을 바꿔 봐요.", "no");
     if (was) return fb("좋아요! 이제 맞닿은 곳끼리 색이 달라요.", "ok");
-    fb(left <= 3 ? `${left}곳 남았어요. 이름표가 붙은 곳을 칠해요.` : "");
+    fb(hint.show ? `${left}곳 남았어요. 이름표가 붙은 곳을 칠해요.` + (hint.tiny ? " 작은 곳은 지도를 크게 보고 눌러요." : "") : "");
   }
   function win() {
     const pts = Math.max(50, 100 - 10 * st.clash);
@@ -290,6 +308,6 @@
     note: (log) => log.map((l) => `${l.q.label} 겹침 ${l.tries}번${l.ok ? "" : "(풀이 봄)"}`).join(" · "),
     scopes, mine, solve, // 시험용
     legend: '<span><i class="k-colr-hi"></i>굵은 테두리: 이웃과 같은 색</span>',
-    how: "색을 고르고 지도에서 곳을 누르면 그 색으로 칠해져요. 맞닿은 이웃끼리는 다른 색이어야 해요. 같은 색을 고른 채 다시 누르면 지워져요. 이웃과 같은 색이 되면 굵은 테두리로 알려 주니 색을 바꿔 봐요. 바다로 떨어진 섬이나 한 점에서만 만나는 곳은 이웃이 아니라서 같은 색이어도 돼요. 한 판에 지도를 석 장까지 칠해요. 키보드로는 숫자 키로 색을 고르고, 지도에서 화살표로 옮겨 Enter로 칠해요.",
+    how: "색을 고르고 지도에서 곳을 누르면 그 색으로 칠해져요. 맞닿은 이웃끼리는 다른 색이어야 해요. 같은 색을 고른 채 다시 누르면 지워져요. 이웃과 같은 색이 되면 굵은 테두리로 알려 주니 색을 바꿔 봐요. 바다로 떨어진 섬이나 한 점에서만 만나는 곳은 이웃이 아니라서 같은 색이어도 돼요. 한 판에 지도를 석 장까지 칠해요. 키보드로는 Tab 키로 지도를 고른 다음, 숫자 키로 색을 고르고 화살표로 옮겨 Enter로 칠해요.",
   };
 })();
