@@ -13,17 +13,17 @@ const OUT = process.argv[2] || require('fs').mkdtempSync(require('path').join(re
  p.on('dialog', d => d.accept());
  const shot = (n) => OUT ? p.screenshot({ path: `${OUT}/${n}_${W}.png` }) : null;
  const URL = `http://localhost:${PORT}/index.html`;
- const playOne = async (hash) => { // 이름 찾기를 엔진 답으로 빨리 풀기
-   await p.goto('about:blank'); await p.goto(URL + hash); await p.waitForTimeout(2200);
-   await p.click('#goBtn'); await p.waitForTimeout(600);
+ const playOne = async (hash, pg = p) => { // 이름 찾기를 엔진 답으로 빨리 풀기
+   await pg.goto('about:blank'); await pg.goto(URL + hash); await pg.waitForTimeout(2200);
+   await pg.click('#goBtn'); await pg.waitForTimeout(600);
    for (let i = 0; i < 40; i++) {
-     const st = await p.evaluate(() => { if (!G.on) return 'end'; if (busy) return 'busy'; const q = cur(); const gi = q.groups.findIndex((g, i) => !found.has(i)); const c = q.groups[gi][0]; return [c]; });
-     if (st === 'end') break; if (st === 'busy') { await p.waitForTimeout(300); continue; }
-     const pt = await p.evaluate(([c]) => { const e = unitBy[c].el; const r = e.getBoundingClientRect(); for (let i = 0; i < 400; i++) { const x = r.left + Math.random() * r.width, y = r.top + Math.random() * r.height; const t = document.elementFromPoint(x, y); if (t === e) return [x, y]; } return null; }, st);
-     if (pt) await p.mouse.click(pt[0], pt[1]); else await p.click('#skipBtn');
-     await p.waitForTimeout(900);
+     const st = await pg.evaluate(() => { if (!G.on) return 'end'; if (busy) return 'busy'; const q = cur(); const gi = q.groups.findIndex((g, i) => !found.has(i)); const c = q.groups[gi][0]; return [c]; });
+     if (st === 'end') break; if (st === 'busy') { await pg.waitForTimeout(300); continue; }
+     const pt = await pg.evaluate(([c]) => { const e = unitBy[c].el; const r = e.getBoundingClientRect(); for (let i = 0; i < 400; i++) { const x = r.left + Math.random() * r.width, y = r.top + Math.random() * r.height; const t = document.elementFromPoint(x, y); if (t === e) return [x, y]; } return null; }, st);
+     if (pt) await pg.mouse.click(pt[0], pt[1]); else await pg.click('#skipBtn');
+     await pg.waitForTimeout(900);
    }
-   await p.waitForTimeout(1200);
+   await pg.waitForTimeout(1200);
  };
  await p.goto(URL); await p.waitForTimeout(2000); await shot('home');
  ok(await p.evaluate(() => { const i = document.querySelector('#meBtn .me-badge'); return !!i && i.complete && i.naturalWidth > 0; }), '첫 화면 레벨 칩에 단계 배지 그림');
@@ -136,6 +136,30 @@ const OUT = process.argv[2] || require('fs').mkdtempSync(require('path').join(re
  // 학급 고치기: 순위표 끄기
  await p.click(`.cls[data-c="${pins.code}"] [data-act="edit"]`); await p.waitForTimeout(400); await p.uncheck('#eBoard'); await p.fill('#eName', '3'); await p.click('#editForm .go'); await p.waitForTimeout(700);
  ok(await p.evaluate(async (code) => (await ACCOUNT.backend.classes()).find((c) => c.code === code).board === false, pins.code), '학급 고치기로 순위표 끄기');
+ // ── 단계 올림 창: 레벨 5에 닿으면 축하 창이 뜨고(배지 그림·이름), Esc·단추로 닫히고, 닫은 뒤 결과 화면을 그대로 쓸 수 있는지 ──
+ //   다른 시험은 tests/_page.js 가 이 창을 열리자마자 닫아요. 여기서만 그 손질 없이(새 쪽) 봐요
+ { const c2 = await b.newContext({ viewport: W < 500 ? { width: 390, height: 844 } : { width: 1280, height: 800 }, deviceScaleFactor: 2 }); const p2 = await c2.newPage();
+   p2.on('pageerror', e => errs.push('단계 창: ' + e.message)); p2.on('console', m => m.type() === 'error' && errs.push('단계 창: ' + m.text()));
+   await p2.addInitScript(() => { try { if (!localStorage.getItem('mmk.prog')) localStorage.setItem('mmk.prog', JSON.stringify({ xp: 890 })); } catch (e) {} }); // 빈 쪽(about:blank)에서는 저장소를 못 씀 // 레벨 5까지 10 모자람(150+200+250+300 = 900)
+   await playOne('#find?atlas=korea&lv=1&n=10', p2); await p2.waitForTimeout(800);
+   const t = await p2.evaluate(() => { const d = document.querySelector('#tierBox'); if (!d || !d.open) return null; const r = d.getBoundingClientRect(), i = d.querySelector('img');
+     return { text: d.textContent.replace(/\s+/g, ' ').trim(), img: !!i && i.complete && i.naturalWidth > 0, inView: r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5, focusIn: d.contains(document.activeElement), lv: PROG.levelOf(PROG.load().xp).lv }; });
+   console.log('단계 올림 창:', JSON.stringify(t));
+   ok(!!t, '레벨 5에 닿았는데 단계 올림 창이 안 뜸');
+   if (t) {
+     ok(t.lv >= 5 && /고장 탐험가/.test(t.text) && /레벨 5가 되었어요/.test(t.text) && /시도 탐험가/.test(t.text), '단계 올림 창의 글(새 단계 이름·레벨·다음 단계)');
+     ok(t.img, '단계 올림 창의 배지 그림'); ok(t.inView, '단계 올림 창이 화면 안에 들어옴'); ok(t.focusIn, '단계 올림 창이 뜨면 초점이 창 안으로');
+     await p2.screenshot({ path: `${OUT}/tier_${W}.png` });
+     await p2.keyboard.press('Escape'); await p2.waitForTimeout(250);
+     ok(await p2.evaluate(() => !document.querySelector('#tierBox').open), 'Esc 로 단계 올림 창이 닫힘');
+     ok(await p2.isVisible('#rScore') && await p2.evaluate(() => { const b = document.querySelector('#againBtn, #result .go'); if (!b) return false; b.scrollIntoView({ block: 'center' }); /* 휴대폰에서는 결과 판을 밀어야 단추가 보임 */ const r = b.getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!e && (e === b || b.contains(e)); }), '창을 닫은 뒤 결과 화면의 단추가 가려지지 않음');
+     await p2.evaluate(() => PROG.showTier(7)); await p2.waitForTimeout(250);
+     ok(await p2.evaluate(() => /지도 마스터/.test(document.querySelector('#tierBox').textContent) && /가장 높은 단계/.test(document.querySelector('#tierBox').textContent)), '가장 높은 단계(지도 마스터) 창의 글');
+     await p2.screenshot({ path: `${OUT}/tier_top_${W}.png` });
+     await p2.click('#tierBox [data-close]'); await p2.waitForTimeout(250);
+     ok(await p2.evaluate(() => !document.querySelector('#tierBox').open), '‘좋아요’ 단추로 단계 올림 창이 닫힘');
+   }
+   await c2.close(); }
  console.log('오류:', errs.length ? errs : '없음', bad.length ? '/ 실패: ' + bad.join(', ') : '');
  if (errs.length || bad.length) process.exitCode = 1;
  await b.close(); })();

@@ -41,8 +41,10 @@ document.addEventListener("DOMContentLoaded", () => {
 (() => {
   const ERAS = ["선사", "삼국·가야", "남북국", "고려", "조선", "개항·일제 강점기", "광복 이후"];
   const ask = () => (G.photoAsk === "era" ? "era" : "name");
-  // 사진이 있는 문제. ready()는 지도를 불러오기 전(첫 화면)에도 불리므로 지도 자리(at) 검사는 M이 있을 때만
-  const H = () => (window.HIST_Q || []).filter((q) => histPhoto(q.id) && ERAS.includes(q.era) && (!M || at(q)));
+  // 사진이 있는 문제. ready()는 지도를 불러오기 전(첫 화면)이나 다른 지도(세계·읍면동)가 떠 있을 때도 불리므로
+  //   지도 자리(at) 검사는 시군구 지도가 떠 있을 때만 함(12-16 고친 오류: 세계 지도 게임을 한 뒤에는 자리를 하나도 못 찾아
+  //   '준비 중'으로 잠기고 주소로도 안 열리던 것). 게임을 열면 본체가 시군구 지도로 바꾼 뒤 pool()을 부르므로 그때는 늘 검사됨
+  const H = () => (window.HIST_Q || []).filter((q) => histPhoto(q.id) && ERAS.includes(q.era) && (!M || M.id !== "korea" || at(q)));
   const at = (q) => { const u = q.lv === "sido" ? null : unitByLabel(q.a[0]); if (u) return { codes: [u.c], x: u.x, y: u.y }; const g = groupByName[q.a[0]]; return g ? { codes: unitsOf(g.c).map((x) => x.c), x: g.x, y: g.y } : null; };
   const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   // 이름 보기 넷: 정답 + 같은 시대에서 먼저, 모자라면 가까운 시대에서
