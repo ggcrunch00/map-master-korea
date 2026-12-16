@@ -5,7 +5,7 @@
 //   한 번에 약 15분(게임 46가지 × PC·휴대폰)
 const { chromium } = require("playwright");
 const PORT = process.env.MMK_PORT || 8140; // 다른 포트에서 돌릴 때: MMK_PORT=8141 node tests/…
-const OUT = process.argv[2] || ".";
+const OUT = process.argv[2] || require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'mmk-shots-')); // 사진 폴더를 안 주면 임시 폴더에
 const RUNS = +(process.argv[3] || 1);
 const ONLY = process.argv[4] ? new RegExp(process.argv[4]) : null; // 다섯째 인자: 이 꼴에 맞는 게임만(예: "choro|flag")
 const U = `http://localhost:${PORT}/index.html`;
@@ -25,7 +25,7 @@ const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) {
 (async () => {
   const b = await chromium.launch(); const errs = []; const say = (...a) => console.log(...a);
   for (const [vw, vh] of [[1280, 800], [390, 844]]) for (let run = 0; run < RUNS; run++) {
-    const p = await b.newPage({ viewport: { width: vw, height: vh }, hasTouch: vw < 500 });
+    const p = await b.newPage({ viewport: { width: vw, height: vh }, hasTouch: vw < 500 }); await require("./_page")(p);
     p.on("pageerror", (e) => errs.push(`${vw} ${e.message}`)); p.on("console", (m) => m.type() === "error" && errs.push(`${vw} console ${m.text()}`));
     await p.goto(U); await p.waitForTimeout(1500);
     const snap = () => p.evaluate(() => $("#feedback").textContent + "|" + [...$("#ansOpts").querySelectorAll("button")].map((x) => x.className + x.disabled + (x.getAttribute("aria-pressed") || "") + (x.querySelector(".rank") ? x.querySelector(".rank").textContent : "")).join(","));
@@ -64,6 +64,19 @@ const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) {
     await p.evaluate(() => { location.hash = "#puzzle?atlas=korea&lv=1"; }); await p.waitForTimeout(700); await p.click("#goBtn"); await p.waitForTimeout(400);
     const pb = await p.$("#ansOpts .opt:not([disabled])"); const s0 = await snap(); await pb.click({ timeout: 1500 }); await p.waitForTimeout(200);
     if ((await snap()) === s0 && !(await p.evaluate(() => !!document.querySelector(".piece, .pz-piece, [data-piece]")))) errs.push(`${vw} 퍼즐 조각 단추 반응 없음`);
+    // 12-16 고친 오류: 세계 지도 게임을 한 뒤에는 「사진으로 보는 역사」가 첫 화면에서 '준비 중'으로 잠기고 주소로도 안 열리던 것
+    //   (준비됐는지 볼 때 지금 떠 있는 지도에서 자리를 찾았음) → 어떤 지도가 떠 있어도 첫 화면 카드의 잠김이 같고, 주소로도 열려야 함
+    const locked = () => p.evaluate(async () => { const out = []; for (const t of TABS) { await goHome(t.id); document.querySelectorAll("#home .card").forEach((c) => { if (c.disabled) out.push(t.id + ":" + (c.dataset.g || c.textContent.trim().slice(0, 12))); }); } return M.id + " → " + out.sort().join(","); });
+    const lockBy = {};
+    for (const [nm, h] of [["시군구", "#season"], ["세계", "#flagpick?atlas=world"], ["읍면동", "#cho?atlas=dong&grp=41&lv=2&ans=pick"]]) {
+      if (await p.evaluate(() => G.on)) { await p.click("#quitBtn").catch(() => {}); await p.waitForTimeout(300); }
+      await p.evaluate((h) => { location.hash = h; }, h); await p.waitForTimeout(900); await p.click("#goBtn"); await p.waitForTimeout(400); await p.click("#quitBtn").catch(() => {}); await p.waitForTimeout(300);
+      lockBy[nm] = await locked(); await p.waitForTimeout(200);
+      await p.evaluate(() => { location.hash = "#photo?ask=name"; }); await p.waitForTimeout(900);
+      if (!(await p.isVisible("#goBtn"))) errs.push(`${vw} ${nm} 지도 게임 뒤에 #photo 가 주소로 안 열림`);
+    }
+    say(vw, "첫 화면 카드 잠김(떠 있던 지도 → 잠긴 카드):", JSON.stringify(lockBy));
+    if (new Set(Object.values(lockBy).map((x) => x.split(" → ")[1])).size !== 1) errs.push(`${vw} 떠 있는 지도에 따라 첫 화면 카드의 잠김이 달라짐: ${JSON.stringify(lockBy)}`);
     await p.close();
   }
   say("오류:", errs.length ? errs : "없음"); await b.close(); process.exit(errs.length ? 1 : 0);

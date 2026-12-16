@@ -110,7 +110,8 @@
       <form class="acct-form" id="tForm" autocomplete="off">
         <p class="acct-h">선생님 로그인</p>
         ${email ? `<p class="hint"><b>${esc(email)}</b>(으)로 6자리 숫자를 보냈어요. 몇 분 안에 오지 않으면 스팸함을 살펴보세요.</p>
-          <label class="field"><span class="label">받은 6자리 숫자</span><input class="text-in code-in" id="tOtp" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code" required></label>`
+          <label class="field"><span class="label">받은 6자리 숫자</span><input class="text-in code-in" id="tOtp" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code" required></label>
+          <label class="check"><input type="checkbox" id="tKeep"><span>이 기기에서 로그인 유지<small>내 컴퓨터일 때만 켜세요. 끄면 이 창을 닫을 때 로그인이 풀려요</small></span></label>`
           : `<label class="field"><span class="label">전자우편 주소</span><input class="text-in" id="tMail" type="email" maxlength="120" autocomplete="email" placeholder="학교·교육청 전자우편을 권해요" required></label>`}
         <p class="feedback" id="tMsg" aria-live="polite"></p>
         <div class="row"><button class="go">${email ? icon("sign-in") + "들어가기" : icon("envelope-simple") + "숫자 받기"}</button>${email ? '<button class="ghost" type="button" id="tBack">주소 다시 쓰기</button>' : ""}</div>
@@ -122,7 +123,7 @@
       e.preventDefault();
       const msg = $("#tMsg"), go = $("#tForm .go"); msg.className = "feedback"; msg.textContent = "잠깐만요…"; go.disabled = true;
       try {
-        if (email) { await B().teacherVerify(email, $("#tOtp").value.trim()); paintTeacher(); }
+        if (email) { await B().teacherVerify(email, $("#tOtp").value.trim(), $("#tKeep").checked); paintTeacher(); }
         else { const m = $("#tMail").value.trim(); await B().teacherSignIn(m); paintSignIn(m); }
       } catch (err) { msg.className = "feedback no"; msg.textContent = say(err); go.disabled = false; }
     };
@@ -167,9 +168,16 @@
         <div class="row"><button class="ghost sm" data-act="roster">${icon("users")}학급 기록</button><button class="ghost sm" data-act="board">${icon("trophy")}순위표</button><button class="ghost sm" data-act="pins">${icon("key")}비밀번호 새로</button>
           <button class="ghost sm" data-act="add">${icon("user-plus")}번호 더하기</button><button class="ghost sm" data-act="edit">${icon("pencil-simple")}고치기</button><button class="ghost sm" data-act="del" aria-label="${esc(c.label)} 지우기">${icon("trash")}지우기</button></div></li>`).join("")}</ul>` : '<p class="hint">아직 만든 학급이 없어요.</p>'}
       <div id="clsView"></div>
-      <p class="acct-note">${icon("info")}번호가 누구인지는 선생님 명렬표에만 적어 두세요. 화면과 서버에는 번호만 남아요. 순위표는 학급·학교 단위만 보여 주고 학생 개인 순위는 없어요.</p>`;
+      <p class="acct-note">${icon("info")}번호가 누구인지는 선생님 명렬표에만 적어 두세요. 화면과 서버에는 번호만 남아요. 순위표는 학급·학교 단위만 보여 주고 학생 개인 순위는 없어요.</p>
+      ${who.email ? '<p class="acct-note t-leave"><button class="link-btn" id="tDel" type="button">선생님 계정 지우기(탈퇴)</button> 내 전자우편 주소와 만든 학급, 학생 기록이 서버에서 모두 지워져요.</p>' : ""}`;
     bindTabs();
     if ($("#tOut")) $("#tOut").onclick = async () => { try { await B().teacherSignOut(); } catch {} paintTeacher(); };
+    if ($("#tDel")) $("#tDel").onclick = async () => {
+      if (!confirm(`선생님 계정과 만든 학급 ${list.length}개, 학생 기록을 모두 지울까요?\n되돌릴 수 없어요.`)) return;
+      if ((prompt("정말 지우려면 아래 칸에 지우기 라고 적어 주세요.") || "").trim() !== "지우기") return;
+      try { await B().teacherDelete(); } catch (e) { return alert(say(e)); }
+      paintTeacher();
+    };
     SCHOOL.mount($("#schMount"), { value: picked, onChange: (s) => { picked = s; store.set("tSchool", s); } });
     const prev = () => { const ns = namesOf($("#cName").value); $("#cPrev").textContent = ns.length ? "만들 학급: " + ns.map((n) => ACCOUNT.labelOf($("#cGrade").value, n)).join(", ") : ""; };
     $("#cGrade").oninput = prev; $("#cName").oninput = prev;
@@ -241,23 +249,36 @@
   }
   async function showRoster(c) {
     const rows = await B().roster(c.code), N = PROG.ACH.length;
+    // 학생 기록(prog)은 학생 기기가 올린 값이라 믿지 않아요: 숫자는 숫자로 바꿔서만 쓰고, 글은 그대로 화면에 넣지 않아요
+    const cnt = (x) => { const n = Math.floor(+x); return Number.isFinite(n) && n > 0 ? Math.min(n, 1e9) : 0; };
     const row = (r) => {
-      const p = r.prog, lock = r.locked ? `<span class="tag-lock">${icon("lock-simple")}잠김</span>` : "";
-      const btn = `<button class="link-btn" data-n="${r.num}">새 비밀번호</button>`;
-      if (!p) return `<tr class="none"><td>${r.num}</td><td colspan="4">아직 안 들어옴 ${lock}</td><td>${btn}</td></tr>`;
-      const L = PROG.levelOf(p.xp || 0);
-      return `<tr><td>${r.num}</td><td>Lv ${L.lv} <small>${esc(PROG.titleOf(L.lv).replace(" 탐험가", ""))}</small> ${lock}</td><td>${p.plays || 0}</td><td>${Object.keys(p.ach || {}).length} / ${N}</td><td>${r.last ? r.last.slice(5).replace("-", ".") : "-"}</td><td>${btn}</td></tr>`;
+      const p = r.prog && typeof r.prog === "object" ? r.prog : null, num = cnt(r.num), lock = r.locked ? `<span class="tag-lock">${icon("lock-simple")}잠김</span>` : "";
+      const btn = `<button class="link-btn" data-n="${num}">새 비밀번호</button>`, wipe = `<button class="link-btn" data-wipe="${num}">지우기</button>`;
+      if (!p) return `<tr class="none"><td>${num}</td><td colspan="4">아직 안 들어옴 ${lock}</td><td>${btn}</td><td>${r.last ? wipe : ""}</td></tr>`;
+      const L = PROG.levelOf(cnt(p.xp)), ach = p.ach && typeof p.ach === "object" ? Math.min(Object.keys(p.ach).length, N) : 0;
+      return `<tr><td>${num}</td><td>Lv ${cnt(L.lv)} <small>${esc(PROG.titleOf(L.lv).replace(" 탐험가", ""))}</small> ${lock}</td><td>${cnt(p.plays)}</td><td>${ach} / ${N}</td><td>${/^\d{4}-\d{2}-\d{2}$/.test(r.last || "") ? r.last.slice(5).replace("-", ".") : "-"}</td><td>${btn}</td><td>${wipe}</td></tr>`;
     };
     const v = $("#clsView");
     v.innerHTML = `<div class="cls-view"><p class="acct-h">${esc(c.label)} 학급 기록</p>
       <p class="pin-new" id="pinNew" aria-live="polite" hidden></p>
-      <div class="tbl-wrap"><table class="roster"><thead><tr><th>번호</th><th>레벨</th><th>판</th><th>도전과제</th><th>마지막</th><th>비밀번호</th></tr></thead><tbody>${rows.map(row).join("")}</tbody></table></div>
-      <p class="hint">학생이 나가기를 누르거나 판이 끝날 때 기록이 올라와요. ‘잠김’은 비밀번호를 여러 번 틀려 잠깐 막힌 번호예요(새 비밀번호를 만들면 풀려요).</p></div>`;
+      <div class="tbl-wrap"><table class="roster"><thead><tr><th>번호</th><th>레벨</th><th>판</th><th>도전과제</th><th>마지막</th><th>비밀번호</th><th>기록</th></tr></thead><tbody>${rows.map(row).join("")}</tbody></table></div>
+      <p class="hint">학생이 나가기를 누르거나 판이 끝날 때 기록이 올라와요. ‘잠김’은 비밀번호를 여러 번 틀려 잠깐 막힌 번호예요(새 비밀번호를 만들면 풀려요).</p>
+      <p class="hint">‘지우기’는 그 번호의 기록(경험치·도전과제·올린 판)을 서버에서 모두 지워요. 보호자가 지워 달라고 하거나, 전학 간 번호를 새 학생에게 줄 때 써요.</p></div>`;
     v.querySelectorAll("[data-n]").forEach((b) => (b.onclick = async () => {
       const n = +b.dataset.n;
       if (!confirm(`${n}번 비밀번호를 새로 만들까요? 예전 비밀번호로는 들어올 수 없게 돼요.`)) return;
       try { const r = await B().resetPin(c.code, n); await showRoster(c); const box = $("#pinNew"); box.hidden = false; box.innerHTML = `${icon("key")}${esc(c.label)} <b>${n}번</b>의 새 비밀번호는 <b class="pin-num">${esc(r.pin)}</b>이에요. 지금만 보여요.`; }
       catch (e) { alert(say(e)); }
+    }));
+    v.querySelectorAll("[data-wipe]").forEach((b) => (b.onclick = async () => {
+      const n = +b.dataset.wipe;
+      if (!confirm(`${n}번의 기록(경험치·도전과제·올린 판)을 모두 지울까요? 되돌릴 수 없어요.\n비밀번호도 새로 만들어져요.`)) return;
+      try {
+        // 이 기기에서 그 번호로 들어와 있으면 먼저 내보내요(남은 사본이 다시 올라가지 않게)
+        if (ACCOUNT.me && ACCOUNT.me.uid === `${c.code}-${n}`) await ACCOUNT.logout();
+        const r = await B().clearStudent(c.code, n); await showRoster(c);
+        const box = $("#pinNew"); box.hidden = false; box.innerHTML = `${icon("check")}${esc(c.label)} <b>${n}번</b>의 기록을 지웠어요. 새 비밀번호는 <b class="pin-num">${esc(r.pin)}</b>이에요. 지금만 보여요.`;
+      } catch (e) { alert(say(e)); }
     }));
     v.scrollIntoView({ block: "start", behavior: "smooth" });
   }

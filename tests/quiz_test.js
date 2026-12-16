@@ -2,10 +2,10 @@
 // 사용: python3 -m http.server 8140 을 켠 뒤 node tests/quiz_test.js <사진 저장 폴더> [가로] [세로] [주제: quiz(국토 지리)|histmap|product|local]
 const { chromium } = require("playwright");
 const PORT = process.env.MMK_PORT || 8140; // 다른 포트에서 돌릴 때: MMK_PORT=8141 node tests/…
-const [OUT, VW = "1280", VH = "800", GAME = "quiz"] = process.argv.slice(2);
+const [OUT = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'mmk-shots-')), VW = "1280", VH = "800", GAME = "quiz"] = process.argv.slice(2); // 사진 폴더를 안 주면 임시 폴더에
 (async () => {
   const b = await chromium.launch();
-  const p = await b.newPage({ viewport: { width: +VW, height: +VH } });
+  const p = await b.newPage({ viewport: { width: +VW, height: +VH } }); await require("./_page")(p);
   const errs = [];
   p.on("pageerror", (e) => errs.push(e.message));
   // 문제로 찾기의 주제(예전 게임 이름도 받음): quiz → 국토 지리, histmap → 역사, product → 특산물, local → 우리 고장

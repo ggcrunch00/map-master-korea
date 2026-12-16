@@ -3,7 +3,7 @@
 const { chromium } = require("playwright");
 const PORT = process.env.MMK_PORT || 8140; // 다른 포트에서 돌릴 때: MMK_PORT=8141 node tests/…
 (async () => {
-  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1280, height: 800 } }); const errs = [];
+  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1280, height: 800 } }); await require("./_page")(p); const errs = [];
   p.on("pageerror", (e) => errs.push(e.message));
   await p.goto(`http://localhost:${PORT}/index.html#fill`); await p.waitForTimeout(700);
   const find = (atlas, lv, words) => p.evaluate(async ([atlas, lv, words]) => {
