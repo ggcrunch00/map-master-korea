@@ -180,6 +180,8 @@ body { background: var(--sea); }
 .setup-head { display: grid; grid-template-columns: 52px 1fr; column-gap: 12px; align-items: center; }
 .setup-head p { grid-column: 1 / -1; margin-top: 10px; }
 .setup-head h2 { font-size: 1.75rem; }
+/* 아이콘 없이 제목만 있는 머리(문제 꾸러미 만들기): 제목이 52px 아이콘 칸에 끼여 한두 글자씩 꺾이지 않게 줄 전체를 씀 */
+.setup-head > h2:first-child { grid-column: 1 / -1; }
 /* 시작 단추는 설정이 길어도 늘 아래에 보임 */
 .start-bar { position: sticky; bottom: -20px; z-index: 2; margin: 0 -18px -20px; padding: 12px 18px 16px; background: var(--panel); border-top: 2px solid var(--panel-line); display: grid; gap: 6px; }
 .start-bar .best { text-align: center; }
@@ -291,7 +293,11 @@ body { background: var(--sea); }
   .play-mode .hud small { display: none; }
   .play-mode .hud { padding: 4px 4px; }
   .play-mode .hud strong { font-size: 1.125rem; }
-  .play-mode.has-opts .panel { max-height: 66dvh; }
+  /* 판은 글자 크기(zoom)만큼 같이 커지므로 66dvh 가 '가장 크게'(1.4)에서는 화면의 92%가 됨 → 지도가 한 줄 띠만 남아
+     지도를 보고 보기를 고르는 놀이(칠한 곳 이름 맞히기 등)를 풀 수 없음. 글자를 키워도 판이 화면의 80%를 넘지 않게 묶고, 넘치면 판 안에서 스크롤.
+     문제 카드 안에 그림(모양·그래프·사진)이 있는 놀이는 지도를 안 봐도 되므로 예전처럼 둠(app.js 의 has-opts 조건과 같은 표시) */
+  .play-mode.has-opts .panel { max-height: min(66dvh, calc(80dvh / var(--ui-zoom))); }
+  .play-mode.has-opts .panel:has(#pName svg, #pPhoto:not([hidden])) { max-height: 66dvh; }
   .play-mode .ans-box { margin-top: 8px; }
   .play-mode .opt { min-height: 44px; padding: 8px; }
   .play-mode .opt.ord { padding: 6px 8px; }

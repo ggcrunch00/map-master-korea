@@ -113,6 +113,35 @@ const U = `http://localhost:${PORT}/index.html`;
     await p.close();
   }
 
+  // 7) 글자를 키운 휴대폰: 보기 단추가 판 밖으로 잘리지 않음(두 칸에 안 들어가면 한 줄에 하나, js/app.js fitOpts),
+  //    지도를 보고 보기를 고르는 놀이에서 판이 화면의 80%를 넘지 않음, 보통 크기에서는 두 칸 그대로(2026-12-16)
+  {
+    const p = await page(390, 844);
+    const open = async (hash, z) => {
+      await p.goto("about:blank"); await p.goto(U + "#" + hash); await p.waitForFunction(() => typeof M !== "undefined" && M && document.getElementById("loading").hidden);
+      await p.evaluate((z) => document.querySelector(`#sizeOpts [data-z="${z}"]`).click(), z);
+      await p.click("#goBtn"); await p.waitForTimeout(500);
+      return p.evaluate(() => { const ao = document.querySelector("#ansOpts"), pn = document.querySelector("#panel").getBoundingClientRect(), bs = [...ao.querySelectorAll("button")];
+        return { n: bs.length, one: ao.classList.contains("one"), out: bs.filter((x) => x.getBoundingClientRect().right > Math.min(pn.right, innerWidth) + 0.5).length, cut: bs.filter((x) => x.scrollWidth > x.clientWidth + 1).length, top: pn.top / innerHeight, cols: new Set(bs.map((x) => Math.round(x.getBoundingClientRect().left))).size }; });
+    };
+    for (const z of [1.4, 1.25]) for (const g of ["shape?atlas=korea&lv=1&ans=pick", "where"]) {
+      const r = await open(g, z);
+      must(r.n === 4 && !r.out && !r.cut, `글자 ${z}배 ${g}: 보기 단추가 잘림 ${JSON.stringify(r)}`);
+      if (g === "where") must(r.top >= 0.195, `글자 ${z}배 칠한 곳 이름 맞히기: 판이 화면의 80%를 넘어 지도가 가려짐(판 위쪽 ${(r.top * 100).toFixed(1)}%)`);
+    }
+    await p.screenshot({ path: `${OUT}/shell_opts_z14_390.png` });
+    const r1 = await open("shape?atlas=korea&lv=1&ans=pick", 1);
+    must(r1.n === 4 && !r1.one && r1.cols === 2 && !r1.out, `보통 글자에서는 보기가 두 칸이어야 함 ${JSON.stringify(r1)}`);
+    // 8) 문제 꾸러미 만들기 제목이 한 줄(아이콘 없는 머리에서 제목이 52px 칸에 끼여 5줄로 꺾이던 것)
+    await p.goto("about:blank"); await p.goto(U + "#quiz?theme=local"); await p.waitForFunction(() => typeof M !== "undefined" && M && document.getElementById("loading").hidden);
+    await p.click("#pkNew"); await p.waitForTimeout(500);
+    const h2 = await p.evaluate(() => { const e = document.querySelector("#edit .setup-head h2"), r = e.getBoundingClientRect(); return { w: Math.round(r.width), lines: Math.round(r.height / parseFloat(getComputedStyle(e).lineHeight)) }; });
+    must(h2.lines === 1 && h2.w > 200, `문제 꾸러미 만들기 제목이 한 줄이 아님 ${JSON.stringify(h2)}`);
+    await p.screenshot({ path: `${OUT}/shell_edit_title_390.png` });
+    await p.evaluate(() => document.querySelector('#sizeOpts [data-z="1"]').click());
+    await p.close();
+  }
+
   console.log("오류:", errs.length ? errs : "없음");
   await b.close();
   process.exit(errs.length ? 1 : 0);

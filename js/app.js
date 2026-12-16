@@ -1263,7 +1263,17 @@ function paintView() {
   $("#sizeOpts").querySelectorAll("button").forEach((b) => b.setAttribute("aria-checked", String(+b.dataset.z === +view.z)));
   $("#contrastOpts").querySelectorAll("button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.c === view.c)));
   setVB(); // 진행판 폭이 바뀌면 지도 비율도 다시
+  fitOpts();
 }
+// 보기 단추 칸(#ansOpts)은 두 칸이 기본. 글자를 키웠거나 화면이 좁아 긴 이름이 칸을 넘치면 한 줄에 하나씩(.one).
+// 글자 수로 어림하지 않고 그려진 폭으로 잼 → 보기 내용·글자 크기·화면 폭이 바뀔 때마다 다시 봄.
+// (ResizeObserver 로 이 칸을 지켜보면 .one 이 높이를 바꿔 스스로를 다시 부르므로, 창 크기 변화와 내용 변화만 봄)
+function fitOpts() {
+  const ao = $("#ansOpts"); ao.classList.remove("one");
+  if (!ao.hidden && ao.scrollWidth > ao.clientWidth + 1) ao.classList.add("one");
+}
+new MutationObserver(fitOpts).observe($("#ansOpts"), { childList: true, subtree: true });
+window.addEventListener("resize", fitOpts);
 function openView(open) {
   $("#viewPop").hidden = !open; $("#viewBtn").setAttribute("aria-expanded", String(open));
   if (open) $("#sizeOpts [aria-checked=true]")?.focus();
