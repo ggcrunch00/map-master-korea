@@ -490,3 +490,25 @@ h1, h2, h3, .prompt .name { text-wrap: balance; }
 .opts1 .mem-go { background: var(--accent); color: var(--accent-ink, #fff); }
 .prompt .name .cho-q { letter-spacing: 0.12em; }
 @media (max-width: 760px) { .clue-list li { padding: 7px 10px; font-size: 0.9375rem; } }
+/* 이웃은 다른 색(js/color.js, 2026-12): 칠할 색 네 가지와 기호, 겹친 곳의 굵은 테두리, 팔레트 단추. 이름은 colr- 로 시작
+   색은 밝기도 서로 다르게 고른 네 가지(밝은 주황·파랑·짙은 초록·밝은 분홍)이고, 색마다 기호(동그라미·세모·네모·마름모)를 함께 그려요. 기호는 늘 먹색 + 흰 테
+   (색각 이상 흉내 계산으로 적록색각에서도 네 색이 가려지는지 보고 골랐어요. 색을 바꿀 때는 기호와의 명도 대비 3:1 이상을 지켜요) */
+:root { --colr-0: #f0a41c; --colr-1: #4f9be6; --colr-2: #2f9150; --colr-3: #f0a8cd; --colr-ink: #161d21; --colr-halo: #ffffff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --colr-0: #eda01a; --colr-1: #559fe8; --colr-2: #33a25f; --colr-3: #eba3c9; } }
+:root[data-theme="dark"] { --colr-0: #eda01a; --colr-1: #559fe8; --colr-2: #33a25f; --colr-3: #eba3c9; }
+:root[data-contrast="high"] { --colr-0: #d97f00; --colr-1: #2a80d8; --colr-2: #00843f; --colr-3: #e070ab; --colr-ink: #000000; }
+.colr-syms, .colr-hi { pointer-events: none; }
+.colr-sym { fill: var(--colr-ink); stroke: var(--colr-halo); stroke-width: 1.6; stroke-linejoin: round; paint-order: stroke; vector-effect: non-scaling-stroke; }
+.colr-hi-case { fill: none; stroke: var(--colr-halo); stroke-width: 7.5; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.colr-hi-line { fill: none; stroke: var(--colr-ink); stroke-width: 3.5; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.legend .k-colr-hi { background: var(--colr-0); box-shadow: inset 0 0 0 2.5px var(--colr-ink), 0 0 0 1px var(--colr-halo); }
+.opts4 > .colr-pal { grid-column: 1 / -1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; padding: 3px; }
+.colr-btn { position: relative; min-height: 48px; padding: 4px; display: grid; place-items: center; border: 2px solid rgb(0 0 0 / .34); border-bottom-width: 5px; border-radius: 10px; }
+.colr-b0 { background: var(--colr-0); } .colr-b1 { background: var(--colr-1); } .colr-b2 { background: var(--colr-2); } .colr-b3 { background: var(--colr-3); }
+.colr-btn svg { width: 28px; height: 28px; display: block; }
+.colr-btn path { fill: var(--colr-ink); stroke: var(--colr-halo); stroke-width: 1; stroke-linejoin: round; paint-order: stroke; }
+/* 고른 색: 눌린 모양 + 바깥 고리 + 체크 표시(색만으로 알리지 않음) */
+.colr-btn[aria-pressed="true"] { border-bottom-width: 2px; margin-top: 3px; box-shadow: 0 0 0 3px var(--panel); }
+.colr-btn[aria-pressed="true"]::after { content: "✓"; position: absolute; top: -9px; right: -7px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 0.8125rem; font-weight: 900; line-height: 1; background: var(--panel); color: var(--ink); box-shadow: 0 0 0 2px var(--ink); }
+.colr-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
+.colr-hint { margin-top: 8px; }
