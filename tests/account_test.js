@@ -159,6 +159,16 @@ const OUT = process.argv[2] || require('fs').mkdtempSync(require('path').join(re
      await p2.click('#tierBox [data-close]'); await p2.waitForTimeout(250);
      ok(await p2.evaluate(() => !document.querySelector('#tierBox').open), '‘좋아요’ 단추로 단계 올림 창이 닫힘');
    }
+   // ── 창 자리: 내 기록·로그인·순위표 창이 휴대폰에서는 화면 너비를 꽉 채우고, 넓은 화면에서는 가운데에 ──
+   //   (순위표 창만 따로 정한 너비가 휴대폰 규칙을 덮어 358px로 왼쪽에 쏠린 적이 있어요. 창마다 너비를 따로 주면 휴대폰 규칙도 같이 줘야 해요)
+   await p2.goto(URL); await p2.waitForTimeout(1500);
+   for (const [id, open] of [['meBox', () => ME.openMe()], ['acctBox', () => ME.openLogin()], ['boardBox', () => BOARD.open()]]) {
+     await p2.evaluate(open); await p2.waitForTimeout(500);
+     const g = await p2.evaluate((i) => { const d = document.querySelector('#' + i), r = d.getBoundingClientRect(); return { open: d.open, l: Math.round(r.left), r: Math.round(innerWidth - r.right), w: Math.round(r.width), vw: innerWidth }; }, id);
+     console.log('창 자리 #' + id + ':', JSON.stringify(g));
+     ok(g.open && (W < 500 ? g.l === 0 && g.r === 0 && g.w === g.vw : g.l > 0 && Math.abs(g.l - g.r) <= 1), `#${id} 창이 ${W < 500 ? '화면 너비를 꽉 채움' : '가운데에 옴'}`);
+     await p2.evaluate((i) => document.querySelector('#' + i).close(), id); await p2.waitForTimeout(150);
+   }
    await c2.close(); }
  console.log('오류:', errs.length ? errs : '없음', bad.length ? '/ 실패: ' + bad.join(', ') : '');
  if (errs.length || bad.length) process.exitCode = 1;

@@ -206,7 +206,7 @@
       const made = [];
       try { for (const name of names) made.push(await B().createClass({ school: picked || null, grade: $("#cGrade").value.trim(), name, size, board: $("#cBoard").checked })); }
       catch (err) { if (!made.length) { msg.className = "feedback no"; msg.textContent = say(err); go.disabled = false; return; } alert(say(err) + ` (${made.length}개는 만들었어요.)`); }
-      await paintTeacher(); showPins(made, "만든 학급의 비밀번호 카드");
+      await paintTeacher(); showPins(made, "비밀번호 카드");
     };
     body.querySelectorAll(".cls [data-act]").forEach((b) => (b.onclick = () => act(b.dataset.act, list.find((c) => c.code === b.closest(".cls").dataset.c))));
   }

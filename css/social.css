@@ -192,6 +192,8 @@
 .bd-demo .ghost.sm { flex: none; box-shadow: none; margin: 0; color: var(--ink); }
 
 @media (max-width: 760px) {
+  /* 순위표 창도 다른 창처럼 화면 너비를 꽉 채움(위의 .board-box 너비가 shell.css의 휴대폰 규칙을 덮어 왼쪽으로 쏠렸음) */
+  .board-box { width: 100vw; }
   .board-btn { padding: 4px 9px; min-height: 38px; }
   .board-btn span { display: none; }
   .me-badge { width: 28px; height: 28px; }
