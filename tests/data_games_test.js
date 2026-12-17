@@ -21,7 +21,7 @@ const U = `http://localhost:${PORT}/index.html`;
         if (k === "which") await p.click(`.ch-k[data-k="${await p.evaluate(() => cur().ch.k)}"]`);
         else await p.evaluate(() => { const u = unitBy[cur().groups[0][0]]; ENG().click(u, { x: u.x, y: u.y }); });
         await p.waitForTimeout(200); must((await fb()).startsWith("맞아요"), `${h} ${i} ${k}`);
-        await p.click("#nextBtn"); await p.waitForTimeout(200);
+        await p.click("#nextBtn"); await p.waitForTimeout(800); // 본체의 연타 막기: 다음 문제 바로 뒤(0.7초 안) 같은 자리의 단추는 버림 → 사람이 못 하는 빠르기로 잇지 않게
       }
       await p.waitForTimeout(500); const sc = await p.textContent("#rScore").catch(() => "?"); must(sc.replace(/\D/g, "") === "1000", `${h} 결과 ${sc}`); say(vw, h, n, "문제", sc);
     }
@@ -43,7 +43,7 @@ const U = `http://localhost:${PORT}/index.html`;
           await p.click(`#ansOpts .opt[data-a="${x.a}"]`);
         }
         await p.waitForTimeout(200); must((await fb()).startsWith("맞아요"), `계절 ${i} ${x.k}`);
-        await p.click("#nextBtn"); await p.waitForTimeout(200);
+        await p.click("#nextBtn"); await p.waitForTimeout(800); // 본체의 연타 막기: 다음 문제 바로 뒤(0.7초 안) 같은 자리의 단추는 버림 → 사람이 못 하는 빠르기로 잇지 않게
       }
       await p.waitForTimeout(500); const sc = await p.textContent("#rScore").catch(() => "?");
       must(Number(sc.replace(/\D/g, "")) >= 950, `계절 결과 ${sc}`); say(vw, "#season", t, sc);

@@ -113,13 +113,14 @@ const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) {
       if (!r.res) { errs.push(`${vw} ${h}: 결과 화면이 안 나옴`); await p.screenshot({ path: `${OUT}/sw_nores_${vw}_${h.replace(/\W+/g, "_")}.png` }); prev = h; continue; }
       say(vw, h, `맞힘 ${okN}/${rounds}`, (await p.textContent("#rScore")).trim());
       // 틀린 곳만 → 한 문제 풀고 그만두기, 다시 하기 → 시작되는지
+      await p.waitForTimeout(750); // 본체의 연타 막기: 직전에 누른 단추 자리의 다른 단추는 0.7초 안에는 버림(사람이 못 하는 빠르기로 잇지 않게)
       if (kind !== "rush" && (await p.isVisible("#retryWrongBtn"))) {
         await p.click("#retryWrongBtn"); await p.waitForTimeout(500);
         const s = await st(); if (!s.on) errs.push(`${vw} ${h}: 틀린 곳만 다시 하기가 시작되지 않음`);
         else { await solve(kind); await p.waitForTimeout(250); const fb = await p.textContent("#feedback"); if (!/맞아요|딱 맞았|찾았어요|도착|100점|가까워요/.test(fb)) errs.push(`${vw} ${h} 틀린 곳만: '${fb.slice(0, 50)}'`); }
         await p.click("#quitBtn").catch(() => {}); await p.waitForTimeout(400);
       }
-      if (await p.isVisible("#againBtn")) { await p.click("#againBtn"); await p.waitForTimeout(500); if (!(await st()).on) errs.push(`${vw} ${h}: 다시 하기가 시작되지 않음`); }
+      await p.waitForTimeout(750); if (await p.isVisible("#againBtn")) { await p.click("#againBtn"); await p.waitForTimeout(500); if (!(await st()).on) errs.push(`${vw} ${h}: 다시 하기가 시작되지 않음`); }
       prev = h;
     }
     // 빨리 찾기(60초)를 그만둔 뒤 시간 재기가 다른 게임에 남지 않는지

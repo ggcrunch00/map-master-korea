@@ -30,14 +30,14 @@ const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) {
     await p.goto(U); await p.waitForTimeout(1500);
     const snap = () => p.evaluate(() => $("#feedback").textContent + "|" + [...$("#ansOpts").querySelectorAll("button")].map((x) => x.className + x.disabled + (x.getAttribute("aria-pressed") || "") + (x.querySelector(".rank") ? x.querySelector(".rank").textContent : "")).join(","));
     for (const h of shuffle(GAMES.filter((g) => !ONLY || ONLY.test(g)))) {
-      if (await p.evaluate(() => G.on)) { await p.click("#quitBtn").catch(() => {}); await p.waitForTimeout(300); }
+      if (await p.evaluate(() => G.on)) { await p.waitForTimeout(750); await p.click("#quitBtn").catch(() => {}); await p.waitForTimeout(300); } // 본체의 연타 막기(0.7초 안에 같은 자리의 다른 단추는 버림): 사람이 못 하는 빠르기로 잇지 않게 0.75초 기다림
       await p.evaluate((h) => { location.hash = h; }, h); await p.waitForTimeout(700);
       if (!(await p.isVisible("#goBtn"))) { errs.push(`${vw} ${h}: 시작 단추 없음`); continue; }
-      await p.click("#goBtn"); await p.waitForTimeout(400);
+      await p.click("#goBtn"); await p.waitForTimeout(800); // 시작하기 바로 뒤 같은 자리의 보기는 연타로 보고 버림 → 0.75초 이상 기다림
       const n = await p.evaluate(() => Q.length); let clicks = 0;
       const where = () => p.evaluate(() => ({ qi: typeof qi === "number" ? qi : -1, on: G.on, next: !$("#nextBtn").hidden }));
       // 한 문제가 끝났는지: 다음 문제 단추가 나오거나(누르고 넘어감), 저절로 다음 문제·결과로 넘어감(이름 게임은 맞히면 잠시 뒤 넘어감)
-      const settle = async (q0) => { for (let t = 0; t < 25; t++) { const w = await where(); if (w.next) { await p.click("#nextBtn"); await p.waitForTimeout(150); return true; } if (w.qi !== q0 || !w.on) return true; await p.waitForTimeout(120); } return false; };
+      const settle = async (q0) => { for (let t = 0; t < 25; t++) { const w = await where(); if (w.next) { await p.click("#nextBtn"); await p.waitForTimeout(800); return true; } if (w.qi !== q0 || !w.on) return true; await p.waitForTimeout(120); } return false; };
       for (let i = 0; i < n; i++) {
         const q0 = (await where()).qi; if (!(await where()).on) break;
         let ok = false;

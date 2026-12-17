@@ -951,6 +951,7 @@ function done(msg, kind) {
   if (q.quiz || ENG().wait) {
     $("#feedback").innerHTML = `<b>${esc(msg)}</b>${q.ex ? `<span class="ex">${esc(q.ex)}</span>` : ""}`;
     $("#nextBtn").hidden = false; $("#skipBtn").disabled = true;
+    if ($("#app").classList.contains("sheet-min")) setSheet(false); // 휴대폰에서 판을 접은 채 풀었으면 펴서 '다음 문제'가 보이게
     $("#nextBtn").textContent = qi + 1 >= Q.length ? "결과 보기" : "다음 문제";
     $("#nextBtn").focus({ preventScroll: true });
     $("#nextBtn").scrollIntoView({ block: "nearest" });
@@ -978,13 +979,20 @@ function endRound(r) {
   $("#score").textContent = scoreText();
   done(r.msg, r.kind);
 }
-// '다음 문제'를 두 번 누르면(연타) 둘째 누름이 새 문제의 '모르겠어요'·'그만하기'에 떨어졌어요(12-16): 컴퓨터·태블릿에서는 다음 문제 단추가 사라지면서 두 단추가 그 자리로 올라옴
-// → 다음 문제를 누른 바로 그 자리를 0.7초 안에 다시 누른 것은 무시. 키보드로 누른 것(좌표 없음)과 다른 자리를 누른 것은 그대로
-let nextAt = null;
-const twice = (e) => !!(nextAt && e && (e.clientX || e.clientY) && performance.now() - nextAt.t < 700 && Math.hypot(e.clientX - nextAt.x, e.clientY - nextAt.y) < 30);
-$("#skipBtn").onclick = (e) => { if (!G.on || busy || twice(e)) return; if (ENG().skip) return ENG().skip(); tries = 3; paintTries(); sfx.no(); miss(); };
-$("#quitBtn").onclick = (e) => { if (G.on && !twice(e)) finish(true); };
-$("#nextBtn").onclick = (e) => { if (G.on && busy) { nextAt = e && (e.clientX || e.clientY) ? { t: performance.now(), x: e.clientX, y: e.clientY } : null; gTags.innerHTML = ""; next(); } };
+// 연타 막기: 화면이 바뀌는 단추를 두 번 두드리면 둘째 누름이 새 화면의 같은 자리 단추(모르겠어요·그만하기·게임 목록 등)에 떨어졌어요(12-16·12-17)
+// → 아래 단추를 누른 때·자리를 기억했다가, 0.7초 안에 30px 안의 자리를 다시 눌렀는데 그 단추가 아니면 그 click 을 버려요(capture 단계: 다른 처리기보다 먼저).
+// 키보드로 누른 것·el.click()(좌표 0,0)은 막지도 기억하지도 않고, 버린 누름은 기억을 지우지 않아요(세 번째 두드림도 버림). 화면을 바꾸는 단추를 새로 만들면 여기에 넣어요.
+const TAP_ARM = "#goBtn, #againBtn, #retryWrongBtn, #nextBtn, #skipBtn, #quitBtn, #fGiveUp, #homeBtn, #backBtn";
+let tapAt = null;
+document.addEventListener("click", (e) => {
+  if (!(e.clientX || e.clientY)) return;
+  if (tapAt && performance.now() - tapAt.t < 700 && Math.hypot(e.clientX - tapAt.x, e.clientY - tapAt.y) < 30 && !tapAt.el.contains(e.target)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+  const el = e.target.closest && e.target.closest(TAP_ARM);
+  tapAt = el ? { t: performance.now(), x: e.clientX, y: e.clientY, el } : null;
+}, true);
+$("#skipBtn").onclick = () => { if (!G.on || busy) return; if (ENG().skip) return ENG().skip(); tries = 3; paintTries(); sfx.no(); miss(); };
+$("#quitBtn").onclick = () => { if (G.on) finish(true); };
+$("#nextBtn").onclick = () => { if (G.on && busy) { gTags.innerHTML = ""; next(); } };
 document.addEventListener("keydown", (e) => { if (e.defaultPrevented || e.target === svg || document.querySelector("dialog[open]")) return; if (e.key === "Enter" && !$("#nextBtn").hidden && G.on) { e.preventDefault(); $("#nextBtn").click(); } });
 function next() { qi++; if (qi >= Q.length) finish(); else ask(); }
 
@@ -1378,7 +1386,7 @@ function setSheet(min) {
 $("#sheetHandle").onclick = () => setSheet(!$("#app").classList.contains("sheet-min"));
 
 // 주소 끝에 #quiz 처럼 게임 이름이 있으면 그 게임 설정을 바로 열어요(수업 때 링크로 나눠 주기)
-const startHash = decodeURIComponent(location.hash.slice(1));
+const startHash = (() => { try { return decodeURIComponent(location.hash.slice(1)); } catch { return location.hash.slice(1); } })(); // 잘못된 %(#color?lv=%)도 풀지 않고 그대로 씀
 if (startHash.startsWith("local=")) openLocalLink(location.hash.slice(7));
 else { const [sid, sp] = parseHash(startHash); if (gameBy[sid] && ready(gameBy[sid])) openGame(sid, sp); else goHome(); }
 // 로딩 화면 걷기: 첫 지도가 그려진 뒤(글꼴이 늦으면 기다리지 않음)
