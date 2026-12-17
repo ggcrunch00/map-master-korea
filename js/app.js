@@ -538,7 +538,7 @@ function paintCats() {
 }
 function pressed(box, attr, val) { box.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset[attr] === String(val)))); }
 const atlasKind = (id) => (String(id).startsWith("dong") ? "dong" : id);
-const curGrp = () => G.grp[M.id] || (M.id === "korea" ? "11" : M.id === "world" ? "as" : M.groups[0].c);
+const curGrp = () => (groupBy[G.grp[M.id]] ? G.grp[M.id] : M.id === "korea" ? "11" : M.id === "world" ? "as" : M.groups[0].c); // 주소의 grp=zzz 처럼 이 지도에 없는 묶음이면 기본 묶음(전에는 그대로 써서 빈 묶음 → 지도 보기 범위가 NaN)
 function bestKey() {
   const own = ENG().lv; // 단계를 엔진이 따로 정하는 게임(이웃은 다른 색): 그 단계로 기록을 나눔. G.lv·고른 시도와는 상관없음
   const scope = M.id + "." + (own ? own() : G.lv === 2 ? "2." + curGrp() : G.lv);
@@ -554,25 +554,30 @@ function parseHash(h) {
   const [id, qs] = h.split("?"), p = Object.fromEntries(new URLSearchParams(qs || ""));
   const al = GAME_ALIAS[id]; return al ? [al[0], { ...al[1], ...p }] : [id, p];
 }
+// 주소·코스에서 온 값 가운데 고를 수 있는 것이 정해진 키. 이 밖의 값(#order?scope=zzz, %, -1 …)은 읽지 않아 기본값이 그대로 남아요(DEVNOTES 1절: 모르는 값은 기본값으로).
+// 글로 이름을 정하는 키(cat·tag·era·grp·theme)는 설정 화면이 모르는 값을 기본값으로 되돌려요. applyPreset 에 새 키를 더하면 여기에도 넣어요(tests/core_test.js 의 '주소 값 훑기'가 키를 applyPreset 에서 읽어 모든 게임에 넣어 봐요).
+const PRESET_OK = { lv: ["1", "2", "3"], n: ["10", "20", "0"], timed: ["0", "1"], ans: ["map", "pick", "type"], pmode: ["show", "hide"], metric: ["area", "pop", "dens"], dirs: ["4", "8"], scope: ["sido", "unit"], ask: ["name", "era"], hide: ["0", "1"], plain: ["0", "1"], hemi: ["1", "2"] };
+const presetOk = (p, k) => p[k] != null && PRESET_OK[k].includes(String(p[k]));
+const atlasOk = (a) => ["korea", "world", "dong"].includes(a) || (String(a).startsWith("dong") && DONG_SIDO.some(([c]) => "dong" + c === a));
 function applyPreset(p) {
-  if (p.atlas) G.atlas = p.atlas === "dong" ? "dong" + store.get("dongSido", "11") : p.atlas; // 읍면동은 시도마다 지도가 따로 있음(마지막에 고른 시도)
-  if (p.lv) { if (ENG().setLv) ENG().setLv(+p.lv); else G.lv = +p.lv; } // 단계를 따로 두는 엔진(이웃은 다른 색)은 G.lv를 건드리지 않음(다른 게임의 범위 단계가 바뀌지 않게)
+  if (p.atlas && atlasOk(p.atlas)) G.atlas = p.atlas === "dong" ? "dong" + store.get("dongSido", "11") : p.atlas; // 읍면동은 시도마다 지도가 따로 있음(마지막에 고른 시도)
+  if (presetOk(p, "lv")) { if (ENG().setLv) ENG().setLv(+p.lv); else G.lv = +p.lv; } // 단계를 따로 두는 엔진(이웃은 다른 색)은 G.lv를 건드리지 않음(다른 게임의 범위 단계가 바뀌지 않게)
   if (p.grp) { G.grp[p.atlas || G.atlas] = p.grp; }
   if (p.theme && themeBy[p.theme]) { G.theme = p.theme; store.set("theme", G.theme); }
   if (p.cat) { G.cat = p.cat; G.spotCat = p.cat; } // 자연 지형 찾기도 같은 키(산·강 등)
   if (p.tag) G.tag = p.tag; // 문제로 찾기: 코스가 고른 작은 묶음
-  if (p.ans) G.ans = p.ans;
-  if (p.n) G.n = +p.n;
-  if (p.timed) G.timed = p.timed === "1";
-  if (p.pmode) { prodMode = p.pmode; store.set("prodMode", prodMode); }
-  if (p.metric) G.metric = p.metric;
-  if (p.dirs) G.dirN = +p.dirs; // 방위 맞히기 4·8방위
-  if (p.scope) { G.dirScope = p.scope; G.ordScope = p.scope; } // 방위·순서: 시도(sido)·시군구(unit)
+  if (presetOk(p, "ans")) G.ans = p.ans;
+  if (presetOk(p, "n")) G.n = +p.n;
+  if (presetOk(p, "timed")) G.timed = String(p.timed) === "1";
+  if (presetOk(p, "pmode")) { prodMode = p.pmode; store.set("prodMode", prodMode); }
+  if (presetOk(p, "metric")) G.metric = p.metric;
+  if (presetOk(p, "dirs")) G.dirN = +p.dirs; // 방위 맞히기 4·8방위
+  if (presetOk(p, "scope")) { G.dirScope = p.scope; G.ordScope = p.scope; } // 방위·순서: 시도(sido)·시군구(unit)
   if (p.era) G.tlEra = p.era; // 연표 놓기 시대
-  if (p.ask) G.photoAsk = String(p.ask); // 사진으로 보는 역사: name(이름)·era(시대)
-  if (p.hide != null && p.hide !== "") G.contHide = +p.hide; // 코스는 숫자 0도 넘김(if (p.hide)로는 0이 무시되던 오류) // 어느 대륙일까: 나라 이름 가리기
-  if (p.plain != null && p.plain !== "") G.spotPlain = String(p.plain) === "1"; // 코스는 숫자 1, 주소는 글자 "1" // 자연 지형 찾기: 백지도
-  if (p.hemi) G.hemiMode = +p.hemi; // 어느 반구일까: 1 남북만, 2 남북+동서
+  if (presetOk(p, "ask")) G.photoAsk = String(p.ask); // 사진으로 보는 역사: name(이름)·era(시대)
+  if (presetOk(p, "hide")) G.contHide = +p.hide; // 코스는 숫자 0도 넘김(if (p.hide)로는 0이 무시되던 오류) // 어느 대륙일까: 나라 이름 가리기
+  if (presetOk(p, "plain")) G.spotPlain = String(p.plain) === "1"; // 코스는 숫자 1, 주소는 글자 "1" // 자연 지형 찾기: 백지도
+  if (presetOk(p, "hemi")) G.hemiMode = +p.hemi; // 어느 반구일까: 1 남북만, 2 남북+동서
 }
 async function openGame(id, preset = {}, from = null) {
   const g = gameBy[id]; if (!g || !ready(g)) return goHome();
@@ -982,6 +987,7 @@ function endRound(r) {
 // 연타 막기: 화면이 바뀌는 단추를 두 번 두드리면 둘째 누름이 새 화면의 같은 자리 단추(모르겠어요·그만하기·게임 목록 등)에 떨어졌어요(12-16·12-17)
 // → 아래 단추를 누른 때·자리를 기억했다가, 0.7초 안에 30px 안의 자리를 다시 눌렀는데 그 단추가 아니면 그 click 을 버려요(capture 단계: 다른 처리기보다 먼저).
 // 키보드로 누른 것·el.click()(좌표 0,0)은 막지도 기억하지도 않고, 버린 누름은 기억을 지우지 않아요(세 번째 두드림도 버림). 화면을 바꾸는 단추를 새로 만들면 여기에 넣어요.
+// 뺐을 때 새는 곳(12-17, tests/core_test.js): #homeBtn 390×844 이상(첫 화면 카드가 눌려 설정 화면이 열림)·#backBtn 360×640(첫 화면의 '이어서 하기' 카드)·#fGiveUp 390×844(결과의 '다시 볼 곳' 줄이 눌림, 해롭지는 않음). 다른 크기에서는 새지 않지만 해롭지 않아 그대로 둠.
 const TAP_ARM = "#goBtn, #againBtn, #retryWrongBtn, #nextBtn, #skipBtn, #quitBtn, #fGiveUp, #homeBtn, #backBtn";
 let tapAt = null;
 document.addEventListener("click", (e) => {

@@ -4,10 +4,13 @@
 //      · 컴퓨터(1280×800): 모르겠어요 두 번·다음 문제 두 번·그만하기 두 번
 //      · 그대로 들어야 하는 것: 0.8초 뒤의 누름, 다른 자리의 누름, 키보드 Enter·Space
 //      · 막히면 안 되는 정상 흐름: 지도의 곳 연달아 누르기, 보기 단추, 색 고르기 → 지도, 확대 단추 연타, 설정 화면 칩
+//      · 결과 화면의 '게임 목록'(390·820·1280), 설정 화면의 뒤로(360×640), 빈 지도 채우기의 '그만하고 답 보기'(390×844): TAP_ARM 에서 빼면 샘
 //   2) 휴대폰에서 진행판을 접은 채 다 풀면 '다음 문제' 단추가 보이게 판이 펴지는지
 //   3) 잘못된 % 주소(#color?lv=%)로 열어도 로딩 화면이 걷히고 그 게임 설정 화면이 기본값으로 열리는지(처음 열기·hashchange)
 //   4) 지도 다시 맞춤(refit): 진행판을 접었다 펴고 화면을 돌렸다 되돌려도 지도 보기 범위가 처음과 같은지
+//   5) 주소 값 훑기: 모든 게임 × 주소가 읽는 모든 키 × zzz·%·빈 값·-1·99999 로 열어도 설정 화면이 기본값일 때와 같고, 시작하기로 첫 문제가 나오는지(모르는 값은 기본값)
 // 사용: (저장소 폴더에서) 서버를 켠 뒤 MMK_PORT=포트 node tests/core_test.js   (실패가 있으면 exit 1)
+//   일부 차례만: MMK_ONLY='주소 값' node tests/core_test.js  (차례 이름에 그 글이 든 것만 돎)
 const { chromium } = require("playwright");
 const PORT = process.env.MMK_PORT || 8140; // 다른 포트에서 돌릴 때: MMK_PORT=8141 node tests/…
 const U = `http://localhost:${PORT}/index.html`;
@@ -31,7 +34,7 @@ const U = `http://localhost:${PORT}/index.html`;
     return { p, ctx, tag, must, open, at, st, S, twice };
   };
   // 한 차례(구역)가 도중에 멈춰도(단추를 못 찾는 등) 다음 차례를 계속 돌리고 ✗ 로 적음
-  const sect = async (name, fn) => { try { await fn(); } catch (e) { errs.push(`✗ ${name} 차례가 도중에 멈춤: ${String(e.message).split("\n")[0]}`); } };
+  const sect = async (name, fn) => { if (process.env.MMK_ONLY && !name.includes(process.env.MMK_ONLY)) return; try { await fn(); } catch (e) { errs.push(`✗ ${name} 차례가 도중에 멈춤: ${String(e.message).split("\n")[0]}`); } };
   // 새 판 첫 문제가 그대로인지(틀림·풀이 봄·판 끝남 없음)
   const fresh = (T, o, what) => T.must(o.screen === "play" && o.on && o.qi === 0 && !o.busy && o.tries === 0 && o.logN === 0 && !o.res && !o.next, `${what}: 새 판 첫 문제가 그대로여야 함 → ${T.S(o)}`);
 
@@ -126,6 +129,33 @@ const U = `http://localhost:${PORT}/index.html`;
     await T.ctx.close();
   });
 
+  // ── 1-다) 결과 화면의 '게임 목록'·설정 화면의 '게임 목록으로'(뒤로)·빈 지도 채우기의 '그만하고 답 보기'를 두 번 ──
+  //   TAP_ARM 에서 이 단추를 빼면 새는 곳을 찾아 둔 것(12-17, 아래 크기·입력만 새요):
+  //   · #homeBtn: 390×844·820×1180·1280×800(마우스·터치) — 첫 화면의 같은 자리 카드가 눌려 게임 설정 화면이 열림. 360×640 은 새지 않음
+  //   · #backBtn: 360×640(마우스·터치) — 첫 화면의 같은 자리 '이어서 하기' 카드가 눌림. 390×844 이상은 카드가 아닌 곳에 떨어져 안 샘
+  //   · #fGiveUp: 390×844 — 결과 화면 맨 아래의 '다시 볼 곳' 줄(단추)에 떨어져 그 줄이 눌린 표시가 됨(해롭지 않은 새기). 다른 크기는 단추가 없는 곳
+  await sect("게임 목록·뒤로·그만하고 답 보기 두 번", async () => {
+    const run = async (vw, vh, how, name, gaps, f, fn) => { const T = await mk(vw, vh, how === "touch"); for (const gap of gaps) { try { await fn(T, gap, how, f); } catch (e) { errs.push(`✗ ${T.tag} ${name} ${gap}ms 도중에 멈춤: ${String(e.message).split("\n")[0]}`); } } await T.ctx.close(); };
+    const home = async (T, gap, how) => { // 한 문제 풀이 보고 그만둠 → 결과 화면의 '게임 목록'
+      const { p } = T; await T.open("#find"); await p.click("#goBtn"); await p.waitForTimeout(800); await p.click("#skipBtn"); await p.waitForTimeout(300); await p.click("#quitBtn"); await p.waitForTimeout(800);
+      await p.locator("#homeBtn").scrollIntoViewIfNeeded(); const [x, y] = await T.at("#homeBtn", 0.5); await T.twice(x, y, gap, how);
+      const o = await p.evaluate(() => ({ screen: document.body.dataset.screen, game: G.game })); T.must(o.screen === "home" && !o.game, `결과 화면의 '게임 목록' 두 번(${how}, ${gap}ms): 첫 화면에 머물러야 함 → ${o.screen} ${o.game || ""}`);
+    };
+    const back = async (T, gap, how) => { // 설정 화면의 '게임 목록으로'
+      const { p } = T; await T.open("#find"); const [x, y] = await T.at("#backBtn", 0.5); await T.twice(x, y, gap, how);
+      const o = await p.evaluate(() => ({ screen: document.body.dataset.screen, game: G.game })); T.must(o.screen === "home" && !o.game, `설정 화면의 '게임 목록으로'(뒤로) 두 번(${how}, ${gap}ms): 첫 화면에 머물러야 함 → ${o.screen} ${o.game || ""}`);
+    };
+    const give = async (T, gap, how, f) => { // 빈 지도 채우기 '그만하고 답 보기' → 결과 화면. 단추의 왼쪽 가까이를 두드림
+      const { p } = T; await T.open("#fill"); await p.click("#goBtn"); await p.waitForTimeout(700); const [x, y] = await T.at("#fGiveUp", f); await T.twice(x, y, gap, how);
+      const o = await p.evaluate(() => ({ screen: document.body.dataset.screen, pressed: document.querySelectorAll("#review [aria-current]").length }));
+      T.must(o.screen === "result" && o.pressed === 0, `'그만하고 답 보기' 두 번(${how}, ${gap}ms): 결과 화면에 머물고 '다시 볼 곳' 줄이 눌리면 안 됨 → ${o.screen}, 눌린 줄 ${o.pressed}`);
+    };
+    await run(390, 844, "touch", "게임 목록", [90, 200, 400], 0.5, home); await run(390, 844, "mouse", "게임 목록", [90], 0.5, home);
+    await run(820, 1180, "touch", "게임 목록", [200], 0.5, home); await run(1280, 800, "mouse", "게임 목록", [90, 200, 400], 0.5, home);
+    await run(360, 640, "touch", "뒤로", [90, 200, 400], 0.5, back); await run(360, 640, "mouse", "뒤로", [200], 0.5, back);
+    await run(390, 844, "touch", "그만하고 답 보기", [90, 200], 0.15, give); await run(390, 844, "mouse", "그만하고 답 보기", [200], 0.15, give);
+  });
+
   // ── 2) 휴대폰: 진행판을 접은 채 다 풀면 판이 펴져 '다음 문제'가 보임 ──
   await sect("접힌 판", async () => {
     const T = await mk(390, 844, true); const { p, must } = T;
@@ -177,6 +207,82 @@ const U = `http://localhost:${PORT}/index.html`;
     const v1 = await V(); must(same(v0, v1), `판을 접었다 펴기 5번 뒤 보기 범위가 처음과 같아야 함: ${JSON.stringify(v0)} → ${JSON.stringify(v1)}`);
     for (let i = 0; i < 2; i++) { await p.setViewportSize({ width: 844, height: 390 }); await p.waitForTimeout(500); await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(500); }
     const v2 = await V(); must(same(v0, v2), `화면 돌렸다 되돌리기 2번 뒤 보기 범위가 처음과 같아야 함: ${JSON.stringify(v0)} → ${JSON.stringify(v2)}`);
+    await T.ctx.close();
+  });
+
+  // ── 5) 주소 값 훑기: GAMES 의 모든 게임 × 주소가 읽는 모든 키(applyPreset 에서 읽음) × 이상한 값 ──
+  //   DEVNOTES 1절의 규칙은 '모르는 값은 기본값으로'예요. 그래서 #게임?키=값 에 zzz·%·빈 값·-1·99999 를 넣어 열면
+  //   ① 설정 화면이 열리고 ② 설정 화면의 눌린 칩 따위가 그 키를 안 넣었을 때와 같고 ③ '시작하기'를 누르면 판이 시작되어 첫 문제가 나오고 ④ 화면 오류가 없어야 해요.
+  //   (#order?scope=% 는 설정 화면은 열리는데 시작하기가 안 먹었어요.) 새 키·새 게임은 코드에서 읽어 오므로 따로 더할 것이 없어요.
+  //   값 가짓수는 줄이지 않았어요(게임 36 × 키 18 × 값 5 + 묶음 주소). 대신 시간을 줄이려고:
+  //   · 게임마다 쪽을 새로 열고 그 안에서는 설정(G)을 처음 상태로 되돌려 가며 evaluate 한 번에 한 주소씩 열어요(쪽을 새로 여는 것보다 훨씬 빨라요)
+  //   · 설정 화면의 모습과 판을 시작하기 전의 설정 값(G·상품 모드·엔진 단계)이 키 없이 연 것과 똑같으면 '시작하기'는 건너뛰어요(같은 설정이면 같은 판). 다르면 시작해서 문제 수까지 견줘요
+  //   · 게임을 세 쪽에 나눠 한꺼번에 돌려요
+  await sect("주소 값 훑기", async () => {
+    const T = await mk(1280, 800); const { p, must } = T;
+    const VALS = ["zzz", "%", "", "-1", "99999"];
+    await p.goto(U); await p.waitForSelector(".card", { state: "visible" }); await p.waitForTimeout(800);
+    const info = await p.evaluate(() => ({ games: GAMES.map((g) => g.id),
+      keys: [...new Set([...applyPreset.toString().matchAll(/\bp\.(\w+)/g)].map((m) => m[1]).concat(typeof PRESET_OK === "undefined" ? [] : Object.keys(PRESET_OK)))] }));
+    must(info.games.length >= 30 && info.keys.length >= 15, `시험 준비: 게임 ${info.games.length}개·키 ${info.keys.length}개를 읽어야 함(키: ${info.keys.join(",")})`);
+    // [기준 주소 앞부분, 키]: 키 하나씩, 그리고 단계 2에서 시도를 고르는 묶음(grp)
+    const cases = [...info.keys.map((k) => ["", k]), ["lv=2", "grp"], ["atlas=world&lv=2", "grp"]];
+    const bad = [], games = info.games.filter((id) => !process.env.MMK_GAME || process.env.MMK_GAME.split(",").includes(id)); // MMK_GAME=daily,order: 디버깅용
+    const shard = async (mine) => {
+      const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } }), q = await ctx.newPage(), perr = []; await require("./_page")(q);
+      q.on("pageerror", (e) => perr.push(`쪽 오류: ${e.message}`)); q.on("console", (m) => m.type() === "error" && perr.push(`console: ${m.text()}`));
+      for (const id of mine) {
+        await q.goto("about:blank"); await q.goto(U); await q.waitForSelector(".card", { state: "visible" }); await q.waitForTimeout(500);
+        await q.evaluate(() => { window.__snap = JSON.stringify(G); });
+        // 한 주소를 열어 보고 모습을 돌려줌. sig: 설정 화면의 모습, st: 시작 전 설정 값 전부, start: 시작한 뒤 모습(문제 수 등)
+        const probe = async (h, base) => {
+          perr.length = 0;
+          const r = await q.evaluate(async ({ id, h, base }) => {
+            const snap = JSON.parse(window.__snap); for (const k of Object.keys(G)) delete G[k]; Object.assign(G, snap); prodMode = null;
+            const out = { h }, vis = (e) => !!e.offsetParent;
+            try {
+              const [gid, pr] = parseHash(h); await openGame(gid, pr);
+              out.setup = document.body.dataset.screen === "setup" && G.game === id && vis($("#goBtn"));
+              out.sig = JSON.stringify([G.atlas, G.lv, $("#setTitle").textContent, $("#goBtn").disabled, [...document.querySelectorAll("#setup [aria-pressed]")].filter(vis).map((b) => b.textContent.trim() + ":" + b.getAttribute("aria-pressed"))]);
+              out.st = JSON.stringify([G, prodMode, ENG().lv ? ENG().lv() : null]);
+              if (out.setup && base && base.started && base.sig === out.sig && base.st === out.st) { out.same = true; out.started = true; return out; }
+              if (!out.setup) return out;
+              $("#goBtn").click();
+              for (let i = 0; i < 100 && !((G.on || F.on) && document.body.dataset.screen !== "setup"); i++) await new Promise((r) => setTimeout(r, 20));
+              out.started = (G.on || F.on) && document.body.dataset.screen !== "setup";
+              out.start = JSON.stringify([document.body.dataset.screen, G.on ? Q.length : F.items.length, $("#pName").textContent.length > 0 || F.on]);
+              try { if (F.on) fillEnd("quit"); else if (G.on) finish(true); await goHome(); } catch (e) { out.err = "끝내기: " + e.message; }
+            } catch (e) { out.err = e.message; }
+            return out;
+          }, { id, h, base });
+          r.errs = [...new Set(perr)].slice(0, 2);
+          return r;
+        };
+        const bases = {}; // 키 없는 기준은 게임마다(그리고 묶음 주소의 앞부분마다) 한 번만
+        for (const [pre, key] of cases) {
+          const base = bases[pre] || (bases[pre] = await probe(`${id}${pre ? "?" + pre : ""}`));
+          if (base.err || !base.setup || !base.started || base.errs.length) { bad.push(`#${base.h}(키 없이): ${base.err || base.errs[0] || (base.setup ? "시작이 안 됨" : "설정 화면이 안 열림")}`); continue; }
+          for (const v of VALS) {
+            const r = await probe(`${id}?${pre}${pre ? "&" : ""}${key}=${v}`, base);
+            const why = r.err ? "오류 " + r.err : !r.setup ? "설정 화면이 안 열림" : r.errs.length ? "화면 오류 " + r.errs[0] : r.sig !== base.sig ? "설정 화면이 기본값일 때와 다름 " + r.sig.slice(0, 200) : !r.started ? "시작하기를 눌러도 판이 안 시작됨" : !r.same && r.start !== base.start ? `첫 문제가 기본값일 때와 다름 ${r.start} ≠ ${base.start}` : "";
+            if (why) bad.push(`#${r.h}: ${why}`);
+          }
+        }
+      }
+      await ctx.close();
+    };
+    await Promise.all([0, 1, 2].map((k) => shard(games.filter((_, i) => i % 3 === k))));
+    must(!bad.length, `주소 값 훑기에서 어긋난 것 ${bad.length}건:\n    ${bad.slice(0, 40).join("\n    ")}${bad.length > 40 ? `\n    … 외 ${bad.length - 40}건` : ""}`);
+    // 실제 주소로 새로 열기·이미 열린 쪽에서 주소만 바꾸기(hashchange) — 검토에서 나온 #order?scope=% / zzz
+    for (const h of ["#order?scope=%", "#order?scope=zzz", "#dir?scope=zzz", "#shape?ans=zzz", "#find?n=zzz"]) {
+      const id = h.slice(1).split("?")[0];
+      await p.goto("about:blank"); await p.goto(U + h); await p.waitForSelector("#goBtn", { state: "visible" }); await p.waitForTimeout(700); await p.click("#goBtn"); await p.waitForTimeout(700);
+      let o = await T.st(); must(o.screen === "play" && o.on, `${h} 처음 열기: 시작하기를 누르면 판이 시작되어야 함 → ${T.S(o)}`);
+      await p.goto("about:blank"); await p.goto(U); await p.waitForSelector(".card", { state: "visible" }); await p.waitForTimeout(700);
+      await p.evaluate((h) => { location.hash = h; }, h); await p.waitForSelector("#goBtn", { state: "visible" }); await p.waitForTimeout(700); await p.click("#goBtn"); await p.waitForTimeout(700);
+      o = await T.st(); must(o.screen === "play" && o.on && o.logN === 0, `${h} hashchange: 시작하기를 누르면 판이 시작되어야 함 → ${T.S(o)}`);
+      must(await p.evaluate(() => $("#pName").innerHTML.length > 0 && Q.length > 0), `${h}: 첫 문제가 나와야 함(${id})`);
+    }
     await T.ctx.close();
   });
 

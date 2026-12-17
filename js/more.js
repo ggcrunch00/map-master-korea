@@ -30,7 +30,7 @@
   const DIRS = ["동", "북동", "북", "북서", "서", "남서", "남", "남동"]; // 각도 0°(동)부터 45°씩 시계 반대 방향
   const ROSE = [["북서", "북", "북동"], ["서", null, "동"], ["남서", "남", "남동"]];
   const dirN = () => (G.dirN === 4 ? 4 : 8);
-  const dirScope = () => (M.id === "world" ? "unit" : G.dirScope || "sido");
+  const dirScope = () => (M.id === "world" || G.dirScope === "unit" ? "unit" : "sido"); // 모르는 값(#dir?scope=zzz)은 시도
   E.dir = {
     rounds: 10, free: true, fresh: true, wait: true, unitWord: "문제", ready: () => true,
     scope: () => `${dirN()}${dirScope()}`,
@@ -90,7 +90,7 @@
   };
 
   // ───── 순서대로 놓기 ─────
-  const ordScope = () => (M.id === "world" ? "unit" : G.ordScope || "sido");
+  const ordScope = () => (M.id === "world" || G.ordScope === "unit" ? "unit" : "sido"); // 모르는 값(#order?scope=zzz)은 시도: 전에는 그대로 써서 범위가 비고 시작하기가 안 먹었음
   const ordMetric = () => (G.metric === "pop" ? "pop" : "area");
   function ordItems() {
     const st = S(), m = ordMetric(), pop = m === "pop";

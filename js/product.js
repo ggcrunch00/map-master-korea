@@ -4,7 +4,7 @@
 //   가리기(어려움): "○○ 녹차" + 지리 힌트(기후·땅) → 같은 품목으로 등록된 고장은 모두 정답
 // 본체(index.html)의 store, M, unitByLabel 등을 씀. 이 파일은 함수만 정의함
 let prodMode = null;
-const pMode = () => prodMode || (prodMode = store.get("prodMode", "show"));
+const pMode = () => ((prodMode = prodMode || store.get("prodMode", "show")) === "hide" ? "hide" : "show"); // 저장된 값이 이상해도 보여 주기
 const prodList = () => window.PRODUCTS || [];
 const itemOf = (p) => p.n.split(" ").slice(1).join(" ");
 const escRx = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
