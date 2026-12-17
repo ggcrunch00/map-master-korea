@@ -356,15 +356,15 @@ body { background: var(--sea); }
 .sb-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 14px 10px 20px; border-bottom: 1.5px solid var(--panel-line); }
 .sb-head h2 { margin: 0; font-family: var(--display); font-weight: 400; font-size: 1.375rem; }
 .sb-close { width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--chip); display: grid; place-items: center; color: var(--ink); }
-.sb-body { overflow-y: auto; padding: 16px 20px 22px; display: grid; gap: 14px; overscroll-behavior: contain; zoom: var(--ui-zoom); }
+.sb-body { overflow-y: auto; padding: 16px 20px 22px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; overscroll-behavior: contain; zoom: var(--ui-zoom); }
 .ghost.sm { padding: 6px 10px; font-size: 0.875rem; display: inline-flex; align-items: center; gap: 4px; }
 .ghost .ic, .go .ic { width: 18px; height: 18px; vertical-align: -3px; margin-right: 4px; }
 .me-head { display: grid; gap: 12px; }
 .me-id { display: flex; align-items: center; gap: 10px; }
 .me-id > .ic { width: 40px; height: 40px; color: var(--muted); flex: none; }
 .me-id > div { flex: 1; min-width: 0; }
-.me-id b { display: block; font-size: 1.0625rem; }
-.me-id small { color: var(--muted); font-size: 0.8125rem; }
+.me-id b { display: block; font-size: 1.0625rem; overflow-wrap: anywhere; }
+.me-id small { color: var(--muted); font-size: 0.8125rem; overflow-wrap: anywhere; }
 .me-level { background: var(--chip); border-radius: 14px; padding: 12px 14px; display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 4px 10px; }
 .me-level .xpbar, .me-level small { grid-column: 1 / -1; }
 .me-level small { color: var(--muted); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
@@ -406,9 +406,9 @@ body { background: var(--sea); }
 .acct-move { display: grid; gap: 12px; }
 .acct-move p { margin: 0; line-height: 1.55; }
 .cls-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.cls { border: 1.5px solid var(--panel-line); border-radius: 12px; padding: 10px 12px; display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
-.cls b { display: block; }
-.cls small { color: var(--muted); font-size: 0.8125rem; }
+.cls { border: 1.5px solid var(--panel-line); border-radius: 12px; padding: 10px 12px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.cls b { display: block; overflow-wrap: anywhere; }
+.cls small { color: var(--muted); font-size: 0.8125rem; overflow-wrap: anywhere; }
 .cls-code { font-family: var(--display); font-size: 1.375rem; letter-spacing: .12em; }
 .cls .row { grid-column: 1 / -1; display: flex; gap: 6px; flex-wrap: wrap; }
 .cls-view { display: grid; gap: 10px; border-top: 1.5px dashed var(--panel-line); padding-top: 12px; }
@@ -432,13 +432,21 @@ body { background: var(--sea); }
   .ach-list { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { .me-bar i, .xpbar i, .ach-prog i, .ach-toast { transition: none; } .lvup { animation: none; } }
-/* 비밀번호 카드 인쇄: 카드만 */
+/* 비밀번호 카드 인쇄: js/me.js 가 인쇄할 때 카드만 담은 판(#printArea)을 body 바로 아래에 만들고 html 에 print-pins 를 붙여요. 그 판만 찍음.
+   (창 <dialog> 은 #app 안에서 화면 가운데에 떠 있어, 창째로 찍으면 첫 쪽이 잘려요. html·body 의 높이 100%·넘침 숨김도 풀어야 여러 쪽이 나와요) */
+#printArea { display: none; }
 @media print {
-  body.print-pins > *:not(#app):not(dialog) { display: none !important; }
-  body.print-pins .app > *, body.print-pins #app > *:not(#panel) { display: none !important; }
-  body.print-pins #acctBox { position: static; box-shadow: none; max-height: none; width: 100%; overflow: visible; }
-  body.print-pins #acctBox .sb-head, body.print-pins #acctBox .sb-body > *:not(#clsView), body.print-pins .cls-view > *:not(.pin-sheet), body.print-pins .link-btn { display: none !important; }
-  body.print-pins .pin-cards { grid-template-columns: repeat(3, 1fr); }
-  body.print-pins .pin-sheet + .pin-sheet { break-before: page; }
-  body.print-pins .pin-card { break-inside: avoid; }
+  html.print-pins, html.print-pins body { height: auto !important; overflow: visible !important; background: #fff !important; }
+  html.print-pins body > *:not(#printArea), html.print-pins dialog { display: none !important; }
+  html.print-pins #printArea { display: block; color: #000; font-size: 10.5pt; line-height: 1.3; }
+  html.print-pins .pin-sheet { display: block; }
+  html.print-pins .pin-sheet + .pin-sheet { break-before: page; }
+  html.print-pins .pin-sheet > .acct-h { margin: 0 0 3mm; font-size: 13pt; break-after: avoid; }
+  html.print-pins .pin-sheet > .acct-h small { color: #444; }
+  /* A4 한 쪽에 3칸 × 10줄(30장): 번호와 비밀번호를 한 줄에 나란히 */
+  html.print-pins .pin-cards { grid-template-columns: repeat(3, 1fr); gap: 3mm; }
+  html.print-pins .pin-card { break-inside: avoid; border-color: #555; padding: 2mm 4mm; grid-template-columns: auto 1fr; column-gap: 5mm; row-gap: 0.5mm; font-size: 10.5pt; }
+  html.print-pins .pin-card small, html.print-pins .pin-card small + span { grid-column: 1 / -1; }
+  html.print-pins .pin-card small { color: #444; font-size: 8pt; }
+  html.print-pins .pin-card b { font-size: 12pt; }
 }

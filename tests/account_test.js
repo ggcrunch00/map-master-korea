@@ -55,8 +55,11 @@ const OUT = process.argv[2] || require('fs').mkdtempSync(require('path').join(re
  const raw = await p.evaluate(() => localStorage.getItem('mmk.mock.classes')); const saved = JSON.parse(raw)[pins.code];
  ok(saved && Array.isArray(saved.pins[1]) && !Object.values(saved.pins).some((v) => typeof v === 'string'), '저장된 비밀번호는 그대로가 아님(소금+해시)');
  ok(saved.school.id && /^B\d{9}$/.test(saved.school.id) && saved.school.sido === '서울특별시' && saved.grade === '5' && saved.name === '3', '학급에 학교·학년·반 저장');
+ // 비밀번호 카드는 '다 적었어요'를 누를 때까지 남고(창을 다시 그려도), 누른 뒤에는 다시 볼 수 없음
  await p.evaluate(() => ME.paintTeacher()); await p.waitForTimeout(600);
- ok(!(await p.$('.pin-card')), '비밀번호 종이는 한 번만(다시 열면 없음)');
+ ok((await p.$$('.pin-card')).length === 10, '비밀번호 카드는 다 적었다고 할 때까지 남음(창을 다시 그려도)');
+ await p.click('#pinDone'); await p.waitForTimeout(300); await p.evaluate(() => ME.paintTeacher()); await p.waitForTimeout(600);
+ ok(!(await p.$('.pin-card')), '‘다 적었어요’ 뒤에는 비밀번호 카드를 다시 볼 수 없음');
  // 목록에 없는 학교 직접 쓰기 + 학년 없는 한글 이름 반
  await p.click('#schMount [data-act="change"]'); await p.waitForTimeout(200); await p.click('#schMount [data-act="custom"]'); await p.waitForTimeout(200);
  await p.fill('#schMount input', '새솔배움터'); await p.click('#schMount [data-act="useCustom"]'); await p.waitForTimeout(200);
@@ -76,9 +79,11 @@ const OUT = process.argv[2] || require('fs').mkdtempSync(require('path').join(re
  ok(/잠깐|기다|맞지/.test(await tryPin(pins[2])) || np === pins[2], '예전 비밀번호는 못 씀');
  await p.fill('#lNum', '2'); await p.fill('#lPin', np); await p.click('#lGo'); await p.waitForTimeout(700);
  ok(!!(await p.$('#mvYes')), '새 비밀번호로 들어오면 손님 기록 옮기기 물음'); await shot('move');
- await p.click('#mvYes'); await p.waitForTimeout(700);
- const li = await p.evaluate(() => ({ me: ACCOUNT.me, xp: PROG.load().xp, guest: (ACCOUNT.guestBundle().prog || {}).xp || 0 })); console.log('로그인:', JSON.stringify(li));
+ // 단추를 연달아 두 번 누르고, 그 뒤에 또 불려도 한 번만 옮김(전에는 두 번째가 이미 비워진 손님 묶음으로 계정·서버 사본을 덮어써 기록이 통째로 사라졌어요)
+ await p.dblclick('#mvYes'); await p.waitForTimeout(700); await p.evaluate(() => ACCOUNT.moveGuest()); await p.waitForTimeout(400);
+ const li = await p.evaluate(() => ({ me: ACCOUNT.me, xp: PROG.load().xp, guest: (ACCOUNT.guestBundle().prog || {}).xp || 0, srv: ((JSON.parse(localStorage.getItem('mmk.mock.data.' + (ACCOUNT.me || {}).uid) || '{}')).prog || {}).xp || 0 })); console.log('로그인:', JSON.stringify(li));
  ok(li.me && li.me.num === 2 && li.me.className === '5학년 3반' && li.me.school.name === '서울교동초등학교' && li.xp === pg.xp && !li.guest, '옮긴 뒤 계정 기록·손님 비움');
+ ok(li.xp > 0 && li.srv === li.xp, '옮기기를 두 번 눌러도 기록이 남고 서버에도 올라감');
  await p.evaluate(() => document.querySelectorAll('dialog[open]').forEach((d) => d.close())); await p.waitForTimeout(1500); await shot('home_login');
  // ── 로그인한 판은 서버로: 끊기면 줄 세워 뒀다가 다시 ──
  const uid = li.me.uid;
@@ -109,6 +114,20 @@ const OUT = process.argv[2] || require('fs').mkdtempSync(require('path').join(re
  await p.evaluate(() => localStorage.setItem('mmk.seen', String(Date.now() - (MMK_CONFIG.idleLogoutMin + 1) * 60000)));
  await p.goto('about:blank'); await p.goto(URL); await p.waitForTimeout(1500); await shot('idle');
  const idle = await p.evaluate(() => ({ me: ACCOUNT.me, toast: [...document.querySelectorAll('.ach-toast')].map((t) => t.textContent).join(' ') })); console.log('저절로 나가기:', JSON.stringify(idle)); ok(!idle.me && /저절로 나갔어요/.test(idle.toast), '오래 안 쓰면 저절로 나가고 알림');
+ // 잠들었다 깬 기기(시계만 훌쩍 지나고 타이머는 안 돎)를 다음 사람이 바로 누를 때: 그 첫 누름이 앞사람의 '쓴 때'를 지우지 않고 곧바로 내보냄
+ await p.evaluate(async ([code, pin]) => { await ACCOUNT.login(code, 2, pin); }, [pins.code, np]); await p.waitForTimeout(600);
+ await p.evaluate(() => { const real = Date.now; Date.now = () => real() + 2 * 3600e3; });
+ await p.mouse.click(5, 5); await p.waitForTimeout(1500);
+ ok(await p.evaluate(() => !ACCOUNT.me), '잠들었다 깬 뒤 첫 누름에 앞사람 계정이 나감');
+ // 페이지가 다시 열리는 동안(스크립트를 아직 불러오는 중) 화면을 눌러도 마찬가지
+ await p.goto('about:blank'); await p.goto(URL); await p.waitForTimeout(1200);
+ await p.evaluate(async ([code, pin]) => { await ACCOUNT.login(code, 2, pin); }, [pins.code, np]); await p.waitForTimeout(600);
+ await p.evaluate(() => localStorage.setItem('mmk.seen', String(Date.now() - (MMK_CONFIG.idleLogoutMin + 1) * 60000)));
+ await p.route('**/js/app.js', async (r) => { await new Promise((x) => setTimeout(x, 1500)); r.continue(); });
+ await p.goto('about:blank'); const nav = p.goto(URL); await p.waitForTimeout(700);
+ const during = await p.evaluate(() => document.readyState); await p.mouse.click(5, 5); await nav; await p.unroute('**/js/app.js'); await p.waitForTimeout(1500);
+ const idle2 = await p.evaluate(() => ({ me: ACCOUNT.me, seenAgo: Math.round((Date.now() - +localStorage.getItem('mmk.seen')) / 60000) })); console.log('불러오는 중 누름:', during, JSON.stringify(idle2));
+ ok(during === 'loading' && !idle2.me, '다시 열리는 동안 화면을 눌러도 오래 비운 계정은 나감');
  // ── 선생님 학급 기록 ──
  await p.waitForTimeout(3300); await p.evaluate(() => ME.openLogin('teacher')); await p.waitForTimeout(600);
  await p.click(`.cls[data-c="${pins.code}"] [data-act="roster"]`); await p.waitForTimeout(600); await shot('roster');

@@ -53,8 +53,8 @@
         <li><b>학생 한 사람 한 사람의 순위는 없어요.</b> 학급과 학교만 보여 줘요.</li>
         <li>점수는 <b>한 사람 평균 경험치</b>예요(학급이 모은 경험치 ÷ 학급 학생 수). 학생 수가 많다고 유리하지 않아요.</li>
         <li>한 사람이 하루에 보탤 수 있는 경험치는 <b>500</b>까지예요. 몇 사람이 몰아서 하기보다 여럿이 꾸준히 할수록 올라가요.</li>
-        <li><b>참여율</b>은 그 기간에 한 판이라도 끝까지 한 친구의 비율이에요. <b>한 번에 맞힌 비율</b>은 문제를 100개 넘게 풀었을 때 보여요. <b>성장</b>은 바로 앞 기간보다 얼마나 늘었는지예요.</li>
-        <li>학급은 3명, 학교는 5명 넘게 함께해야 순위에 들어요(한두 명의 점수가 드러나지 않게).</li>
+        <li><b>참여율</b>은 그 기간에 한 판이라도 끝까지 한 친구의 비율이에요. <b>한 번에 맞힌 비율</b>은 문제를 100개 이상 풀었을 때 보여요. <b>성장</b>은 바로 앞 기간보다 얼마나 늘었는지예요.</li>
+        <li>학급은 3명부터, 학교는 5명부터 함께해야 순위에 들어요(한두 명의 점수가 드러나지 않게).</li>
         <li>주간은 월요일에, 월간은 1일에 새로 시작해요. 순위표에 넣을지는 선생님이 학급마다 정해요.</li></ul></details>
       ${mock && B().demoBoard ? `<div class="bd-demo" id="bdDemoBox" hidden>${icon("flask")}<span id="bdDemoTx"></span><button class="ghost sm" id="bdDemo" type="button"></button></div>` : ""}`;
     const body = $("#boardBody");
@@ -68,8 +68,12 @@
   }
   const needLogin = (what) => `<div class="bd-empty">${icon("sign-in")}<p><b>로그인하면 ${what} 볼 수 있어요.</b><br>학급 코드와 번호, 비밀번호로 들어와요.</p><button class="go" id="bdLogin" type="button">${icon("sign-in")}로그인</button></div>`;
 
+  // 탭·칩을 누르면 창 안을 다시 그려서 눌렀던 단추가 없어져요. 초점이 있던 단추를 기억했다가(data-* 로 알아봄) 새로 그린 같은 단추에 돌려줘요(키보드·화면 낭독기)
+  const focusKey = () => { const a = document.activeElement; if (!a || !$("#boardBody").contains(a)) return null; for (const k of ["v", "k", "b", "m", "s"]) if (a.dataset[k] != null) return `[data-${k}="${a.dataset[k]}"]`; return a.id ? "#" + a.id : null; };
+  const refocus = (sel) => { const box = $("#boardBody"); if (!sel || box.contains(document.activeElement)) return; const t = box.querySelector(sel); if (t) t.focus(); };
   async function paint() {
-    const my = ++req, me = shell(), main = $("#bdMain");
+    const fk = focusKey(), my = ++req, me = shell(), main = $("#bdMain");
+    refocus(fk);
     if (!S.code && !me && S.view !== "schools") {
       main.innerHTML = needLogin(S.view === "class" ? "우리 반이 함께 모은 경험치를" : "우리 학교의 학급 순위를");
       $("#bdLogin").onclick = () => { $("#boardBox").close(); ME.openLogin("student"); };
@@ -88,6 +92,7 @@
     main.innerHTML = head + (r.view === "class" ? classView(r) : r.view === "school" ? schoolView(r, metric) : schoolsView(r, metric));
     main.querySelectorAll("[data-m]").forEach((b) => (b.onclick = () => { S.metric = b.dataset.m; paint(); }));
     main.querySelectorAll("[data-s]").forEach((b) => (b.onclick = () => { S.scope = b.dataset.s; paint(); }));
+    refocus(fk);
   }
 
   // 우리 반: 함께 이루는 목표
@@ -127,7 +132,7 @@
   function schoolView(r, metric) {
     if (r.off) return `<div class="bd-empty">${icon("info")}<p><b>우리 반은 순위표에 넣지 않기로 했어요.</b><br>‘우리 반’에서 함께 모은 경험치를 볼 수 있어요.</p></div>`;
     if (!r.school) return `<div class="bd-empty">${icon("buildings")}<p><b>학급에 학교가 정해져 있지 않아요.</b><br>선생님이 학급에 학교를 정하면 학교 안 학급 순위를 볼 수 있어요.</p></div>`;
-    const sub = (x) => (x.low ? `${x.size}명 가운데 ${x.joined}명 · 3명이 함께하면 순위에 들어요` : x[metric === "xp" ? "per" : metric] == null ? `${x.size}명 가운데 ${x.joined}명 · ${metric === "acc" ? "문제를 100개 넘게 풀면 나와요" : "앞 기간 기록이 모자라요"}` : `${x.size}명 가운데 ${x.joined}명 함께했어요`);
+    const sub = (x) => (x.low ? `${x.size}명 가운데 ${x.joined}명 · 3명이 함께하면 순위에 들어요` : x[metric === "xp" ? "per" : metric] == null ? `${x.size}명 가운데 ${x.joined}명 · ${metric === "acc" ? "문제를 100개 이상 풀면 나와요" : "앞 기간 기록이 모자라요"}` : `${x.size}명 가운데 ${x.joined}명 함께했어요`);
     return `<p class="bd-sub">${icon("buildings")}${esc(r.school.name)} · 학급 ${r.rows.length}개</p>${chips(["xp", "join", "acc", "grow"], metric)}${rowsHtml(r.rows, metric, (x) => x.label, sub)}`;
   }
   // 학교 순위
@@ -137,8 +142,8 @@
     const scope = S.sido ? `<div class="seg seg2 bd-scope" role="group" aria-label="어디까지 볼까요"><button class="chip" data-s="sido" aria-pressed="${r.scope === "sido"}">우리 시도(${esc(window.SCHOOL.short(S.sido))})</button><button class="chip" data-s="all" aria-pressed="${r.scope === "all"}">전국</button></div>` : "";
     const mineOut = r.mine && !r.rows.some((x) => x.me);
     return `${scope}${chips(["xp", "join", "grow"], metric)}
-      ${r.rows.length ? rowsHtml(r.rows, metric, (x) => x.name, sub) : `<div class="bd-empty">${icon("trophy")}<p><b>아직 순위에 든 학교가 없어요.</b><br>한 학교에서 5명 넘게 함께하면 순위에 나와요.</p></div>`}
-      ${mineOut ? `<p class="bd-sub">${icon("buildings")}우리 학교</p>${rowsHtml([r.mine], metric, (x) => x.name, (x) => (x.rank == null ? "아직 순위 밖이에요 · 5명 넘게 함께하면 순위에 들어요" : sub(x)))}` : ""}
+      ${r.rows.length ? rowsHtml(r.rows, metric, (x) => x.name, sub) : `<div class="bd-empty">${icon("trophy")}<p><b>아직 순위에 든 학교가 없어요.</b><br>한 학교에서 5명부터 함께하면 순위에 나와요.</p></div>`}
+      ${mineOut ? `<p class="bd-sub">${icon("buildings")}우리 학교</p>${rowsHtml([r.mine], metric, (x) => x.name, (x) => (x.rank == null ? "아직 순위 밖이에요 · 5명부터 함께하면 순위에 들어요" : sub(x)))}` : ""}
       ${r.total > r.rows.length ? `<p class="hint">순위에 든 학교 ${r.total}곳 가운데 위에서 ${r.rows.length}곳을 보여 줘요.</p>` : r.total ? `<p class="hint">순위에 든 학교는 ${r.total}곳이에요.</p>` : ""}`;
   }
 

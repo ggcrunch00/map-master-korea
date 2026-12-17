@@ -476,12 +476,17 @@
   addEventListener("online", () => { retryMs = 30000; drain(); if (acct && ls.get(dirtyKey(acct.uid))) pushNow(); });
 
   // 오래 쓰지 않으면 저절로 나가기(함께 쓰는 기기에서 앞사람 계정이 남지 않게). js/config.js 의 idleLogoutMin(분), 0 이면 끔
+  //   '마지막으로 쓴 때'(seen)는 누르거나 칠 때마다 새로 적고 15초에 한 번 기기에 남겨요(mmk.seen: 페이지를 다시 열어도 이어서 셈).
+  //   새로 적기 **전에** 오래 비웠는지부터 살펴요: 덮개를 닫아 잠들었던 기기를 다음 사람이 여는 순간의 첫 누름이 앞사람의 시간을 지우지 않게.
   const idleMs = () => Math.max(0, +CFG().idleLogoutMin || 0) * 60000;
-  let seen = Date.now(), seenSaved = 0;
-  const touch = () => { seen = Date.now(); if (acct && seen - seenSaved > 15000) { seenSaved = seen; ls.set(P + "seen", String(seen)); } };
+  let seen = (acct && +ls.get(P + "seen")) || Date.now(), seenSaved = 0, booted = false, moving = null, leaving = null;
+  const idleOver = () => !!(acct && idleMs() && Date.now() - seen >= idleMs());
+  const idleCheck = () => { if (booted && idleOver()) window.ACCOUNT.logout("idle"); }; // 다른 스크립트가 다 불리기 전(booted 전)에는 기다림
+  const touch = () => { if (idleOver()) return idleCheck(); seen = Date.now(); if (acct && seen - seenSaved > 15000) { seenSaved = seen; ls.set(P + "seen", String(seen)); } };
   ["pointerdown", "keydown"].forEach((t) => addEventListener(t, touch, { capture: true, passive: true }));
-  const idleCheck = (last) => { if (acct && idleMs() && Date.now() - last >= idleMs()) window.ACCOUNT.logout("idle"); };
-  setInterval(() => idleCheck(seen), 20000);
+  setInterval(idleCheck, 20000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) idleCheck(); }); // 잠들었다 깨어난 바로 그때
+  addEventListener("pageshow", idleCheck);
 
   window.ACCOUNT = {
     get me() { return acct; },
@@ -507,21 +512,28 @@
       changed("login"); drain();
       return { empty: !keep && (!remote || !Object.keys(remote).length) };
     },
-    async moveGuest() {
-      if (!acct) return;
-      const g = bundle(null); writeBundle(acct.uid, g); writeBundle(null, {}); rev++; ls.set(dirtyKey(acct.uid), "1"); await pushNow(); changed("move");
+    // 손님 기록을 내 계정으로 옮김. 단추를 연달아 눌러도 한 번만 돌고, 이미 비워진 손님 묶음으로 계정 사본을 덮어쓰지 않아요
+    moveGuest() {
+      if (!acct) return Promise.resolve();
+      return moving || (moving = (async () => {
+        const g = bundle(null);
+        if (!Object.keys(g).length) return;
+        writeBundle(acct.uid, g); writeBundle(null, {}); rev++; ls.set(dirtyKey(acct.uid), "1"); await pushNow(); changed("move");
+      })().finally(() => (moving = null)));
     },
     // 나가기: 마지막 기록을 올리고, 이 기기에 남은 내 기록 사본은 지움(함께 쓰는 태블릿). 올리지 못했으면 남겨 뒀다가 다음에 올림
-    async logout(why) {
-      if (!acct) return;
-      const uid = acct.uid;
-      await Promise.race([drain(), wait(3000)]);
-      const ok = await pushNow();
-      if (!acct || acct.uid !== uid) return; // 올리다가 세션이 끝나 이미 나감
-      try { await be().studentLogout(); } catch {}
-      acct = null; ls.del(P + "acct");
-      if (ok && !ls.get(dirtyKey(uid))) writeBundle(uid, {});
-      changed(why === "idle" ? "idle" : "logout");
+    logout(why) {
+      if (!acct) return Promise.resolve();
+      return leaving || (leaving = (async () => { // 나가는 중에 또 불려도(저절로 나가기 + 누름) 한 번만
+        const uid = acct.uid;
+        await Promise.race([drain(), wait(3000)]);
+        const ok = await pushNow();
+        if (!acct || acct.uid !== uid) return; // 올리다가 세션이 끝나 이미 나감
+        try { await be().studentLogout(); } catch {}
+        acct = null; ls.del(P + "acct");
+        if (ok && !ls.get(dirtyKey(uid))) writeBundle(uid, {});
+        changed(why === "idle" ? "idle" : "logout");
+      })().finally(() => (leaving = null)));
     },
     flush: pushNow,
     bundle, // 시험·선생님 화면용
@@ -536,8 +548,5 @@
     get lastCode() { return parse(ls.get(P + "lastCode"), ""); },
   };
   // 페이지를 다시 열었을 때: 마지막으로 쓴 지 오래됐으면 나가고, 아니면 세션을 되살림(다른 스크립트가 다 불린 뒤)
-  addEventListener("DOMContentLoaded", () => {
-    const last = +ls.get(P + "seen") || 0;
-    ready().then(() => { if (last) idleCheck(last); });
-  });
+  addEventListener("DOMContentLoaded", () => { booted = true; ready().then(idleCheck); });
 })();
