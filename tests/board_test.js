@@ -6,6 +6,7 @@
 //   - 같은 판을 두 번 올려도 한 번만, 너무 빠른 판·꼴이 틀린 판은 거절
 //   - 참여가 적은 학급·학교는 점수를 가림, 로그인 잠금(5번 → 5분, 두 배씩, 20번 → 하루)
 //   - 가린 점수가 뺄셈으로 되살아나지 않는지(학교 점수 × 정원 합 − 보이는 학급, 우리 반 합 − 내가 보탠 것), 학생·선생님이 보는 값의 차이, 목표 연속 달성(3명부터)
+//   - 학교 순위의 성장·앞 순위는 앞 기간에도 학교가 순위에 들었을 때만(가린 앞 기간 학교 점수가 성장률로 거꾸로 셈해지지 않게)
 // 사용: (저장소 폴더에서) python3 -m http.server 8140 을 켠 뒤 node tests/board_test.js
 // 진짜 서버 규칙(server/sql)도 같은 숫자를 내는지: server/test/run.sh 가 MMK_SERVER=<흉내 서버 주소> 를 주고 이 파일을 한 번 더 돌려요
 //   (그때는 js/config.js 를 서버 쪽으로 바꿔 끼워 js/backend-supabase.js 를 거쳐요)
@@ -164,6 +165,20 @@ const PORT = process.env.MMK_PORT || 8140, SERVER = process.env.MMK_SERVER || ''
     eq('앞 기간에도 3명이면 성장이 나옴', sK.rows.map((r) => [r.label, r.rank, r.grow, r.low]), [['3학년 1반', 1, -0.081, false], ['3학년 2반', null, null, true]]);
     await as(L, 1); const cL = await B.board({ view: 'class' }), tL = await B.board({ view: 'class', code: L.cls.code });
     eq('두 명은 경험치가 목표를 넘어도 연속 달성 0(학생·선생님 모두)', [cL.streak, cL.low, cL.xp, tL.streak, tL.xp, tL.goal], [0, true, null, 0, 680, 600]);
+    // ── 학교 순위의 성장·앞 순위도 앞 기간이 순위에 들 때(5명부터)만 ── P: 세 명(2주 전부터), Q: 세 명(지난주부터)
+    //   2주 전 학교는 3명뿐이라 가려졌는데, 지난주 성장률(-0.088)로 그 점수(155 ÷ 0.912 ≈ 170)를 거꾸로 셈할 수 있었어요
+    const S5 = pick('울산'); await setNow('2026-11-30');
+    const Pc = await mk({ school: S5, grade: '2', name: '1', size: 3 }), Qc = await mk({ school: S5, grade: '2', name: '2', size: 3 });
+    await setNow('2026-12-02'); for (let i = 1; i <= 3; i++) eq('P' + i + ' 2주 전', await send(Pc, i, [{}]), [170]);
+    await setNow('2026-12-09'); for (let i = 1; i <= 3; i++) { eq('P' + i + ' 지난주', await send(Pc, i, [{}]), [140]); eq('Q' + i + ' 지난주', await send(Qc, i, [{}]), [170]); }
+    await setNow('2026-12-16'); for (const K of [Pc, Qc]) for (let i = 1; i <= 3; i++) eq(K.cls.label + ' ' + i + ' 이번 주', await send(K, i, [{}]), [140]);
+    await as(Pc, 1);
+    const g5 = async (q) => { const r = await B.board(Object.assign({ view: 'schools' }, q)), x = r.rows.find((y) => y.name === S5.name); return x ? [x.rank, x.per, x.joined, x.grow, x.prevRank] : null; };
+    // 이번 주 840/6 = 140, 지난주 (420+510)/6 = 155(순위에 듦), 2주 전 510/3 = 170(3명뿐이라 가려짐)
+    eq('학교 순위: 앞 기간이 순위에 들었으면 성장이 나옴', await g5({}), [3, 140, 6, -0.097, 1]);
+    eq('학교 순위(지난주 보기): 그 앞 기간이 가려졌으면 성장 없음', await g5({ back: 1 }), [1, 155, 6, null, null]);
+    eq('학교 순위(성장 지표): 앞 기간의 성장도 그 앞이 가려졌으면 없어 앞 순위 없음', await g5({ metric: 'grow' }), [1, 140, 6, -0.097, null]);
+    eq('학교 순위(지난주·성장 지표): 성장이 없으면 등수 없음', await B.board({ view: 'schools', back: 1, metric: 'grow' }).then((r) => [r.total, r.rows.some((y) => y.name === S5.name), r.mine && [r.mine.rank, r.mine.grow, r.mine.per]]), [0, false, [null, null, 155]]);
     // ── 로그인 잠금 ── (맨 끝에: 시계를 많이 옮김)
     const tryPin = async (K, num, pin) => { try { await B.studentLogin(K.cls.code, num, pin); return 'ok'; } catch (e) { return e.code + (e.left != null ? e.left : '') + (e.wait != null ? e.wait : ''); } };
     const no = (pin) => (pin === '0000' ? '0001' : '0000'), first5 = [];

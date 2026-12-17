@@ -95,6 +95,10 @@ create table if not exists mmk.students (
   primary key (code, num));
 alter table mmk.students add column if not exists gen int not null default 0; -- 먼저 올린 서버에 다시 돌릴 때
 alter table mmk.students add column if not exists bundle_rev int not null default 0; -- 먼저 올린 서버에 다시 돌릴 때
+-- 판 번호가 생기기 전부터 묶음이 있던 줄은 1 로 올려 둬요. 새 규칙에서는 묶음이 있으면 판 번호가 1 이상이라(올릴 때마다 +1, 지우기는 묶음을 비우고 +1)
+--   여러 번 돌려도 같아요. 0 으로 두면 화면이 아는 번호가 없거나(base 없음) 0 인 올리기가 그대로 받아들여져, 합치지 않고 서버 기록을 덮어쓸 수 있어요
+--   (화면 파일이 먼저 올라가 옛 서버의 받기 답을 '빈 묶음·0'으로 읽은 기기 등. server/DEPLOY.md 의 '올리는 차례')
+update mmk.students set bundle_rev = 1 where bundle_rev = 0 and bundle is not null;
 
 -- 틀린 횟수·잠금. 없는 학급·번호로 틀려도 똑같이 세요(있는지 없는지 드러나지 않게). 오래된 줄은 mmk.cleanup() 이 지워요
 create table if not exists mmk.login_fail (

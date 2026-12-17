@@ -285,9 +285,30 @@ pg_dump "<이음 문자열>" --schema=mmk --no-owner --no-privileges -f mmk_$(da
 **조절값 바꾸기.** 서버를 다시 올리지 않고 바꿀 수 있어요. 예: `update mmk.cfg set v = 200 where k = 'ip_fail_per_10m';` 전체 목록은 `select * from mmk.cfg order by k;`
 
 **서버 규칙을 고쳤을 때.** 로컬에서 `server/test/run.sh` 가 모두 통과한 뒤, 바뀐 SQL 파일을 [3번](#3-sql-올리기) 차례대로 다시 돌려요(다시 돌려도 되게 썼어요). 그 뒤 점검표의 '나'·'라'.
-- 12-17 고침(기록 묶음의 판 번호·순위표 가리기)을 먼저 올린 서버에 넣을 때는 **01 → 02 → 03 을 모두** 다시 돌려요. 01 이 `mmk.students.bundle_rev` 칸을 더하고, 02·03 이 예전 두 칸짜리 올리기 함수(`mmk.push(text, jsonb)`·`public.mmk_push(text, jsonb)`)를 지우고 `base` 를 받는 새 함수를 만들어요.
-  돌린 뒤 `select p.oid::regprocedure from pg_proc p where p.proname = 'mmk_push';` 가 `mmk_push(text,jsonb,integer)` 한 줄인지 봐요.
-- 이 고침은 화면 파일(`js/account.js`·`js/backend-supabase.js`)과 **같은 때** 올려요. 옛 화면은 `base` 없이 올려서 새 서버 함수를 찾지 못해요(기록 묶음이 안 올라가고, 판·순위표는 그대로 돌아요). 화면을 올린 뒤 학생 기기에서 한 번 새로 고치면 맞춰져요.
+
+### 12-17 고침(기록 묶음의 판 번호)을 이미 운영 중인 서버에 올리는 차례
+
+이 고침은 서버(SQL)와 화면(`js/account.js`·`js/backend-supabase.js`)이 주고받는 꼴이 함께 바뀌어요. 그래서 **차례가 정해져 있어요.**
+
+1. **SQL 을 먼저: `01_schema.sql` → `02_functions.sql` → `03_api.sql` 을 한 번에 이어서** 돌려요(셋 다. 04·05 는 바뀐 것이 없으면 건너뛰어도 돼요).
+   - 01 이 `mmk.students.bundle_rev` 칸을 더하고, **기록 묶음이 이미 있는 줄의 판 번호를 1로** 올려요(`bundle_rev = 0 and bundle is not null` → 1). 0 으로 두면 기록이 빈 기기가 '맞는 판 번호 0'으로 올려 옛 기록을 통째로 덮을 수 있어요.
+   - 02·03 이 예전 두 칸짜리 올리기 함수(`mmk.push(text, jsonb)`·`public.mmk_push(text, jsonb)`)를 지우고 `base` 를 받는 새 함수를 만들어요.
+2. **그다음 바로 화면 파일**을 올려요([6번](#6-화면-올리기)). 사이를 길게 두지 않아요.
+3. 확인해요.
+   - `select p.oid::regprocedure from pg_proc p where p.proname = 'mmk_push';` → `mmk_push(text,jsonb,integer)` 한 줄
+   - `select count(*) from mmk.students where bundle is not null and bundle_rev = 0;` → 0
+   - 학생 기기 하나에서 새로 고친 뒤 로그인 → 한 판 → 다른 기기에서 로그인해 기록이 그대로인지
+
+**SQL 과 화면 사이(옛 화면 + 새 SQL)에 생기는 일.** 열려 있던 옛 화면은 새로 고치기 전까지 옛 화면이에요.
+- 옛 화면의 기록 묶음 올리기는 새 서버 함수를 찾지 못해 실패해요. 기록은 그 기기에 남아 있다가 새 화면이 되면 서버 것과 합쳐 올라가요(서버 기록은 줄지 않아요). 판·순위표를 올리는 바깥 문(`mmk_play` 등)은 이름과 받는 값이 그대로예요(옛 화면으로 판 올리기를 직접 돌려 보지는 않았어요).
+- 그사이 옛 화면으로 **새로** 로그인한 기기는 받은 답(`{ bundle, rev }`)을 내 기록으로 잘못 읽어 내 기록이 비어 보여요. 서버 기록은 그대로이고, 새 화면이 되면 `bundle`·`rev` 라는 이름의 키는 빼고 서버 것과 합쳐요.
+- 로컬에서 a460693 의 SQL·화면으로 두 차례를 모두 재현해 봤어요(이 차례에서는 기록이 줄지 않음).
+
+**거꾸로(새 화면 + 옛 SQL)는 피해요.** 이 고침 전의 화면은 옛 서버의 받기 답을 판 번호 없는 새 꼴로 잘못 읽고 빈 사본으로 서버 기록을 덮을 수 있었어요(로컬 재현: 경험치 5000 → 50). 지금 화면은 받기 답이 `{ bundle, rev }` 꼴이 아니면 '서버를 새로 맞추는 중이에요. 조금 뒤에 다시 들어와 주세요.' 로 로그인을 멈추고 기기에 아무것도 적지 않아요. 그래도 그동안 학생이 로그인하지 못하니 SQL 이 먼저예요.
+
+**PostgREST 의 함수 목록(schema cache).** 함수를 지우고 새로 만들면 PostgREST 가 목록을 다시 읽어야 새 함수를 찾아요. Supabase 는 SQL Editor 에서 바꾼 것을 저절로 다시 읽는다고 알고 있지만 **확인 필요**예요. SQL 을 돌린 뒤 화면에서 올리기가 "함수를 찾을 수 없음"(PGRST202)으로 실패하면 SQL Editor 에서 `notify pgrst, 'reload schema';` 를 한 번 돌려요.
+
+**브라우저에 남은 옛 화면 파일.** 배포한 뒤 학생 기기가 새 `js/account.js` 를 바로 받는지(Cloudflare Pages 의 캐시 머리말)는 **확인 필요**예요. 교실에서는 올린 뒤 기기마다 한 번 새로 고치게 안내해요.
 
 **접을 때.** [SECURITY.md 의 "일이 났을 때"](SECURITY.md#6-일이-났을-때) 마지막 줄.
 
@@ -301,6 +322,7 @@ pg_dump "<이음 문자열>" --schema=mmk --no-owner --no-privileges -f mmk_$(da
 | 공개용 키를 `Authorization: Bearer` 에도 실어 보내는 꼴을 서버가 받는지 | 화면이 그렇게 보내요(Supabase 라이브러리와 같은 꼴) | 나 |
 | 함수 주인(`postgres`)이 `auth.users` 에서 사용자를 지울 수 있는지 | 선생님 '계정 지우기'. 안 되면 학급·기록만 지워지고 계정은 남아요 | 라 |
 | `ko-x-icu` 정렬 규칙이 있는지 | 없으면 `01_schema.sql` 이 멈춤 | 3번 |
+| SQL 을 바꾼 뒤 PostgREST 가 함수 목록을 저절로 다시 읽는지, 학생 기기가 새 화면 파일을 바로 받는지 | 12-17 고침을 올리는 사이 올리기 실패가 길어질 수 있음 | 8번 올리는 차례 |
 | 시간 제한(로그인 없는 요청 3초·로그인한 요청 8초) 안에 60명 학급의 비밀번호 해시 만들기가 끝나는지 | 로컬에서는 1초 안쪽 | 라 |
 | 서버 기록 설정 기본값 | 비밀번호가 기록에 남지 않게 | 마 |
 | 대시보드에서 손으로 넣은 사용자의 숫자 로그인 | 가입을 닫아 두는 운영 | 4번 |

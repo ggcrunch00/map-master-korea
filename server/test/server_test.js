@@ -214,6 +214,18 @@ const play = (o) => Object.assign({ id: "server-test-" + String(++seq).padStart(
     eq("같은 base 로 동시에 올리면 하나만 되고 뒤의 것은 stale(앞 것을 실어 줌)", [ja, jb, await pull(T)], [{ ok: { rev: r0 + 1 } }, { err: { code: "stale", bundle: { from: "a" }, rev: r0 + 1 } }, { bundle: { from: "a" }, rev: r0 + 1 }]);
     await push(T, { prog: { xp: 5 }, secret: 1 }, r0 + 1);
   } else ok("동시에 올리기 시험은 MMK_DB 가 있어야 해요(server/test/run.sh 가 넣어 줌)", false);
+  // 판 번호가 생기기 전부터 있던 줄(묶음 있음·판 번호 0): 01_schema.sql 의 올려 두기 문장을 다시 돌리면 1 이 되고, base 0·없음으로는 덮어쓰지 못함(stale 로 합치기)
+  //   (화면 파일이 SQL 보다 먼저 올라가 옛 서버의 받기 답을 '빈 묶음·0'으로 읽은 기기가, SQL 이 올라온 뒤 base 0 으로 올려 기록을 통째로 바꾼 적이 있어요)
+  { const up = (fs.readFileSync(path.join(__dirname, "../sql/01_schema.sql"), "utf8").match(/^update mmk\.students set bundle_rev = 1 where bundle_rev = 0 and bundle is not null;$/m) || [])[0];
+    ok("01_schema.sql 에 묶음이 있던 옛 줄의 판 번호를 1 로 올리는 문장이 있음", !!up);
+    const OLD = { prog: { xp: 5000 }, rec: { find: { stars: 3 } }, dex: ["a"] }, who = `code = '${c}' and num = 2`;
+    await exec(`update mmk.students set bundle = '${JSON.stringify(OLD)}'::jsonb, bundle_rev = 0 where ${who}; update mmk.students set bundle = null, bundle_rev = 0 where code = '${c}' and num = 3;`);
+    const revs = () => one(`select jsonb_build_array((select bundle_rev from mmk.students where ${who}), (select bundle_rev from mmk.students where code = '${c}' and num = 3), (select bundle_rev from mmk.students where code = '${c}' and num = 1))`);
+    const r1 = await revs(); if (up) { await exec(up); await exec(up); }
+    const st = { code: "stale", bundle: OLD, rev: 1 };
+    eq("옛 줄 올려 두기: 묶음이 있던 줄만 1(두 번 돌려도 같음), 묶음 없는 새 줄·이미 번호가 있는 줄은 그대로",
+      [r1[0], await revs()], [0, [1, 0, r1[2]]]);
+    eq("옛 줄을 올려 둔 뒤에는 base 0·없음으로 덮어쓰지 못하고 stale(지금 서버 것을 실어 줌)", [(await push(T2, { prog: { xp: 50 } }, 0)).err, (await push(T2, { prog: { xp: 50 } }, null)).err, await pull(T2)], [st, st, { bundle: OLD, rev: 1 }]); }
   await cfg("push_per_h", 2); await exec("delete from mmk.rate where k like 'push:%';");
   const r2 = (await pull(T2)).rev;
   eq("묶음 올리기 횟수", [E(await push(T2, {}, r2)), E(await push(T2, {}, r2 + 1)), E(await push(T2, {}, r2 + 2))], ["ok", "ok", "limit"]);

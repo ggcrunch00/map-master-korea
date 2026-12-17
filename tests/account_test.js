@@ -5,6 +5,8 @@
 //   - 학생 로그인 → 손님 기록 옮기기 → 판이 서버로 올라가는지(끊겨도 줄 세워 뒀다 다시) → 못 올린 기록이 지워지지 않는지 → 나가면 이 기기 사본이 지워지는지
 //   - 오래 안 쓰면 저절로 나가는지, 학급 기록에 학생 기록·잠김 표시가 보이는지
 //   - 두 기기의 기록 합치기(ACCOUNT.merge)의 성질·규칙, 기기 두 대(같은 서버 흉내)에서 앞 기기의 옛 사본이 서버의 새 기록을 지우지 않는지
+//   - 서버가 아직 옛것일 때(받기 답이 새 꼴이 아님) 로그인이 'old' 로 멈추고 이 기기 사본을 건드리지 않는지, bundle·rev 키를 내 기록으로 쓰지 않는지
+//   - 같은 브라우저의 두 탭: 옛 세션을 쥔 탭이 함께 쓰는 사본·세션을 지우거나 올리지 않고 저장소의 세션을 따라가는지(storage 사건이 와도·안 와도)
 // 사용: (저장소 폴더에서) python3 -m http.server 8140 을 켠 뒤 node tests/account_test.js <사진 저장 폴더> [390|1280]
 const { chromium } = require('playwright');
 const PORT = process.env.MMK_PORT || 8140; // 다른 포트에서 돌릴 때: MMK_PORT=8141 node tests/…
@@ -230,6 +232,94 @@ const OUT = process.argv[2] || require('fs').mkdtempSync(require('path').join(re
    console.log('두 기기 ③ 닿았는데 답을 못 받음:', JSON.stringify({ lost, reached: s3a, server: s3, device: dev3 }));
    ok(lost === false && s3a.xp === 1600 && dev3.me && s3.xp === 1700 && s3.plays === 16 && dev3.xp === 1700 && dev3.plays === 16 && ['d1c', 'd1d', 'd2c'].every((x) => s3.ach.includes(x)) && !dev3.dirty, '두 기기 ③: 답을 못 받은 뒤 다시 올려도 부풀지 않고 서버 기록이 옛것으로 돌아가지 않음');
    await c1.close(); await c2.close(); }
+ // ── 서버가 아직 옛것일 때(화면 파일만 먼저 올라감): 받기 답이 새 꼴이 아니면 로그인을 'old' 로 멈추고 이 기기의 사본·base·dirty·세션을 그대로 둠 ──
+ //   (예전에는 옛 서버의 답(묶음 그대로·null)을 '빈 묶음·판 번호 0'으로 읽어 이 기기 사본을 비우고, SQL 이 올라온 뒤 서버 기록까지 덮었어요)
+ // ── 같은 브라우저의 두 탭: 세션·사본·base 를 함께 쓰므로, 옛 세션을 쥔 탭이 지우거나 올리지 않고 저장소의 세션을 따라가는지 ──
+ //   ① 같은 학생: A 나감 → A 다시 들어옴(새 토큰) → 오래 안 본 B 가 다시 보임 → A 가 한 판 → 서버 기록이 줄지 않음
+ //   ② 다른 학생: A 에서 X 나감 → Y 들어옴 → X 로 남아 있던 B 가 한 판을 끝냄·다시 보임 → Y 의 기록이 줄지 않고 X 의 기록이 Y 에 섞이지 않음, X 도 그대로
+ //   ③ 모두 오래 안 씀 → B 의 저절로 나가기는 함께 쓰는 세션을 끝내도 서버 기록은 그대로
+ //   storage 사건이 오는 경우와 막은 경우(사건 없이도 다음 읽기·쓰기에서 따라가야 함) 두 번. 시험용 서버 흉내도 진짜 서버처럼 한 탭에서 나가면 그 토큰은 끝나요
+ { const VP = W < 500 ? { width: 390, height: 844 } : { width: 1280, height: 800 }, IDLE = 0.1; // 저절로 나가기 6초(두 탭 모두)
+   for (const block of [false, true]) {
+     const tag = block ? '두 탭(사건 막음)' : '두 탭', ctx = await b.newContext({ viewport: VP });
+     if (block) await ctx.addInitScript(() => addEventListener('storage', (e) => e.stopImmediatePropagation(), true));
+     const open = async (n) => { const d = await ctx.newPage(); await require('./_page')(d); d.on('pageerror', (e) => errs.push(tag + ' ' + n + ': ' + e.message)); d.on('console', (m) => m.type() === 'error' && errs.push(tag + ' ' + n + ': ' + m.text())); d.on('dialog', (x) => x.accept());
+       await d.goto(URL); await d.waitForFunction(() => window.ACCOUNT && window.ME && document.body.dataset.screen, null, { timeout: 30000 }); await d.waitForTimeout(700); await d.evaluate((m) => (MMK_CONFIG.idleLogoutMin = m), IDLE); return d; };
+     const A = await open('A');
+     const K = await A.evaluate(async () => { const r = await ACCOUNT.backend.createClass({ school: null, grade: '5', name: '7', size: 2 }); return { code: r.cls.code, pins: r.pins }; });
+     const X = K.code + '-1', Y = K.code + '-2';
+     const login = (d, n) => d.evaluate(([c, n, pin]) => ACCOUNT.login(c, n, pin), [K.code, n, K.pins[n]]);
+     const seed = (d, xp, mark) => d.evaluate(async ([xp, mark]) => { const s = PROG.load(); s.xp = xp; s.plays = 9; s.ach = Object.assign(s.ach || {}, { [mark]: Date.now() }); store.set('prog', s); store.set('dex', [...new Set([...store.get('dex', []), mark])]); const R = store.get('rec', {}); R[mark] = { stars: 3, plays: 1, at: Date.now() }; store.set('rec', R); return ACCOUNT.flush(); }, [xp, mark]);
+     const srv = (uid) => A.evaluate((u) => { const x = JSON.parse(localStorage.getItem('mmk.mock.data.' + u) || 'null') || {}; const p = x.prog || {}; return { xp: p.xp, marks: [...Object.keys(p.ach || {}), ...(Array.isArray(x.dex) ? x.dex : []).map((d) => 'dex:' + d), ...Object.keys(x.rec || {}).map((r) => 'rec:' + r)].sort() }; }, uid);
+     const has = (s, m, not) => m.every((k) => ['', 'dex:', 'rec:'].every((p) => s.marks.includes(p + k))) && (not || []).every((k) => !s.marks.some((x) => x.includes(k)));
+     const meOf = (d) => d.evaluate(() => { const a = ACCOUNT.me; return a && { uid: a.uid, same: localStorage.getItem('mmk.acct') === JSON.stringify(a) }; });
+     const show = (d) => d.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+     if (!block) {
+       // 서버가 아직 옛것: 받기 답이 새 꼴이 아니면 'old'. 이 기기의 사본·base·dirty·세션은 그대로이고, 막 받은 서버 세션도 끊음
+       const old = await A.evaluate(async ([code, pin, uid]) => {
+         const B = ACCOUNT.backend, real = B.pull, out = [];
+         localStorage.setItem('mmk.u.' + uid + '.prog', JSON.stringify({ xp: 4321 })); localStorage.setItem('mmk.dirty.' + uid, '1'); localStorage.setItem('mmk.base.' + uid, '3');
+         const snap = () => JSON.stringify(Object.keys(localStorage).filter((k) => /^mmk\.(u\.|dirty\.|base\.|q\.|gen\.|acct$|seen$)/.test(k)).sort().map((k) => [k, localStorage.getItem(k)])), before = snap();
+         const live = () => Object.values(JSON.parse(localStorage.getItem('mmk.mock.sess') || '{}')).filter((s) => s[0] === uid).length;
+         for (const fake of [{ prog: { xp: 5000 } }, null, { bundle: { prog: {} }, rev: 1, more: 1 }, { bundle: [], rev: 1 }, { bundle: null, rev: -1 }, { bundle: {}, rev: '2' }]) {
+           B.pull = async () => fake; let e = null; try { await ACCOUNT.login(code, 1, pin); } catch (x) { e = x; }
+           out.push([e && e.code, snap() === before, !!ACCOUNT.me, !!B._me, live()].join(' '));
+         }
+         B.pull = real;
+         let msg = ''; B.pull = async () => null; try { await ACCOUNT.login(code, 1, pin); } catch (x) { msg = x.message; } B.pull = real;
+         ['prog'].forEach((k) => localStorage.removeItem('mmk.u.' + uid + '.' + k)); localStorage.removeItem('mmk.dirty.' + uid); localStorage.removeItem('mmk.base.' + uid);
+         // 실제 서버 백엔드(js/backend-supabase.js)의 대답 읽기: 서버 없이 fetch 만 흉내
+         const SB = window.SupabaseBackend({ url: 'http://127.0.0.1:9', anonKey: 'sb_publishable_test' }), rf = window.fetch; let reply = null;
+         window.fetch = async () => new Response(JSON.stringify(reply), { status: 200, headers: { 'content-type': 'application/json' } });
+         const t = async (f) => { try { return await f(); } catch (x) { return x.code; } }, sb = [];
+         reply = { ok: { code: 'AAAAAA', num: 1, uid: 'AAAAAA-1', token: 'a'.repeat(64), gen: 0 } }; await SB.studentLogin('AAAAAA', 1, '1357');
+         for (const r of [{ prog: { xp: 1 } }, null, { bundle: { a: 1 }, rev: 2 }, { bundle: null, rev: 0 }, { bundle: 5, rev: 1 }, { bundle: {}, rev: 1.5 }]) { reply = { ok: r }; sb.push(await t(() => SB.pull('AAAAAA-1'))); }
+         for (const r of [null, {}, { rev: 0 }, { rev: 3 }]) { reply = { ok: r }; sb.push(await t(() => SB.push('AAAAAA-1', {}, 2))); }
+         window.fetch = rf;
+         return { out, msg, sb };
+       }, [K.code, K.pins[1], X]);
+       console.log('옛 서버의 받기 답:', JSON.stringify(old));
+       ok(old.out.every((x) => x === 'old true false false 0'), '받기 답이 새 꼴이 아니면 로그인이 old 로 멈추고 이 기기 사본·base·dirty·세션이 그대로, 서버 세션도 끊음');
+       ok(/서버를 새로 맞추는 중/.test(old.msg), 'old 안내 문장');
+       ok(JSON.stringify(old.sb) === JSON.stringify(['old', 'old', { bundle: { a: 1 }, rev: 2 }, { bundle: null, rev: 0 }, 'old', 'old', 'old', 'old', 'old', { rev: 3 }]), '실제 서버 백엔드: 옛 꼴 받기 답·판 번호 없는 올리기 답은 old');
+       // bundle·rev 는 내 기록 키가 아님(옛 화면이 받기 답을 그대로 써 둔 것): 모을 때 빠지고 기기에서 지워지고, 합칠 때도 빠짐
+       const r3 = await A.evaluate((u) => { localStorage.setItem('mmk.u.' + u + '.bundle', JSON.stringify({ prog: { xp: 1 } })); localStorage.setItem('mmk.u.' + u + '.rev', '4'); localStorage.setItem('mmk.u.' + u + '.dex', '["q"]');
+         const bd = ACCOUNT.bundle(u), left = ['bundle', 'rev'].filter((k) => localStorage.getItem('mmk.u.' + u + '.' + k) != null); localStorage.removeItem('mmk.u.' + u + '.dex');
+         return { keys: Object.keys(bd), left, merged: Object.keys(ACCOUNT.merge({ prog: { xp: 2 }, bundle: { x: 1 }, rev: 1 }, { bundle: { y: 1 }, rev: 2, dex: ['a'] })).sort() }; }, X);
+       console.log('bundle·rev 키:', JSON.stringify(r3)); ok(JSON.stringify(r3) === JSON.stringify({ keys: ['dex'], left: [], merged: ['dex', 'prog'] }), 'bundle·rev 키는 모을 때·합칠 때 빠지고 기기에서 지워짐');
+     }
+     // 준비: Y 의 서버 기록, X 의 서버 기록(둘 다 A 에서). A 는 계속 쓰고 있음(0.4초마다 누름)
+     await login(A, 2); await seed(A, 700, 'ymark'); await A.evaluate(() => ACCOUNT.logout());
+     await login(A, 1); await seed(A, 900, 'xmark');
+     await A.evaluate(() => { window.__tick = setInterval(() => dispatchEvent(new Event('pointerdown')), 400); });
+     const Bp = await open('B'); const b0 = await meOf(Bp);
+     // ① 같은 학생
+     await A.evaluate(() => ACCOUNT.logout()); await login(A, 1);
+     await A.waitForTimeout(IDLE * 60000 + 1500); await show(Bp); await Bp.waitForTimeout(1500); // B 는 그동안 안 씀(오래 안 본 탭)
+     const b1 = await meOf(Bp), a1 = await meOf(A);
+     await seed(A, 930, 'xmark2'); const s1 = await srv(X);
+     console.log(tag + ' ①:', JSON.stringify({ b0, b1, a1, x: s1 }));
+     ok(b0 && b0.uid === X && b1 && b1.uid === X && b1.same && a1 && a1.uid === X, tag + ' ①: B 는 A 가 새로 들어온 세션을 따라가고, A 가 쓰는 동안 B 가 내보내지 않음');
+     ok(s1.xp === 930 && has(s1, ['xmark', 'xmark2']), tag + ' ①: A 가 다시 들어와 한 판 해도 서버 기록이 줄지 않음');
+     // ② 다른 학생: A 에서 X 나감 → Y 들어옴 → X 로 남아 있던 B 가 한 판을 끝냄(PROG.game 처럼 읽고 더해 씀) → 다시 보임
+     await A.evaluate(() => ACCOUNT.logout()); await login(A, 2);
+     const bEnd = await Bp.evaluate(async () => { const s = PROG.load(); s.xp += 40; s.plays += 1; s.ach.bgame = Date.now(); store.set('prog', s);
+       ACCOUNT.submitPlay({ id: ACCOUNT.newId(), at: Date.now(), game: 'find', kind: 'pos', atlas: 'korea', lv: 1, n: 10, ok: 10, first: 10, fill: null, quit: false, retry: false, team: false, daily: false, ms: 60000, g: [], u: [] });
+       const r = await ACCOUNT.flush(); await new Promise((x) => setTimeout(x, 800)); return { r, me: ACCOUNT.me && ACCOUNT.me.uid }; });
+     await A.waitForTimeout(IDLE * 60000 + 1500); await show(Bp); await Bp.waitForTimeout(1500);
+     const s2y = await srv(Y), s2x = await srv(X), a2 = await meOf(A), b2 = await meOf(Bp);
+     const plays = await A.evaluate(([x, y]) => [x, y].map((u) => Object.keys((JSON.parse(localStorage.getItem('mmk.mock.st.' + u) || 'null') || { ids: {} }).ids).length), [X, Y]);
+     console.log(tag + ' ②:', JSON.stringify({ bEnd, y: s2y, x: s2x, a2, b2, plays }));
+     ok(s2y.xp >= 700 && has(s2y, ['ymark'], ['xmark']), tag + ' ②: Y 의 서버 기록이 줄지 않고 X 의 기록이 섞이지 않음');
+     ok(s2x.xp === 930 && has(s2x, ['xmark', 'xmark2']), tag + ' ②: X 의 서버 기록도 그대로');
+     ok(bEnd.me === Y && a2 && a2.uid === Y && b2 && b2.uid === Y && s2y.xp === 740 && plays[1] === 1, tag + ' ②: B 에서 끝난 판은 지금 들어와 있는 Y 로 가고, A 가 쓰는 동안 B 가 Y 를 내보내지 않음');
+     // ③ 모두 오래 안 씀: B 가 저절로 나가면 함께 쓰는 세션이 끝나고 A 도 손님으로. 서버 기록은 그대로
+     await A.evaluate(() => clearInterval(window.__tick)); await A.waitForTimeout(IDLE * 60000 + 1500); await show(Bp); await Bp.waitForTimeout(2500);
+     const s3y = await srv(Y), a3 = await meOf(A), b3 = await meOf(Bp), left = await A.evaluate((y) => Object.keys(localStorage).filter((k) => k.startsWith('mmk.u.' + y + '.') || k === 'mmk.base.' + y).length, Y);
+     console.log(tag + ' ③:', JSON.stringify({ y: s3y, a3, b3, left }));
+     ok(!a3 && !b3 && left === 0 && s3y.xp === 740 && has(s3y, ['ymark']), tag + ' ③: 모두 오래 안 쓰면 저절로 나가고(사본·base 지움) 서버 기록은 그대로');
+     await ctx.close();
+   } }
  // ── 단계 올림 창: 레벨 5에 닿으면 축하 창이 뜨고(배지 그림·이름), Esc·단추로 닫히고, 닫은 뒤 결과 화면을 그대로 쓸 수 있는지 ──
  //   다른 시험은 tests/_page.js 가 이 창을 열리자마자 닫아요. 여기서만 그 손질 없이(새 쪽) 봐요
  { const c2 = await b.newContext({ viewport: W < 500 ? { width: 390, height: 844 } : { width: 1280, height: 800 }, deviceScaleFactor: 2 }); const p2 = await c2.newPage();

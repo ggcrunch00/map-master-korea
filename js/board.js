@@ -161,5 +161,7 @@
     if (!box.open) box.showModal();
     $("#boardBody").scrollTop = 0;
   }
+  // 다른 탭에서 로그인이 바뀌면(js/account.js 의 follow) 열려 있는 순위표를 바뀐 세션으로 다시 열어요(선생님이 자기 학급을 보는 중이면 그대로)
+  ACCOUNT.on((a, why) => { if (why === "tab" && $("#boardBox").open && !S.code) open(); });
   window.BOARD = { open, paint };
 })();

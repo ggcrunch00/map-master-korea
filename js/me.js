@@ -42,6 +42,12 @@
     if (why === "idle") note("저절로 나갔어요", "오랫동안 쓰지 않았어요. 다시 하려면 로그인해요", "sign-out");
     if (why === "expired") note("다시 로그인해 주세요", "로그인이 끝났어요", "sign-in");
     if ((why === "idle" || why === "expired") && $("#meBox").open) openMe();
+    // 같은 브라우저의 다른 탭에서 나가거나 다른 학생으로 들어옴: 이 탭도 그 세션을 따라가요(js/account.js 의 follow). 열린 창을 바뀐 세션으로 다시 그림
+    if (why === "tab") {
+      if ($("#meBox").open) openMe();
+      if (a && $("#acctBox").open && view === "student") $("#acctBox").close();
+      note(a ? `${a.num}번으로 들어와 있어요` : "손님으로 바뀌었어요", "다른 탭에서 로그인이 바뀌었어요", a ? "user-circle" : "sign-out");
+    }
   });
 
   // ── 로그인 창 ──

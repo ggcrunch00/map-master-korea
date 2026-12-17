@@ -34,28 +34,36 @@
   const fail = (code, message, extra) => Object.assign(new Error(message), { code }, extra || {});
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-  let acct = parse(ls.get(P + "acct"), null); // Acct | null(손님)
+  // 세션(Acct)은 같은 브라우저의 탭들이 함께 쓰는 mmk.acct 에 있어요. 각 탭은 메모리에도 들고 있고(acct), 저장소에 적힌 글 그대로를 acctRaw 에 둬요.
+  //   다른 탭이 나가거나 다른 학생으로 들어오면 저장소의 글이 달라져요. 그때는 follow() 가 저장소의 세션을 따라가요(아래 '여러 탭').
+  const acctOf = (raw) => { const a = parse(raw, null); return a && typeof a === "object" && typeof a.uid === "string" ? a : null; };
+  let acctRaw = ls.get(P + "acct"), acct = acctOf(acctRaw); // Acct | null(손님)
   const prefix = (uid) => P + "u." + uid + ".";
   const full = (k) => (acct && !isDevice(k) ? prefix(acct.uid) : P) + k;
   let onUserWrite = () => {};
 
+  // 내 기록 키로 쓰지 않는 이름. 옛 화면이 새 서버의 받기 답 { bundle, rev } 를 그대로 내 기록 키로 써 둔 적이 있어요
+  //   (bundle 키에는 묶음 사본이 통째로 들어 있어 계속 서버에 실리고 크기 한도에도 걸려요). 모을 때·쓸 때·합칠 때 빼고, 기기에 남아 있으면 지워요
+  const NOKEY = ["bundle", "rev"];
   // 내 기록 키 목록(앞붙이 뗀 이름). uid가 없으면 손님 기록
   function userKeys(uid) {
     const pre = uid ? prefix(uid) : P;
     return ls.keys().filter((k) => k.startsWith(pre)).map((k) => k.slice(pre.length))
-      .filter((k) => (uid ? true : !k.startsWith("u.") && !isDevice(k)));
+      .filter((k) => (uid ? true : !k.startsWith("u.") && !isDevice(k)) && !NOKEY.includes(k));
   }
-  function bundle(uid) { const pre = uid ? prefix(uid) : P, o = {}; userKeys(uid).forEach((k) => (o[k] = parse(ls.get(pre + k), null))); return o; }
+  const dropNo = (pre) => NOKEY.forEach((k) => ls.get(pre + k) != null && ls.del(pre + k));
+  function bundle(uid) { const pre = uid ? prefix(uid) : P, o = {}; dropNo(pre); userKeys(uid).forEach((k) => (o[k] = parse(ls.get(pre + k), null))); return o; }
   function writeBundle(uid, b) {
     const pre = uid ? prefix(uid) : P;
-    userKeys(uid).forEach((k) => ls.del(pre + k));
-    Object.entries(b || {}).forEach(([k, v]) => !isDevice(k) && ls.set(pre + k, JSON.stringify(v)));
+    dropNo(pre); userKeys(uid).forEach((k) => ls.del(pre + k));
+    Object.entries(b || {}).forEach(([k, v]) => !isDevice(k) && !NOKEY.includes(k) && ls.set(pre + k, JSON.stringify(v)));
   }
 
+  // 읽고 쓰기 전에 저장소의 세션을 따라가요(follow): 다른 탭이 다른 학생으로 들어왔으면 그 학생의 사본을 읽고 써요(나간 학생의 빈 사본에 쓰지 않게)
   window.store = {
-    get(k, d) { return parse(ls.get(full(k)), d); },
-    set(k, v) { ls.set(full(k), JSON.stringify(v)); if (acct && !isDevice(k)) onUserWrite(k); },
-    del(k) { ls.del(full(k)); if (acct && !isDevice(k)) onUserWrite(k); },
+    get(k, d) { follow(); return parse(ls.get(full(k)), d); },
+    set(k, v) { follow(); ls.set(full(k), JSON.stringify(v)); if (acct && !isDevice(k)) onUserWrite(k); },
+    del(k) { follow(); ls.del(full(k)); if (acct && !isDevice(k)) onUserWrite(k); },
   };
 
   // ── 무작위·날짜(한국 시간)·이름표 ──
@@ -125,6 +133,8 @@
     limit: "잠깐 쉬었다가 다시 해 봐요.", net: "서버에 닿지 못했어요. 인터넷을 살펴봐요.",
     auth: "다시 로그인해 주세요.", forbidden: "내 학급이 아니에요.", invalid: "값이 맞지 않아요. 다시 살펴봐요.",
     stale: "다른 기기에서 올린 기록이 있어요. 합쳐서 다시 올려요.", // 화면이 알아서 합치므로 아이에게 보일 일은 거의 없어요
+    // 서버의 대답이 이 화면이 아는 꼴이 아님(서버 규칙을 아직 새것으로 올리지 않음). 화면만 먼저 올라간 사이에 생겨요(server/DEPLOY.md)
+    old: "서버를 새로 맞추는 중이에요. 조금 뒤에 다시 들어와 주세요.",
   };
   const DEMO_NAMES = ["도토리나무", "솜사탕구름", "종이배", "반딧불숲", "조약돌", "풍선껌", "딱따구리", "은하수길", "달고나", "해바라기씨", "무지개별", "구름다리", "파랑새숲", "꿈나무열매"];
   const DEMO_SIDO = ["서울특별시", "경기도", "부산광역시", "강원특별자치도", "충청남도", "경상북도", "제주특별자치도"];
@@ -149,7 +159,16 @@
     _class(code, c) { return { code, school: c.school || null, grade: c.grade, name: c.name, label: labelOf(c.grade, c.name), size: c.size, board: !!c.board, year: c.year, at: c.at }; },
     _acct(code, c, num) { return { uid: `${code}-${num}`, code, num, className: labelOf(c.grade, c.name), school: c.school ? { id: c.school.id, name: c.school.name } : null, gen: (c.gen && c.gen[num]) || 0 }; },
     _st(uid) { const s = this._get("st." + uid, null) || {}; return { ids: {}, tried: {}, daily: {}, days: {}, last: null, ...s, found: { korea: { g: {}, u: {} }, world: { g: {}, u: {} }, ...(s.found || {}) } }; },
-    _need(uid) { if (!this._me || this._me.uid !== uid) throw fail("auth", MSG.auth); },
+    // 세션: 진짜 서버처럼 토큰을 주고 '서버 쪽'(mock.sess, 같은 브라우저의 탭들이 함께 봄)에 둬요. 한 탭에서 나가면 같은 토큰을 쥔 다른 탭도 끊겨요
+    //   mock.sess = { 토큰: [uid, 만든 때] }
+    _newSess(uid) {
+      const S = this._get("sess", {}), t = newId(32); S[t] = [uid, this._now()];
+      const ks = Object.keys(S); if (ks.length > 300) ks.sort((a, b) => S[a][1] - S[b][1]).slice(0, ks.length - 300).forEach((k) => delete S[k]);
+      this._set("sess", S); return t;
+    },
+    _live(a) { const s = a && a.token ? this._get("sess", {})[a.token] : null; return !!s && s[0] === a.uid; },
+    _endSess(f) { const S = this._get("sess", {}); let n = 0; Object.keys(S).forEach((t) => { if (f(S[t][0], t)) { delete S[t]; n++; } }); if (n) this._set("sess", S); },
+    _need(uid) { if (!this._me || this._me.uid !== uid || !this._live(this._me)) throw fail("auth", MSG.auth); },
 
     // ── 학생 ──
     async studentLogin(code, num, pin) {
@@ -159,7 +178,7 @@
       const now = this._now(), key = code + "-" + num, F = this._get("fail", {}), f = F[key] || { n: 0, until: 0, lock: 0 };
       if (f.until > now) { const s = Math.ceil((f.until - now) / 1000); throw fail("locked", MSG.locked(s), { wait: s }); }
       const c = this._cls()[code], rec = c && num <= c.size ? c.pins[num] : null;
-      if (rec && rec[1] === h53(rec[0] + ":" + pin)) { delete F[key]; this._set("fail", F); return (this._me = this._acct(code, c, num)); }
+      if (rec && rec[1] === h53(rec[0] + ":" + pin)) { delete F[key]; this._set("fail", F); const a = this._acct(code, c, num); return (this._me = { ...a, token: this._newSess(a.uid) }); }
       // 틀림: 코드가 없든 번호가 없든 비밀번호가 틀리든 똑같이 대답해요(무엇이 틀렸는지 알려 주지 않음)
       f.n++; f.t = now;
       if (f.n >= 20) f.lock = 86400; // 20번 연달아 틀리면 하루 잠금(4자리 비밀번호를 끝없이 찍어 보지 못하게). 선생님이 새로 만들면 풀림
@@ -174,10 +193,12 @@
     async resume(a) {
       const c = a && this._cls()[a.code];
       // 선생님이 이 번호의 기록을 지웠으면(세대 번호가 달라짐) 예전 로그인은 끝난 것으로(진짜 서버가 세션을 끊는 것과 같게)
-      if (!c || !(a.num >= 1 && a.num <= c.size) || (a.gen || 0) !== ((c.gen && c.gen[a.num]) || 0)) { this._me = null; throw fail("auth", MSG.auth); }
-      this._me = this._acct(a.code, c, a.num);
+      if (!c || !(a.num >= 1 && a.num <= c.size) || (a.gen || 0) !== ((c.gen && c.gen[a.num]) || 0) || !this._live(a)) { this._me = null; throw fail("auth", MSG.auth); }
+      this._me = { ...this._acct(a.code, c, a.num), token: a.token };
     },
-    async studentLogout() { this._me = null; },
+    // 다른 탭이 바꾼 세션을 이 탭도 따라 씀(서버에 묻지 않음). null 이면 이 탭의 세션 기억만 지움
+    adopt(a) { this._me = a && a.uid && a.token ? { ...a } : null; },
+    async studentLogout() { const m = this._me; this._me = null; if (m && m.token) this._endSess((u, t) => t === m.token); },
     async pull(uid) { await wait(80); this._need(uid); return { bundle: this._get("data." + uid, null), rev: this._get("rev." + uid, 0) }; },
     // base: 이 기기가 마지막으로 받은(올린) 판 번호. 서버의 것과 같을 때만 받고 +1. 다르면(없어도) stale 에 지금 서버 것을 실어 줌(아무것도 안 바꿈)
     async push(uid, b, base) {
@@ -299,8 +320,10 @@
       };
       let rows = Object.values(by).map(({ s, cs }) => {
         const g = Pd.map((p) => score(cs, p));
-        return { name: s.name, sido: s.sido || "", sgg: s.sgg || "", per: g[0].per, joined: g[0].joined, join: g[0].join, classes: g[0].classes, grow: growOf(g[0].per, g[1].per), me: !!my && s.id === my.id,
-          ...(cs.every((c) => c.demo) ? { demo: true } : cs.some((c) => c.demo) ? { demo: "mix" } : {}), _ok: g[0].ok, _p: { per: g[1].per, join: g[1].join, grow: growOf(g[1].per, g[2].per), ok: g[1].ok } };
+        // 성장은 앞 기간에도 학교가 순위에 들 만큼(5명부터) 함께했을 때만. 앞 기간에 가린 학교 점수가 성장률로 거꾸로 셈해지지 않게
+        const gw = (a, b) => (b.ok ? growOf(a.per, b.per) : null);
+        return { name: s.name, sido: s.sido || "", sgg: s.sgg || "", per: g[0].per, joined: g[0].joined, join: g[0].join, classes: g[0].classes, grow: gw(g[0], g[1]), me: !!my && s.id === my.id,
+          ...(cs.every((c) => c.demo) ? { demo: true } : cs.some((c) => c.demo) ? { demo: "mix" } : {}), _ok: g[0].ok, _p: { per: g[1].per, join: g[1].join, grow: gw(g[1], g[2]), ok: g[1].ok } };
       });
       const key = metric === "xp" ? "per" : metric;
       const rk = rank(rows, (r) => r[key], (r) => r._ok && r[key] != null), prk = rank(rows, (r) => r._p[key], (r) => r._p.ok && r._p[key] != null);
@@ -373,6 +396,7 @@
       const pin = newPin(); c.pins[num] = pinRec(pin); this._set("classes", all);
       const F = this._get("fail", {}); delete F[`${code}-${num}`]; this._set("fail", F);
       if (this._me && this._me.uid === `${code}-${num}`) this._me = null; // 그 번호로 들어와 있던 세션은 끊김
+      this._endSess((u) => u === `${code}-${num}`);
       return { pin };
     },
     async resetPins(code) {
@@ -381,6 +405,7 @@
       for (let i = 1; i <= c.size; i++) { pins[i] = newPin(); c.pins[i] = pinRec(pins[i]); delete F[`${code}-${i}`]; }
       this._set("classes", all); this._set("fail", F);
       if (this._me && this._me.code === code) this._me = null; // 이 학급으로 들어와 있던 세션은 끊김
+      this._endSess((u) => u.startsWith(code + "-"));
       return { pins };
     },
     // 한 번호의 기록을 모두 지우고 새 비밀번호를 줌(번호는 남음)
@@ -390,6 +415,7 @@
       const pin = newPin(), uid = `${code}-${num}`; c.pins[num] = pinRec(pin);
       c.gen = c.gen || {}; c.gen[num] = (c.gen[num] || 0) + 1; this._set("classes", all); // 세대 번호: 기기에 남은 옛 사본이 다시 올라오지 못하게
       if (this._me && this._me.uid === uid) this._me = null;
+      this._endSess((u) => u === uid);
       this._del("data." + uid); this._del("st." + uid); this._set("rev." + uid, this._get("rev." + uid, 0) + 1); // 판 번호는 이어서(옛 기기의 base 가 다시 맞지 않게)
       const F = this._get("fail", {}); delete F[uid]; this._set("fail", F);
       return { pin };
@@ -400,6 +426,7 @@
       for (let i = 1; i <= c.size; i++) { this._del(`data.${code}-${i}`); this._del(`rev.${code}-${i}`); this._del(`st.${code}-${i}`); delete F[`${code}-${i}`]; }
       delete all[code]; this._set("classes", all); this._set("fail", F);
       if (this._me && this._me.code === code) this._me = null;
+      this._endSess((u) => u.startsWith(code + "-"));
     },
   };
   window.MMK_ERR = { fail, MSG };
@@ -467,9 +494,8 @@
   }
   // a: 이 기기 사본, b: 서버 묶음. 둘 다 { 키: 값 }
   function merge(a, b) {
-    if (!isObj(b)) return isObj(a) ? a : {};
-    if (!isObj(a)) return b;
-    return eachKey(a, b, (x, y, k) => {
+    return eachKey(isObj(a) ? a : {}, isObj(b) ? b : {}, (x, y, k) => {
+      if (NOKEY.includes(k)) return undefined; // 내 기록 키가 아님(옛 화면이 받기 답을 그대로 써 둔 것)
       if (x === undefined || y === undefined) return local1(x, y);
       if (k === "prog") return mergeProg(x, y);
       if (k === "rec") return eachKey(x, y, (r, t) => (isObj(r) && isObj(t) ? { ...t, ...r, stars: big(r.stars, t.stars), plays: big(r.plays, t.plays), at: big(r.at, t.at) } : local1(r, t)));
@@ -501,84 +527,137 @@
   // 이 기기가 아는 서버 묶음의 판 번호(base). 없으면 null(올리면 stale 이 와서 합친 뒤 다시 올림)
   const baseOf = (uid) => { const v = ls.get(baseKey(uid)); return v != null && /^\d+$/.test(v) ? +v : null; };
   const setBase = (uid, n) => (Number.isInteger(n) && n >= 0 ? ls.set(baseKey(uid), String(n)) : ls.del(baseKey(uid)));
+  // 이 기기 사본을 지울 때는 base 도 함께 지워요. 지운(빈) 사본이 '맞는 base'로 올라가 서버 기록을 덮는 길이 없게(base 가 없으면 stale → 합치기)
+  const wipe = (uid) => { writeBundle(uid, {}); ls.del(baseKey(uid)); };
+  // 서버의 받기 답이 새 꼴 { bundle: {…} | null, rev: 0 이상 정수 } 인지. 아니면 서버 규칙이 아직 옛것(묶음을 그대로 주던 때)이라 'old'
+  function pulled(r) {
+    const ks = isObj(r) ? Object.keys(r).sort().join(",") : "";
+    if (ks !== "bundle,rev" || !Number.isInteger(r.rev) || r.rev < 0 || !(r.bundle === null || isObj(r.bundle))) throw fail("old", MSG.old);
+    return r;
+  }
+  // 세션 적기·지우기(저장소와 이 탭의 기억을 함께)
+  const saveAcct = (a) => { acct = a; a ? ls.set(P + "acct", JSON.stringify(a)) : ls.del(P + "acct"); acctRaw = ls.get(P + "acct"); };
+
+  // ── 여러 탭 ──
+  // 세션(mmk.acct)·내 기록 사본·base·dirty·q 는 같은 브라우저의 탭들이 함께 써요. 그런데 각 탭은 메모리의 세션만 믿었어요.
+  //   탭 A 에서 나갔다가 다시 들어오거나(새 토큰), 다른 학생이 들어오면 탭 B 는 옛 세션을 쥐고 있어요. 그 B 가 옛 토큰으로 올리다 auth 를 받아
+  //   함께 쓰는 사본을 지우고(base 는 남김), A 가 그 빈 사본에 한 판만 쌓아 '맞는 base'로 올려 서버 기록이 통째로 바뀌었어요.
+  // 그래서 함께 쓰는 것을 읽고 쓰고 지우고 올리기 전에는 저장소의 세션이 이 탭이 아는 것(글 그대로)과 같은지 봐요.
+  //   다르면 아무것도 지우거나 올리지 않고 저장소의 세션을 따라가요: 없으면 손님으로, 다른 학생이면 그 학생으로, 같은 학생의 새 토큰이면 그 토큰으로.
+  //   같으면 true, 따라갔으면 false. storage 사건(다른 탭이 바꾼 바로 그때)·탭이 다시 보일 때도 불러요. 사건이 오지 않아도 다음 읽기·쓰기에서 따라가요.
+  function follow() {
+    const raw = ls.get(P + "acct");
+    if (raw === acctRaw) return true;
+    const next = acctOf(raw);
+    clearTimeout(pushTimer); pushTimer = 0; // 앞 세션의 올리기 예약은 버림(못 올린 표시 dirty 는 그 계정에 남아 다음에 올라감)
+    acct = next; acctRaw = raw; readyP = Promise.resolve(); // 다른 탭이 이미 들어온 세션: 되살리기를 다시 하지 않음(끝났으면 다음 요청이 auth)
+    try { const B = be(); if (B.adopt) B.adopt(next); else if (next) B.resume(next).catch(() => {}); } catch (e) { console.warn(e); }
+    seen = Math.max(seen, +ls.get(P + "seen") || 0);
+    if (acct && ls.get(dirtyKey(acct.uid))) pushTimer = setTimeout(pushNow, 1500);
+    setTimeout(() => { changed("tab"); if (acct) drain(); }, 0); // 화면(이름·레벨·순위표)은 바뀐 세션으로 다시 그림
+    return false;
+  }
+  addEventListener("storage", (e) => { if (e.key == null || e.key === P + "acct") follow(); });
+
   // 세션이 끝남(서버가 auth 라고 함): 이 기기에서는 손님으로. 아직 못 올린 기록은 남겨 두고 다음에 들어올 때 올려요
-  function expire() {
-    if (!acct) return;
+  //   mine: auth 를 받은 요청을 보낼 때의 세션(acctRaw). 그사이 다른 탭이 세션을 바꿨으면 그 세션을 따라가고 아무것도 지우지 않아요
+  function expire(mine) {
+    if (!follow() || !acct || acctRaw !== mine) return;
     const uid = acct.uid; clearTimeout(pushTimer); pushTimer = 0;
-    acct = null; ls.del(P + "acct");
-    if (!ls.get(dirtyKey(uid))) writeBundle(uid, {});
+    saveAcct(null);
+    if (!ls.get(dirtyKey(uid))) wipe(uid);
     changed("expired");
   }
   // 저장해 둔 계정이 있으면 서버 세션을 되살림. 한 번만 함
   function ready() {
     return readyP || (readyP = (async () => {
-      if (!acct) return;
-      try { await be().resume(acct); } catch (e) { if (e && e.code === "auth") expire(); else console.warn("세션 되살리기 실패", e); }
+      follow(); if (!acct) return;
+      const mine = acctRaw;
+      try { await be().resume(acct); } catch (e) { if (e && e.code === "auth") expire(mine); else console.warn("세션 되살리기 실패", e); }
+      follow();
       if (acct && ls.get(dirtyKey(acct.uid))) onUserWrite();
       drain();
     })());
   }
   // 올리기: 내가 아는 판 번호(base)를 함께 보내요. 그사이 다른 기기가 올렸으면(stale) 서버 것과 합쳐 다시 올려요(많아야 3번)
+  //   기다린 뒤마다 세션이 그대로인지 봐요(still). 다른 탭이 다른 학생으로 바꿨으면 올리지도, base 를 적지도 않아요
   async function pushNow() {
     clearTimeout(pushTimer); pushTimer = 0;
+    if (!follow()) return false; // 다른 탭이 세션을 바꿈: 이 부름은 앞 세션 것이라 올리지 않아요(바뀐 세션에 못 올린 것이 있으면 follow 가 따로 예약)
     if (!acct) return true;
-    const uid = acct.uid;
+    const uid = acct.uid, still = () => { follow(); return !!acct && acct.uid === uid; };
+    let mine = acctRaw;
     try {
-      await ready(); if (!acct || acct.uid !== uid) return false;
+      await ready(); if (!still()) return false;
       for (let i = 0; i < 3; i++) {
-        const w = rev;
-        try { const r = await be().push(uid, bundle(uid), baseOf(uid)); setBase(uid, r && r.rev); if (w === rev) ls.del(dirtyKey(uid)); return true; }
+        const w = rev; mine = acctRaw;
+        let r;
+        try { r = await be().push(uid, bundle(uid), baseOf(uid)); }
         catch (e) {
-          if (!e || e.code !== "stale" || !acct || acct.uid !== uid) throw e;
+          if (!e || e.code !== "stale") throw e;
+          if (!still()) return false;
+          if (!Number.isInteger(e.rev) || e.rev < 0) throw fail("old", MSG.old);
           // 기다리지 않고 바로(같은 틱 안에서) 지금 사본을 읽어 합쳐 써요. 그사이 끝난 판이 사라지지 않게
           writeBundle(uid, safeMerge(bundle(uid), e.bundle)); setBase(uid, e.rev); changed("sync");
+          continue;
         }
+        // 대답에 새 판 번호가 없으면 서버가 아직 옛것: 올린 것으로 치지 않아요(못 올린 표시를 남겨 두고 다음에 다시)
+        if (!r || !Number.isInteger(r.rev) || r.rev < 1) throw fail("old", MSG.old);
+        if (!still()) return false;
+        setBase(uid, r.rev); if (w === rev) ls.del(dirtyKey(uid)); return true;
       }
       return false; // 세 번 모두 다른 기기에 밀림: 못 올린 표시(dirty)는 남겨 두고 다음에 다시
-    } catch (e) { if (e && e.code === "auth") expire(); else console.warn("기록 올리기 실패", e); return false; }
+    } catch (e) { if (e && e.code === "auth") expire(mine); else console.warn("기록 올리기 실패", e); return false; }
   }
   onUserWrite = () => { rev++; if (acct) ls.set(dirtyKey(acct.uid), "1"); clearTimeout(pushTimer); pushTimer = setTimeout(pushNow, 1500); };
   addEventListener("pagehide", () => { if (pushTimer) pushNow(); });
 
   // 판 올리기: 차례로 올리고, 서버에 닿지 못하면 남겨 뒀다가 다시(인터넷이 돌아오거나 30초~5분 뒤)
+  //   판은 그 판을 끝낸 때의 계정 줄(q.<uid>)에 있어요. 다른 탭이 세션을 바꾸면 지금 세션의 줄만 올리고, 앞 계정의 줄은 그 계정이 다시 들어올 때 올려요
   let draining = false, retryT = 0, retryMs = 30000;
   async function drain() {
+    follow();
     if (draining || !acct) return;
     draining = true; clearTimeout(retryT);
     try {
       await ready();
-      while (acct) {
-        const uid = acct.uid, q = parse(ls.get(qKey(uid)), []);
+      for (;;) {
+        follow(); if (!acct) break;
+        const uid = acct.uid, mine = acctRaw, q = parse(ls.get(qKey(uid)), []);
         if (!Array.isArray(q) || !q.length) { ls.del(qKey(uid)); break; }
         try { await be().submitPlay(uid, q[0]); retryMs = 30000; }
         catch (e) {
-          if (e && e.code === "auth") { expire(); break; }
+          if (e && e.code === "auth") { expire(mine); break; }
           if (!e || !e.code || e.code === "net") { retryT = setTimeout(drain, retryMs); retryMs = Math.min(retryMs * 2, 300000); break; }
           console.warn("판을 올리지 못해 버려요", e.code, q[0]); // invalid·limit·forbidden: 다시 올려도 같으니 버림
         }
         const q2 = parse(ls.get(qKey(uid)), []);
-        if (q2.length && q2[0].id === q[0].id) q2.shift();
-        q2.length ? ls.set(qKey(uid), JSON.stringify(q2)) : ls.del(qKey(uid));
+        if (Array.isArray(q2) && q2.length && q2[0] && q2[0].id === q[0].id) q2.shift();
+        Array.isArray(q2) && q2.length ? ls.set(qKey(uid), JSON.stringify(q2)) : ls.del(qKey(uid));
       }
     } finally { draining = false; }
   }
-  addEventListener("online", () => { retryMs = 30000; drain(); if (acct && ls.get(dirtyKey(acct.uid))) pushNow(); });
+  addEventListener("online", () => { retryMs = 30000; drain(); follow(); if (acct && ls.get(dirtyKey(acct.uid))) pushNow(); });
 
   // 오래 쓰지 않으면 저절로 나가기(함께 쓰는 기기에서 앞사람 계정이 남지 않게). js/config.js 의 idleLogoutMin(분), 0 이면 끔
-  //   '마지막으로 쓴 때'(seen)는 누르거나 칠 때마다 새로 적고 15초에 한 번 기기에 남겨요(mmk.seen: 페이지를 다시 열어도 이어서 셈).
+  //   '마지막으로 쓴 때'(seen)는 누르거나 칠 때마다 새로 적고 가끔 기기에 남겨요(mmk.seen: 페이지를 다시 열어도 이어서 셈).
   //   새로 적기 **전에** 오래 비웠는지부터 살펴요: 덮개를 닫아 잠들었던 기기를 다음 사람이 여는 순간의 첫 누름이 앞사람의 시간을 지우지 않게.
+  //   탭이 여럿이면 세션을 함께 쓰므로, 다른 탭에서 쓴 때(mmk.seen)도 셈해요. 한 탭에서 쓰고 있는데 오래 안 본 다른 탭이 나가기(모든 탭이 나감)를 하지 않게
   const idleMs = () => Math.max(0, +CFG().idleLogoutMin || 0) * 60000;
   let seen = (acct && +ls.get(P + "seen")) || Date.now(), seenSaved = 0, booted = false, moving = null, leaving = null;
-  const idleOver = () => !!(acct && idleMs() && Date.now() - seen >= idleMs());
-  const idleCheck = () => { if (booted && idleOver()) window.ACCOUNT.logout("idle"); }; // 다른 스크립트가 다 불리기 전(booted 전)에는 기다림
-  const touch = () => { if (idleOver()) return idleCheck(); seen = Date.now(); if (acct && seen - seenSaved > 15000) { seenSaved = seen; ls.set(P + "seen", String(seen)); } };
+  const lastSeen = () => Math.max(seen, +ls.get(P + "seen") || 0);
+  const idleOver = () => !!(acct && idleMs() && Date.now() - lastSeen() >= idleMs());
+  const idleCheck = () => { follow(); if (booted && idleOver()) window.ACCOUNT.logout("idle"); }; // 다른 스크립트가 다 불리기 전(booted 전)에는 기다림
+  const saveSeen = () => { seenSaved = seen; ls.set(P + "seen", String(seen)); };
+  // 기기에 남기는 간격: 15초(저절로 나가기가 아주 짧으면 그 4분의 1)
+  const touch = () => { follow(); if (idleOver()) return idleCheck(); seen = Date.now(); if (acct && seen - seenSaved > Math.min(15000, idleMs() / 4 || 15000)) saveSeen(); };
   ["pointerdown", "keydown"].forEach((t) => addEventListener(t, touch, { capture: true, passive: true }));
   setInterval(idleCheck, 20000);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) idleCheck(); }); // 잠들었다 깨어난 바로 그때
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) idleCheck(); }); // 잠들었다 깨어난 바로 그때. 다른 탭이 바꾼 세션도 이때 따라가요
   addEventListener("pageshow", idleCheck);
 
   window.ACCOUNT = {
-    get me() { return acct; },
+    get me() { follow(); return acct; },
     get backend() { return be(); },
     use(b) { backend = b; readyP = null; },
     on(f) { listeners.push(f); },
@@ -588,24 +667,34 @@
     guestBundle: () => bundle(null),
     // 로그인: 서버의 내 기록을 받아 이 기기에 둠. 이 기기에 아직 못 올린 내 기록이 남아 있으면 서버 것과 합쳐서 올림
     //   (예전에는 이 기기 것을 '더 새것'으로 보고 통째로 올려, 다른 기기에서 쌓은 새 기록을 지웠어요)
+    //   받기가 끝나기 전에는 이 기기에 아무것도 적지 않아요. 받기가 실패하면(서버가 아직 옛것이라 'old' 등) 사본·base·dirty·세션을 그대로 두고,
+    //   막 받은 서버 세션도 끊어 반쯤 들어온 채로 남지 않게 해요
     async login(code, num, pin) {
-      const a = await be().studentLogin(code, num, pin);
+      const B = be(), a = await B.studentLogin(code, num, pin);
+      let got;
+      try { got = pulled(await B.pull(a.uid)); }
+      catch (e) {
+        if (B.adopt) B.adopt(a); try { await B.studentLogout(); } catch {}
+        follow(); if (B.adopt) B.adopt(acct); // 이 탭이 쥐고 있던 세션(보통 손님)으로 되돌림
+        throw e;
+      }
       // 선생님이 이 번호의 기록을 지운 뒤라면(세대 번호가 달라짐) 이 기기에 남아 있던 옛 사본과 못 올린 판은 버려요(지운 기록이 되살아나지 않게)
       const genKey = P + "gen." + a.uid, gen = String(a.gen || 0);
-      if ((ls.get(genKey) || "0") !== gen) { ls.del(dirtyKey(a.uid)); ls.del(qKey(a.uid)); ls.del(baseKey(a.uid)); writeBundle(a.uid, {}); }
+      if ((ls.get(genKey) || "0") !== gen) { ls.del(dirtyKey(a.uid)); ls.del(qKey(a.uid)); wipe(a.uid); }
       ls.set(genKey, gen);
-      const got = await be().pull(a.uid), remote = got && isObj(got.bundle) ? got.bundle : null;
+      const remote = got.bundle;
       const keep = !!ls.get(dirtyKey(a.uid)) && userKeys(a.uid).length > 0; // 받은 뒤에 살펴요(기다리는 동안 바뀌었을 수 있어서)
-      acct = a; ls.set(P + "acct", JSON.stringify(a)); ls.set(P + "lastCode", JSON.stringify(a.code));
-      readyP = Promise.resolve(); seen = Date.now(); touch();
-      writeBundle(a.uid, keep ? safeMerge(bundle(a.uid), remote) : remote || {}); setBase(a.uid, got && got.rev);
+      clearTimeout(pushTimer); pushTimer = 0;
+      saveAcct(a); ls.set(P + "lastCode", JSON.stringify(a.code));
+      readyP = Promise.resolve(); seen = Date.now(); saveSeen(); // 다른 탭도 '방금 썼다'를 알게 바로 남겨요
+      writeBundle(a.uid, keep ? safeMerge(bundle(a.uid), remote) : remote || {}); setBase(a.uid, got.rev);
       if (keep) pushNow();
       changed("login"); drain();
       return { empty: !keep && (!remote || !Object.keys(remote).length) };
     },
     // 손님 기록을 내 계정으로 옮김. 단추를 연달아 눌러도 한 번만 돌고, 이미 비워진 손님 묶음으로 계정 사본을 덮어쓰지 않아요
     moveGuest() {
-      if (!acct) return Promise.resolve();
+      follow(); if (!acct) return Promise.resolve();
       return moving || (moving = (async () => {
         const g = bundle(null);
         if (!Object.keys(g).length) return;
@@ -613,26 +702,29 @@
       })().finally(() => (moving = null)));
     },
     // 나가기: 마지막 기록을 올리고, 이 기기에 남은 내 기록 사본은 지움(함께 쓰는 태블릿). 올리지 못했으면 남겨 뒀다가 다음에 올림
+    //   기다린 뒤마다 저장소의 세션이 그대로인지 봐요. 다른 탭이 그사이 나갔거나 다른 학생(또는 같은 학생의 새 토큰)으로 들어왔으면
+    //   그 세션을 따라가고 아무것도 끊거나 지우지 않아요(다른 학생의 세션·사본을 지우지 않게)
     logout(why) {
-      if (!acct) return Promise.resolve();
+      if (!follow() || !acct) return Promise.resolve(); // 다른 탭이 세션을 막 바꿨으면 그 세션은 내보내지 않아요(화면만 다시 그림)
       return leaving || (leaving = (async () => { // 나가는 중에 또 불려도(저절로 나가기 + 누름) 한 번만
         const uid = acct.uid;
         await Promise.race([drain(), wait(3000)]);
         const ok = await pushNow();
-        if (!acct || acct.uid !== uid) return; // 올리다가 세션이 끝나 이미 나감
+        if (!follow() || !acct || acct.uid !== uid) return; // 올리다가 세션이 끝나 이미 나갔거나 다른 탭이 세션을 바꿈
         try { await be().studentLogout(); } catch {}
-        acct = null; ls.del(P + "acct");
-        if (ok && !ls.get(dirtyKey(uid))) writeBundle(uid, {});
+        if (!follow()) return; // 끊는 동안 다른 탭이 다른 세션으로 들어옴: 그 세션은 그대로
+        saveAcct(null);
+        if (ok && !ls.get(dirtyKey(uid))) wipe(uid);
         changed(why === "idle" ? "idle" : "logout");
       })().finally(() => (leaving = null)));
     },
     flush: pushNow,
     bundle, merge, // 시험·선생님 화면용
-    // 한 판 올리기(순위표용). 손님이면 아무 일도 안 함
+    // 한 판 올리기(순위표용). 손님이면 아무 일도 안 함. 다른 탭이 세션을 바꿨으면 지금 저장소에 들어와 있는 계정으로
     submitPlay(play) {
-      if (!acct) return;
-      const q = parse(ls.get(qKey(acct.uid)), []); q.push(play);
-      ls.set(qKey(acct.uid), JSON.stringify(q.slice(-100)));
+      follow(); if (!acct) return;
+      const q = parse(ls.get(qKey(acct.uid)), []), list = Array.isArray(q) ? q : []; list.push(play);
+      ls.set(qKey(acct.uid), JSON.stringify(list.slice(-100)));
       drain();
     },
     drain, newId, labelOf,

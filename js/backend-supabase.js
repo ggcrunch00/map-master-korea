@@ -135,16 +135,29 @@
       async resume(a) {
         if (!a || !a.token) { me = null; throw fail("auth", MSG().auth); }
         me = a;
-        try { await rpc("mmk_resume", { token: a.token }); } catch (e) { if (e && e.code === "auth") me = null; throw e; }
+        // 기다리는 동안 다른 탭의 세션을 따라가(adopt) me 가 바뀌었으면 그것은 두어요
+        try { await rpc("mmk_resume", { token: a.token }); } catch (e) { if (e && e.code === "auth" && me === a) me = null; throw e; }
       },
+      // 다른 탭이 바꾼 세션(mmk.acct)을 이 탭도 따라 씀. 서버에 묻지 않아요(끝난 토큰이면 다음 요청이 auth). null 이면 이 탭의 세션 기억만 지움
+      adopt(a) { me = a && a.uid && a.token ? a : null; },
       async studentLogout() { const t = me && me.token; me = null; if (t) try { await rpc("mmk_logout", { token: t }); } catch {} },
       // 내려받기: { bundle, rev }(rev: 서버 묶음의 판 번호, 올릴 때마다 +1)
-      async pull(uid) { const r = await rpc("mmk_pull", { token: need(uid) }); return { bundle: r && r.bundle != null ? r.bundle : null, rev: r && Number.isInteger(r.rev) ? r.rev : 0 }; },
+      //   대답이 이 꼴이 아니면(자기 키가 bundle·rev 뿐이고, rev 는 0 이상의 정수, bundle 은 null 이나 객체) 서버 규칙이 아직 옛것이에요.
+      //   옛 서버는 묶음을 그대로(없으면 null) 줘서, 예전에는 그것을 '빈 묶음·판 번호 0'으로 읽어 이 기기 사본을 비우고 서버 기록까지 덮었어요 → 'old' 로 멈춤
+      async pull(uid) {
+        const r = await rpc("mmk_pull", { token: need(uid) }), ks = r && typeof r === "object" && !Array.isArray(r) ? Object.keys(r).sort().join(",") : "";
+        const okB = (b) => b === null || (!!b && typeof b === "object" && !Array.isArray(b));
+        if (ks !== "bundle,rev" || !Number.isInteger(r.rev) || r.rev < 0 || !okB(r.bundle)) throw fail("old", MSG().old);
+        return { bundle: r.bundle, rev: r.rev };
+      },
       // 올리기: base 는 이 기기가 마지막으로 받은(올린) 판 번호. 서버 것과 다르면 stale 오류에 지금 서버 것이 실려 와요
+      //   대답에 새 판 번호(1 이상의 정수 rev)가 없으면 옛 서버: 올린 것으로 치지 않아요('old')
       async push(uid, b, base) {
         const token = need(uid), bundle = b || {};
         if (JSON.stringify(bundle).length > 256 * 1024) throw fail("limit", "기록이 너무 커서 올리지 못했어요.");
-        return rpc("mmk_push", { token, bundle, base: Number.isInteger(base) ? base : null });
+        const r = await rpc("mmk_push", { token, bundle, base: Number.isInteger(base) ? base : null });
+        if (!r || !Number.isInteger(r.rev) || r.rev < 1) throw fail("old", MSG().old);
+        return { rev: r.rev };
       },
       async submitPlay(uid, play) { return rpc("mmk_play", { token: need(uid), play }); },
 

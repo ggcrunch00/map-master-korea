@@ -401,8 +401,9 @@ begin
          from cls k cross join per p left join ca on ca.code = k.code and ca.i = p.i group by k.school_id, p.i),
   s as (select school_id, i, joined, classes, joined >= 5 as ok,
                case when size > 0 then mmk.q1(xp, size) else 0 end as per, case when size > 0 then mmk.q3(joined, size) else 0 end as jn from sa),
-  t as (select s0.school_id, s0.per, s0.joined, s0.jn, s0.classes, s0.ok, mmk.grow(s0.per, s1.per) as grow,
-               s1.per as per1, s1.jn as jn1, s1.ok as ok1, mmk.grow(s1.per, s2.per) as grow1
+  -- 성장은 앞 기간에도 학교가 순위에 들 만큼(5명부터) 함께했을 때만. 앞 기간에 가린 학교 점수가 성장률로 거꾸로 셈해지지 않게(앞 순위의 성장도 같게)
+  t as (select s0.school_id, s0.per, s0.joined, s0.jn, s0.classes, s0.ok, case when s1.ok then mmk.grow(s0.per, s1.per) end as grow,
+               s1.per as per1, s1.jn as jn1, s1.ok as ok1, case when s2.ok then mmk.grow(s1.per, s2.per) end as grow1
         from s s0 join s s1 on s1.school_id = s0.school_id and s1.i = 1 join s s2 on s2.school_id = s0.school_id and s2.i = 2 where s0.i = 0),
   w as (select t.*, case v_metric when 'xp' then per when 'join' then jn else grow end as val, case v_metric when 'xp' then per1 when 'join' then jn1 else grow1 end as val1 from t),
   r as (select w.*, sc.name, sc.sido, sc.sgg,
