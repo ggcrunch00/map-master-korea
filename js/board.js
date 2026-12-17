@@ -104,7 +104,7 @@
     return `<section class="bd-goal${done ? " done" : ""}">
         <p class="eyebrow">${esc(r.cls.label)}${r.cls.school ? " · " + esc(r.cls.school.name) : ""}</p>
         <h3>${r.period.back ? `지난 ${u}` : `이번 ${u}`} 우리 반 목표</h3>
-        ${low ? `<p class="bd-goal-s bd-low">${icon("users-three")}<span><b>3명부터 함께하면 우리 반 점수가 보여요</b> · 지금 ${r.joined}명</span></p>
+        ${low ? `<p class="bd-goal-s bd-low">${icon("users-three")}<span><b>3명부터 함께하면 우리 반 점수가 보여요</b> <span class="bd-now">(지금 ${r.joined}명)</span></span></p>
         <p class="hint">한두 명의 점수가 드러나지 않게 가려 두었어요. 목표는 ${num(r.goal)} 경험치예요.</p>`
         : `<p class="bd-goal-n"><strong>${num(r.xp)}</strong><span>/ ${num(r.goal)} 경험치</span></p>
         <div class="bd-goalbar" role="progressbar" aria-label="우리 반 목표" aria-valuemin="0" aria-valuemax="${r.goal}" aria-valuenow="${Math.min(r.xp, r.goal)}"><i style="width:${p}%"></i></div>

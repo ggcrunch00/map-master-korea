@@ -214,7 +214,7 @@
         <p class="acct-h">학급 만들기</p>
         <div id="schMount"></div>
         <div class="acct-row">
-          <label class="field"><span class="label">학년 <small>비워도 돼요</small></span><input class="text-in" id="cGrade" maxlength="8" placeholder="예: 5, 5~6, 특수"></label>
+          <label class="field"><span class="label">학년 <small>비워도 돼요</small></span><input class="text-in" id="cGrade" maxlength="8" placeholder="예: 5" title="예: 5, 5~6, 특수"></label>
           <label class="field grow"><span class="label">학급 <small>쉼표로 여러 반을 한 번에</small></span><input class="text-in" id="cName" maxlength="120" placeholder="예: 3 · 1, 2, 3 · 가람, 누리" required></label>
         </div>
         <div class="acct-row">
