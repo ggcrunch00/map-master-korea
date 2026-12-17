@@ -148,6 +148,9 @@ end $$;
 -- ── 학생: 내 기록 묶음(화면 복원용) ──
 -- 묶음에는 판 번호(bundle_rev)가 붙어요. pull 은 { bundle, rev } 를 주고, push 는 화면이 아는 번호(base)가 지금 번호와 같을 때만 받고 +1.
 -- 다르면 stale 에 지금 서버 것({ bundle, rev })을 실어 돌려줘요(아무것도 안 바꿈). 화면이 둘을 합쳐 다시 올려요(js/account.js 의 merge).
+-- 번호가 맞아도 들어온 묶음의 경험치(prog.xp)가 저장된 것보다 작으면 똑같이 stale(server/CONTRACT.md '경험치가 줄어드는 올리기'). 경험치가 정당하게 줄어드는 길은 없어서
+--   (합치기는 큰 쪽, 기록 지우기는 묶음을 null 로), 화면 쪽에 아직 못 찾은 틈이 있어도 서버 기록이 줄지 않게 한 번 더 막아요.
+--   두 쪽 모두 0 이상 정수로 읽힐 때만 견줘요(mmk.jint). 빈 기록·이상한 꼴이면 예전처럼 받아요
 create or replace function mmk.pull(p_token text) returns jsonb language plpgsql volatile set search_path = '' as $$
 declare v_code text; v_num int;
 begin
@@ -172,7 +175,9 @@ begin
   end if;
   -- 한 문장으로 견주고 바꿔요: 둘이 같은 base 로 동시에 올려도 하나만 됨(뒤의 것은 줄 잠금을 기다렸다가 바뀐 번호를 보고 0줄)
   update mmk.students set bundle = p_bundle, bundle_at = mmk.now(), bundle_bytes = v_bytes, bundle_rev = bundle_rev + 1
-    where code = v_code and num = v_num and bundle_rev = p_base returning bundle_rev into v_rev;
+    where code = v_code and num = v_num and bundle_rev = p_base
+      and not coalesce(mmk.jint(p_bundle->'prog', 'xp', 0, 999999999999999) < mmk.jint(bundle->'prog', 'xp', 0, 999999999999999), false)
+    returning bundle_rev into v_rev;
   if v_rev is null then
     select jsonb_build_object('bundle', bundle, 'rev', bundle_rev) into v_cur from mmk.students where code = v_code and num = v_num;
     return mmk.err('stale', v_cur);

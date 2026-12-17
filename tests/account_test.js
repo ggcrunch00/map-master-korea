@@ -320,6 +320,145 @@ const OUT = process.argv[2] || require('fs').mkdtempSync(require('path').join(re
      ok(!a3 && !b3 && left === 0 && s3y.xp === 740 && has(s3y, ['ymark']), tag + ' ③: 모두 오래 안 쓰면 저절로 나가고(사본·base 지움) 서버 기록은 그대로');
      await ctx.close();
    } }
+ // ── 두 탭 고침(12-17): 같은 브라우저에 탭을 둘 열었을 때 기록이 지워지던 길 ──
+ //   ① 로그인은 사본·base·gen·seen 을 먼저 적고 세션(mmk.acct)은 맨 끝에(나가기는 세션 → base → 사본). 그 틈에 다른 탭이 끝낸 판이 서버를 줄이지 않음
+ //   ② 손님 기록 옮기기는 바꿔치지 않고 합침(같은 학생이 다른 탭에서 쌓은 기록이 남음)
+ //   ③ 옮기기 물음·내 기록 창의 나가기는 누르는 순간 띄울 때의 계정인지 다시 봄(다른 탭에서 바뀌었으면 아무것도 바꾸지 않음)
+ //   ④ 나가기의 올리기 답을 기다리는 동안 같은 학생의 다른 탭에서 끝난 판이 사본과 함께 지워지지 않음
+ //   ⑤ 거의 동시 로그인: 받기를 기다리는 동안 다른 탭이 세션을 바꿨으면 그것을 두고 'tab' 으로 멈춤 · 끝에 백엔드의 세션을 다시 맞춤
+ //   ⑥ 같은 탭에서 옛 토큰의 요청이 날아가 있는 동안 다시 들어오면, 옛 요청의 auth 가 새 세션을 지우지 않음
+ //   ⑦ 서버(흉내)는 판 번호가 맞아도 경험치가 줄어드는 올리기를 stale 로 돌려줌 → 화면은 합쳐 다시 올림(세 번 밀리면 못 올린 표시를 남기고 멈춤)
+ { const ctx = await b.newContext({ viewport: W < 500 ? { width: 390, height: 844 } : { width: 1280, height: 800 } });
+   const open = async (n, block) => { const d = await ctx.newPage(); await require('./_page')(d); d.on('pageerror', (e) => errs.push('고침 ' + n + ': ' + e.message)); d.on('console', (m) => m.type() === 'error' && errs.push('고침 ' + n + ': ' + m.text())); d.on('dialog', (x) => x.accept());
+     if (block) await d.addInitScript(() => addEventListener('storage', (e) => e.stopImmediatePropagation(), true)); // 이 탭에만 storage 사건이 오지 않게
+     await d.goto(URL); await d.waitForFunction(() => window.ACCOUNT && window.ME && document.body.dataset.screen, null, { timeout: 30000 }); await d.waitForTimeout(500); return d; };
+   const A = await open('A'), Bq = await open('B');
+   const K = await A.evaluate(async () => { const r = await ACCOUNT.backend.createClass({ school: null, grade: '5', name: '8', size: 4 }); return { code: r.cls.code, pins: r.pins }; });
+   const U = (n) => K.code + '-' + n, X1 = U(1), Y = U(2), X3 = U(3), X4 = U(4);
+   const login = (d, n) => d.evaluate(async ([c, n, pin]) => { try { return await ACCOUNT.login(c, n, pin); } catch (e) { return { err: e.code || String(e) }; } }, [K.code, n, K.pins[n]]);
+   const logout = (d) => d.evaluate(() => ACCOUNT.logout());
+   const seedSrv = (uid, xp, mark) => A.evaluate(([u, xp, m]) => { localStorage.setItem('mmk.mock.data.' + u, JSON.stringify({ prog: { v: 1, xp, plays: 9, ach: { [m]: 1 } }, rec: { [m]: { stars: 3, plays: 1, at: 1 } }, dex: [m] })); localStorage.setItem('mmk.mock.rev.' + u, '1'); }, [uid, xp, mark]);
+   const srvOf = (uid) => A.evaluate((u) => { const x = JSON.parse(localStorage.getItem('mmk.mock.data.' + u) || 'null'); return x && { xp: x.prog && x.prog.xp, ach: Object.keys((x.prog && x.prog.ach) || {}).sort(), dex: Array.isArray(x.dex) ? [...x.dex].sort() : null, rec: Object.keys(x.rec || {}).sort(), rev: +localStorage.getItem('mmk.mock.rev.' + u) }; }, uid);
+   const toasts = (d) => d.evaluate(() => [...document.querySelectorAll('.ach-toast')].map((t) => t.textContent.replace(/\s+/g, ' ').trim()).join(' | '));
+   // ①
+   await seedSrv(Y, 700, 'y1');
+   const order = await A.evaluate(async ([c, pin]) => {
+     const log = [], S = Storage.prototype, set = S.setItem, del = S.removeItem, mine = (k) => k.startsWith('mmk.') && !k.startsWith('mmk.mock.');
+     S.setItem = function (k, v) { if (mine(k)) log.push('+' + k); return set.call(this, k, v); };
+     S.removeItem = function (k) { if (mine(k)) log.push('-' + k); return del.call(this, k); };
+     try { await ACCOUNT.login(c, 2, pin); const i = log.length; await ACCOUNT.logout(); return { inn: log.slice(0, i), out: log.slice(i) }; } finally { S.setItem = set; S.removeItem = del; }
+   }, [K.code, K.pins[2]]);
+   const at = (a, k) => a.indexOf(k), lastAt = (a, k) => a.lastIndexOf(k);
+   console.log('고침 ① 적는 차례:', JSON.stringify(order));
+   ok(at(order.inn, '+mmk.acct') >= 0 && ['+mmk.u.' + Y + '.prog', '+mmk.base.' + Y, '+mmk.gen.' + Y, '+mmk.seen'].every((k) => at(order.inn, k) >= 0 && lastAt(order.inn, k) < at(order.inn, '+mmk.acct')), '고침 ①: 로그인은 사본·base·gen·seen 을 다 적은 뒤에 세션을 적음');
+   ok(at(order.out, '-mmk.acct') >= 0 && at(order.out, '-mmk.acct') < at(order.out, '-mmk.base.' + Y) && at(order.out, '-mmk.base.' + Y) < at(order.out, '-mmk.u.' + Y + '.prog'), '고침 ①: 나가기는 세션 → base → 사본 차례로 지움');
+   const lo1 = [];
+   for (let i = 0; i < 3; i++) { // B 는 'Y 로 바뀜'을 보는 바로 그때 한 판을 끝냄(그 판의 끝이 로그인 순간과 겹침)
+     await Bq.evaluate((y) => { window.__seen = null; if (window.__h) removeEventListener('storage', window.__h, true);
+       window.__h = (e) => { if (e.key === 'mmk.acct' && e.newValue && e.newValue.includes('"' + y + '"') && !window.__seen) { window.__seen = { base: localStorage.getItem('mmk.base.' + y), prog: !!localStorage.getItem('mmk.u.' + y + '.prog') }; const s = PROG.load(); s.xp += 40; s.plays += 1; store.set('prog', s); } };
+       addEventListener('storage', window.__h, true); }, Y);
+     await login(A, 2); await Bq.waitForTimeout(500); await Bq.evaluate(() => ACCOUNT.flush());
+     lo1.push({ seen: await Bq.evaluate(() => window.__seen), xp: (await srvOf(Y)).xp }); await logout(A);
+   }
+   await Bq.evaluate(() => removeEventListener('storage', window.__h, true));
+   console.log('고침 ① 로그인 순간에 끝난 판:', JSON.stringify(lo1));
+   ok(lo1.every((r, i) => r.seen && r.seen.base != null && r.seen.prog && r.xp === 700 + 40 * (i + 1)), '고침 ①: 세션이 바뀐 것을 본 탭에는 이미 사본·base 가 있고, 그 순간 끝난 판(+40)이 서버에 남음');
+   // ②
+   await A.evaluate(() => { const s = PROG.load(); s.xp = 77; s.plays = 1; s.ach = { gmark: 1 }; store.set('prog', s); store.set('dex', ['g1']); });
+   await A.evaluate(() => ME.openLogin('student')); await A.waitForTimeout(300);
+   await A.fill('#lCode', K.code); await A.fill('#lNum', '1'); await A.fill('#lPin', K.pins[1]); await A.click('#lGo'); await A.waitForTimeout(900);
+   const ask2 = !!(await A.$('#mvYes'));
+   await Bq.evaluate(() => { const s = PROG.load(); s.xp += 300; s.plays += 3; s.ach = { ...s.ach, bmark: 1 }; store.set('prog', s); store.set('rec', { find: { stars: 3, plays: 3, at: Date.now() } }); store.set('dex', ['x1', 'x2']); return ACCOUNT.flush(); });
+   if (ask2) await A.click('#mvYes'); await A.waitForTimeout(1200);
+   const s2 = await srvOf(X1), g2 = await A.evaluate(() => Object.keys(localStorage).filter((k) => /^mmk\.(prog|rec|dex)$/.test(k)).length);
+   console.log('고침 ② 옮기기:', JSON.stringify({ ask2, s2, guestLeft: g2 }));
+   ok(ask2 && s2 && s2.xp === 300 && s2.ach.includes('gmark') && s2.ach.includes('bmark') && JSON.stringify(s2.dex) === '["g1","x1","x2"]' && s2.rec.includes('find') && g2 === 0, '고침 ②: 손님 기록 옮기기는 합침(다른 탭에서 쌓은 별·도감·경험치가 남고 손님 기록도 더해짐)');
+   await logout(A);
+   // ③ storage 사건이 오지 않는 탭(Ab)에서 옮기기 물음이 떠 있는 동안 다른 탭이 Y 로 바꿈
+   const Ab = await open('Ab', true);
+   const guest = (d) => d.evaluate(() => (JSON.parse(localStorage.getItem('mmk.prog') || 'null') || {}).xp);
+   const ask3 = async () => { await Ab.evaluate(() => { const s = PROG.load(); s.xp = 77; s.ach = { gmark3: 1 }; store.set('prog', s); ME.openLogin('student'); }); await Ab.waitForTimeout(300);
+     await Ab.fill('#lCode', K.code); await Ab.fill('#lNum', '3'); await Ab.fill('#lPin', K.pins[3]); await Ab.click('#lGo'); await Ab.waitForTimeout(900); return !!(await Ab.$('#mvYes')); };
+   const r3 = {};
+   r3.ask = await ask3(); await logout(Bq); await login(Bq, 2); const y3 = await srvOf(Y);
+   if (r3.ask) await Ab.click('#mvYes'); await Ab.waitForTimeout(500);
+   r3.yes = { y: await srvOf(Y), guest: await guest(Ab), open: await Ab.evaluate(() => document.querySelector('#acctBox').open), toast: await toasts(Ab), acct: await Ab.evaluate(() => (JSON.parse(localStorage.getItem('mmk.acct')) || {}).uid) };
+   await logout(Bq); r3.ask2 = await ask3(); await login(Bq, 2);
+   if (r3.ask2) await Ab.click('#mvNo'); await Ab.waitForTimeout(500);
+   r3.no = { guest: await guest(Ab), open: await Ab.evaluate(() => document.querySelector('#acctBox').open), toast: await toasts(Ab) };
+   // 내 기록 창을 Y 로 띄운 뒤 다른 탭이 X3 으로 바꿈 → 그 창의 '나가기'는 X3 을 내보내지 않음
+   await Ab.waitForTimeout(3300); await Ab.evaluate(() => ME.openMe()); await Ab.waitForTimeout(300); await logout(Bq); await login(Bq, 3);
+   await Ab.click('#acctBtn'); await Ab.waitForTimeout(800);
+   r3.me = { acct: await Ab.evaluate(() => (JSON.parse(localStorage.getItem('mmk.acct')) || {}).uid), toast: await toasts(Ab) };
+   console.log('고침 ③ 띄울 때의 계정:', JSON.stringify({ y3, ...r3 }));
+   ok(r3.ask && JSON.stringify(r3.yes.y) === JSON.stringify(y3) && r3.yes.guest === 77 && !r3.yes.open && r3.yes.acct === Y && /다른 탭에서 로그인이 바뀌었어요/.test(r3.yes.toast), '고침 ③: 옮기기 물음을 띄운 뒤 다른 탭이 Y 로 바꾸면 「옮기기」는 Y 도 손님 기록도 바꾸지 않고 창을 닫고 알림');
+   ok(r3.ask2 && r3.no.guest === 77 && !r3.no.open && /다른 탭에서 로그인이 바뀌었어요/.test(r3.no.toast) && !/3번으로 들어왔어요|2번으로 들어왔어요/.test(r3.no.toast), '고침 ③: 「옮기지 않기」도 같은 규칙(들어왔다는 알림 대신 바뀌었다는 알림)');
+   ok(r3.me.acct === X3 && /다른 탭에서 로그인이 바뀌었어요/.test(r3.me.toast), '고침 ③: 내 기록 창을 띄운 뒤 다른 탭이 바꾼 학생을 그 창의 나가기가 내보내지 않음');
+   await logout(Bq); await Ab.close();
+   // ④
+   await seedSrv(X4, 900, 'x4');
+   await login(A, 4); await Bq.waitForTimeout(300);
+   await A.evaluate(async () => { const s = PROG.load(); s.xp += 10; s.plays += 1; store.set('prog', s); await ACCOUNT.flush(); const t = PROG.load(); t.xp += 5; store.set('prog', t); });
+   await A.evaluate(() => { const B = ACCOUNT.backend, real = B.push; B.push = async function (...x) { const r = await real.apply(this, x); B.push = real; await new Promise((res) => { window.__rel = res; setTimeout(res, 4000); }); return r; }; });
+   const lo4 = A.evaluate(() => ACCOUNT.logout()); await Bq.waitForTimeout(600); // A 의 올리기는 서버에 닿았고 답만 늦는 중
+   const bMe4 = await Bq.evaluate(() => { const s = PROG.load(); s.xp += 40; s.plays += 1; store.set('prog', s); return ACCOUNT.me && ACCOUNT.me.uid; });
+   await A.evaluate(() => window.__rel && window.__rel()); await lo4; await A.waitForTimeout(300);
+   const d4 = await A.evaluate((u) => ({ me: !!ACCOUNT.me, dirty: localStorage.getItem('mmk.dirty.' + u), copy: (JSON.parse(localStorage.getItem('mmk.u.' + u + '.prog') || 'null') || {}).xp }), X4);
+   await login(A, 4); await A.waitForTimeout(800);
+   const r4 = { bMe4, d4, xp: await A.evaluate(() => PROG.load().xp), srv: (await srvOf(X4)).xp };
+   console.log('고침 ④ 나가기 중 다른 탭의 판:', JSON.stringify(r4));
+   ok(bMe4 === X4 && !d4.me && d4.dirty === '1' && d4.copy === 955 && r4.xp === 955 && r4.srv === 955, '고침 ④: 나가기의 올리기 답을 기다리는 동안 다른 탭에서 끝난 판(+40)이 사본·못 올린 표시와 함께 남고 다음 로그인에 올라감');
+   await logout(A);
+   // ⑤ (가) A 가 받기를 기다리는 동안 B 가 Y 로 들어옴 → A 의 로그인은 'tab' 으로 멈추고 Y 를 그대로 둠(막 받은 X1 세션은 끊음)
+   // 받기 답이 늦게 오는 것처럼: 서버에 닿은 뒤(진짜 서버 백엔드도 보낼 때 세션을 쥐고 감) 답만 붙잡아 둠
+   const gatePull = (d) => d.evaluate(() => { const B = ACCOUNT.backend, real = B.pull; B.pull = async function (...x) { B.pull = real; const r = await real.apply(this, x); await new Promise((res) => (window.__relP = res)); return r; }; });
+   await gatePull(A); const la = login(A, 1); await A.waitForTimeout(400);
+   await login(Bq, 2); await A.evaluate(() => window.__relP()); const ra = await la; await A.waitForTimeout(300);
+   const r5a = { ra, ...(await A.evaluate((x) => ({ acct: (JSON.parse(localStorage.getItem('mmk.acct')) || {}).uid, me: ACCOUNT.me && ACCOUNT.me.uid, bme: ACCOUNT.backend._me && ACCOUNT.backend._me.uid, sessX: Object.values(JSON.parse(localStorage.getItem('mmk.mock.sess') || '{}')).filter((s) => s[0] === x).length }), X1)) };
+   await logout(Bq);
+   // (나) A 가 받기를 기다리는 동안 B 가 Y 로 들어왔다 나감(저장소의 세션은 처음과 같음). A 는 그사이 Y·손님을 따라감 → A 의 로그인 끝에 백엔드 세션을 X1 로 다시 맞춤
+   await gatePull(A); const lb = login(A, 1); await A.waitForTimeout(400);
+   await login(Bq, 2); await A.evaluate(() => ACCOUNT.me); await logout(Bq); await A.evaluate(() => ACCOUNT.me);
+   await A.evaluate(() => window.__relP()); const rb = await lb;
+   const r5b = { rb, ...(await A.evaluate(async () => { const s = PROG.load(); s.xp += 1; store.set('prog', s); const f = await ACCOUNT.flush(); return { f, me: ACCOUNT.me && ACCOUNT.me.uid, bme: ACCOUNT.backend._me && ACCOUNT.backend._me.uid }; })) };
+   console.log('고침 ⑤ 거의 동시 로그인:', JSON.stringify({ r5a, r5b }));
+   ok(r5a.ra.err === 'tab' && r5a.acct === Y && r5a.me === Y && r5a.bme === Y && r5a.sessX === 0, '고침 ⑤: 받기를 기다리는 동안 다른 탭이 들어온 세션을 덮어쓰지 않고 tab 으로 멈춤(막 받은 세션은 끊음)');
+   ok(!rb.err && r5b.f === true && r5b.me === X1 && r5b.bme === X1, '고침 ⑤: 로그인 끝에 백엔드의 세션을 다시 맞춰, 기다리는 동안 다른 탭을 따라갔어도 올리기가 됨');
+   // ⑥ 같은 탭: 옛 토큰의 올리기가 날아가 있는 동안 나갔다가 다시 들어옴 → 옛 요청의 auth 는 새 세션을 지우지 않음
+   //   (진짜 서버 백엔드는 보낼 때의 토큰을 쥐고 가므로 옛 요청은 auth 를 받아요. 흉내는 그 대답을 꾸며서)
+   const r6 = await A.evaluate(async ([c, pin]) => {
+     const B = ACCOUNT.backend, real = B.push; let rel = null, first = true;
+     B.push = async function (...x) { if (first) { first = false; await new Promise((r) => (rel = r)); throw window.MMK_ERR.fail('auth', 'x'); } return real.apply(this, x); };
+     const s = PROG.load(); s.xp += 2; store.set('prog', s);
+     const f = ACCOUNT.flush(); await new Promise((r) => setTimeout(r, 100));
+     await ACCOUNT.logout(); await ACCOUNT.login(c, 1, pin);
+     rel(); const fr = await f; await new Promise((r) => setTimeout(r, 300)); B.push = real;
+     const u = ACCOUNT.me && ACCOUNT.me.uid;
+     return { fr, me: u, acct: !!localStorage.getItem('mmk.acct'), copy: !!u && !!localStorage.getItem('mmk.u.' + u + '.prog'), push: await ACCOUNT.flush() };
+   }, [K.code, K.pins[1]]);
+   console.log('고침 ⑥ 옛 토큰의 auth:', JSON.stringify(r6));
+   ok(r6.fr === false && r6.me === X1 && r6.acct && r6.copy && r6.push === true, '고침 ⑥: 같은 탭에서 다시 들어온 뒤 옛 요청이 받은 auth 가 새 세션·사본을 지우지 않음');
+   // ⑦
+   const r7 = await A.evaluate(async (u) => {
+     const B = ACCOUNT.backend, real = B.push, { bundle, rev } = await B.pull(u), cur = bundle.prog.xp;
+     const t = async (b, base) => { try { return await B.push(u, b, base); } catch (e) { return { code: e.code, xp: e.bundle && e.bundle.prog && e.bundle.prog.xp, rev: e.rev }; } };
+     const direct = [await t({ ...bundle, prog: { ...bundle.prog, xp: cur - 1 } }, rev), await t(bundle, rev), await t({ ...bundle, prog: { ...bundle.prog, xp: '5' } }, rev + 1), await t(bundle, rev + 2)];
+     // 맞는 base 로 경험치가 줄어든 사본(아직 못 찾은 틈으로 생겼다고 치고)을 올림 → stale → 합쳐(큰 쪽) 다시 올림
+     localStorage.setItem('mmk.u.' + u + '.prog', JSON.stringify({ ...bundle.prog, xp: 40, ach: { ...bundle.prog.ach, low7: 1 } })); localStorage.setItem('mmk.dirty.' + u, '1'); localStorage.setItem('mmk.base.' + u, String(rev + 3));
+     const f = await ACCOUNT.flush(), after = JSON.parse(localStorage.getItem('mmk.mock.data.' + u));
+     const flow = { f, srv: after.prog.xp, low7: !!after.prog.ach.low7, dirty: localStorage.getItem('mmk.dirty.' + u), dev: PROG.load().xp };
+     // 올릴 때마다 서버 경험치가 더 커져 있으면(다른 기기가 계속 올리는 것처럼) 세 번 밀린 뒤 못 올린 표시를 남기고 멈춤
+     let calls = 0; B.push = async function (uid, b, base) { calls++; const d = JSON.parse(localStorage.getItem('mmk.mock.data.' + uid)); d.prog.xp = b.prog.xp + 100; localStorage.setItem('mmk.mock.data.' + uid, JSON.stringify(d)); return real.call(this, uid, b, base); };
+     const s = PROG.load(); s.plays += 1; store.set('prog', s); const f3 = await ACCOUNT.flush(); B.push = real;
+     const three = { f3, calls, dirty: localStorage.getItem('mmk.dirty.' + u), again: await ACCOUNT.flush(), dirty2: localStorage.getItem('mmk.dirty.' + u) };
+     return { cur, rev, direct, flow, three };
+   }, X1);
+   console.log('고침 ⑦ 경험치가 줄어드는 올리기:', JSON.stringify(r7));
+   const d7 = r7.direct;
+   ok(d7[0].code === 'stale' && d7[0].xp === r7.cur && d7[0].rev === r7.rev && d7[1].rev === r7.rev + 1 && d7[2].rev === r7.rev + 2 && d7[3].rev === r7.rev + 3, '고침 ⑦: 서버 흉내는 판 번호가 맞아도 경험치가 줄면 stale(같거나 크면·읽을 수 없으면 받음)');
+   ok(r7.flow.f === true && r7.flow.srv === r7.cur && r7.flow.low7 && !r7.flow.dirty && r7.flow.dev === r7.cur, '고침 ⑦: 경험치가 줄어든 사본을 맞는 base 로 올려도 서버는 줄지 않고 합쳐서 올라감');
+   ok(r7.three.f3 === false && r7.three.calls === 3 && r7.three.dirty === '1' && r7.three.again === true && !r7.three.dirty2, '고침 ⑦: 세 번 밀리면 못 올린 표시를 남기고 멈춤(다음에 올라감)');
+   await logout(A); await ctx.close(); }
  // ── 단계 올림 창: 레벨 5에 닿으면 축하 창이 뜨고(배지 그림·이름), Esc·단추로 닫히고, 닫은 뒤 결과 화면을 그대로 쓸 수 있는지 ──
  //   다른 시험은 tests/_page.js 가 이 창을 열리자마자 닫아요. 여기서만 그 손질 없이(새 쪽) 봐요
  { const c2 = await b.newContext({ viewport: W < 500 ? { width: 390, height: 844 } : { width: 1280, height: 800 }, deviceScaleFactor: 2 }); const p2 = await c2.newPage();

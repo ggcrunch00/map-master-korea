@@ -108,6 +108,8 @@
   }
   const pinRec = (pin) => { const salt = newId(8); return [salt, h53(salt + ":" + pin)]; };
 
+  // 묶음의 경험치(prog.xp): 0 이상 정수일 때만 값, 아니면 null(빈 기록·이상한 꼴). 서버의 mmk.jint(bundle->'prog', 'xp', …)와 같은 뜻
+  const xpIn = (b) => { const p = b && typeof b === "object" && !Array.isArray(b) ? b.prog : null, x = p && typeof p === "object" && !Array.isArray(p) ? p.xp : null; return Number.isInteger(x) && x >= 0 && x <= 999999999999999 ? x : null; };
   // 올린 판이 계약서 꼴인지(서버도 같은 것을 살펴요)
   const isInt = (x, lo, hi) => Number.isInteger(x) && x >= lo && x <= hi;
   const CODE_RE = /^[A-Za-z0-9_-]{1,12}$/;
@@ -135,6 +137,7 @@
     stale: "다른 기기에서 올린 기록이 있어요. 합쳐서 다시 올려요.", // 화면이 알아서 합치므로 아이에게 보일 일은 거의 없어요
     // 서버의 대답이 이 화면이 아는 꼴이 아님(서버 규칙을 아직 새것으로 올리지 않음). 화면만 먼저 올라간 사이에 생겨요(server/DEPLOY.md)
     old: "서버를 새로 맞추는 중이에요. 조금 뒤에 다시 들어와 주세요.",
+    tab: "다른 탭에서 로그인이 바뀌었어요. 확인하고 다시 해 봐요.", // 같은 브라우저의 다른 탭이 그사이 세션을 바꿈(서버가 주는 오류는 아님)
   };
   const DEMO_NAMES = ["도토리나무", "솜사탕구름", "종이배", "반딧불숲", "조약돌", "풍선껌", "딱따구리", "은하수길", "달고나", "해바라기씨", "무지개별", "구름다리", "파랑새숲", "꿈나무열매"];
   const DEMO_SIDO = ["서울특별시", "경기도", "부산광역시", "강원특별자치도", "충청남도", "경상북도", "제주특별자치도"];
@@ -205,8 +208,10 @@
       await wait(40); this._need(uid);
       const s = JSON.stringify(b || {});
       if (s.length > 256 * 1024) throw fail("limit", "기록이 너무 커서 올리지 못했어요.");
-      const cur = this._get("rev." + uid, 0);
-      if (base !== cur) throw fail("stale", MSG.stale, { bundle: this._get("data." + uid, null), rev: cur });
+      const cur = this._get("rev." + uid, 0), now = this._get("data." + uid, null);
+      // 판 번호가 맞아도 경험치가 줄어드는 묶음은 받지 않아요(stale 과 똑같이). 두 쪽 경험치를 0 이상 정수로 읽을 수 있을 때만 견줘요(server/CONTRACT.md '경험치가 줄어드는 올리기')
+      const xi = xpIn(b), xc = xpIn(now);
+      if (base !== cur || (xi != null && xc != null && xi < xc)) throw fail("stale", MSG.stale, { bundle: now, rev: cur });
       ls.set(P + "mock.data." + uid, s); this._set("rev." + uid, cur + 1);
       return { rev: cur + 1 };
     },
@@ -510,7 +515,8 @@
   const safeMerge = (a, b) => { try { return merge(a, b); } catch (e) { console.warn("기록 합치기 실패", e); return isObj(a) ? a : {}; } };
 
   // ── 계정 ──
-  let backend = null, pushTimer = 0, rev = 0, listeners = [], readyP = null; // rev: 이 기기에서 내 기록을 쓴 횟수(서버의 판 번호와는 다름)
+  let backend = null, pushTimer = 0, listeners = [], readyP = null;
+  let sentOk = null; // 마지막으로 서버에 닿았고 그때 저장소의 묶음과 같았던 것 { uid, s: 글 }. 나가기가 사본을 지우기 직전에 다시 견줘요
   function pick() {
     const c = CFG();
     if (c.backend === "supabase") {
@@ -528,7 +534,8 @@
   const baseOf = (uid) => { const v = ls.get(baseKey(uid)); return v != null && /^\d+$/.test(v) ? +v : null; };
   const setBase = (uid, n) => (Number.isInteger(n) && n >= 0 ? ls.set(baseKey(uid), String(n)) : ls.del(baseKey(uid)));
   // 이 기기 사본을 지울 때는 base 도 함께 지워요. 지운(빈) 사본이 '맞는 base'로 올라가 서버 기록을 덮는 길이 없게(base 가 없으면 stale → 합치기)
-  const wipe = (uid) => { writeBundle(uid, {}); ls.del(baseKey(uid)); };
+  //   base 를 먼저 지워요. 다른 탭은 저장소에 적힌 차례대로 보므로, '사본은 비었는데 base 는 남은' 때를 보지 않아요
+  const wipe = (uid) => { ls.del(baseKey(uid)); writeBundle(uid, {}); };
   // 서버의 받기 답이 새 꼴 { bundle: {…} | null, rev: 0 이상 정수 } 인지. 아니면 서버 규칙이 아직 옛것(묶음을 그대로 주던 때)이라 'old'
   function pulled(r) {
     const ks = isObj(r) ? Object.keys(r).sort().join(",") : "";
@@ -590,9 +597,10 @@
     try {
       await ready(); if (!still()) return false;
       for (let i = 0; i < 3; i++) {
-        const w = rev; mine = acctRaw;
+        mine = acctRaw;
+        const sent = bundle(uid), sentS = JSON.stringify(sent);
         let r;
-        try { r = await be().push(uid, bundle(uid), baseOf(uid)); }
+        try { r = await be().push(uid, sent, baseOf(uid)); }
         catch (e) {
           if (!e || e.code !== "stale") throw e;
           if (!still()) return false;
@@ -604,12 +612,14 @@
         // 대답에 새 판 번호가 없으면 서버가 아직 옛것: 올린 것으로 치지 않아요(못 올린 표시를 남겨 두고 다음에 다시)
         if (!r || !Number.isInteger(r.rev) || r.rev < 1) throw fail("old", MSG.old);
         if (!still()) return false;
-        setBase(uid, r.rev); if (w === rev) ls.del(dirtyKey(uid)); return true;
+        // 못 올린 표시는 '보낸 묶음 == 지금 저장소의 묶음'일 때만 지워요(사이에 기다림 없이 바로). 기다리는 동안 같은 학생의 다른 탭이 끝낸 판은
+        //   이 탭의 쓰기 횟수(rev)로는 보이지 않아서, 예전에는 그 판을 못 올린 채 표시를 지웠어요(나가기라면 사본까지 지움)
+        setBase(uid, r.rev); if (JSON.stringify(bundle(uid)) === sentS) { ls.del(dirtyKey(uid)); sentOk = { uid, s: sentS }; } return true;
       }
       return false; // 세 번 모두 다른 기기에 밀림: 못 올린 표시(dirty)는 남겨 두고 다음에 다시
     } catch (e) { if (e && e.code === "auth") expire(mine); else console.warn("기록 올리기 실패", e); return false; }
   }
-  onUserWrite = () => { rev++; if (acct) ls.set(dirtyKey(acct.uid), "1"); clearTimeout(pushTimer); pushTimer = setTimeout(pushNow, 1500); };
+  onUserWrite = () => { if (acct) ls.set(dirtyKey(acct.uid), "1"); clearTimeout(pushTimer); pushTimer = setTimeout(pushNow, 1500); };
   addEventListener("pagehide", () => { if (pushTimer) pushNow(); });
 
   // 판 올리기: 차례로 올리고, 서버에 닿지 못하면 남겨 뒀다가 다시(인터넷이 돌아오거나 30초~5분 뒤)
@@ -669,36 +679,48 @@
     //   (예전에는 이 기기 것을 '더 새것'으로 보고 통째로 올려, 다른 기기에서 쌓은 새 기록을 지웠어요)
     //   받기가 끝나기 전에는 이 기기에 아무것도 적지 않아요. 받기가 실패하면(서버가 아직 옛것이라 'old' 등) 사본·base·dirty·세션을 그대로 두고,
     //   막 받은 서버 세션도 끊어 반쯤 들어온 채로 남지 않게 해요
+    //   적는 차례: 사본(writeBundle)·base·gen·seen 을 먼저 적고 세션(mmk.acct)은 맨 끝에. 다른 탭은 저장소에 적힌 차례대로 보므로, 세션이 바뀐 것을 보는 때에는
+    //   이미 그 학생의 사본·base 가 있어요(예전에는 세션을 먼저 적어, 그 틈에 끝난 다른 탭의 판이 빈 사본에 쓰이고 뒤늦게 온 맞는 base 로 올라가 서버 기록을 줄였어요)
+    //   받기를 기다리는 동안 다른 탭이 저장소의 세션을 바꿨으면 그 세션을 그대로 두고(덮어쓰지 않음) 이 로그인은 'tab' 으로 멈춰요(막 받은 서버 세션은 끊음)
     async login(code, num, pin) {
-      const B = be(), a = await B.studentLogin(code, num, pin);
+      const B = be(), raw0 = ls.get(P + "acct"), a = await B.studentLogin(code, num, pin);
       let got;
-      try { got = pulled(await B.pull(a.uid)); }
-      catch (e) {
+      try {
+        got = pulled(await B.pull(a.uid));
+        if (ls.get(P + "acct") !== raw0) throw fail("tab", MSG.tab);
+      } catch (e) {
         if (B.adopt) B.adopt(a); try { await B.studentLogout(); } catch {}
-        follow(); if (B.adopt) B.adopt(acct); // 이 탭이 쥐고 있던 세션(보통 손님)으로 되돌림
+        follow(); if (B.adopt) B.adopt(acct); // 이 탭이 쥐고 있던 세션(보통 손님, 또는 다른 탭이 바꾼 세션)으로 되돌림
         throw e;
       }
       // 선생님이 이 번호의 기록을 지운 뒤라면(세대 번호가 달라짐) 이 기기에 남아 있던 옛 사본과 못 올린 판은 버려요(지운 기록이 되살아나지 않게)
       const genKey = P + "gen." + a.uid, gen = String(a.gen || 0);
       if ((ls.get(genKey) || "0") !== gen) { ls.del(dirtyKey(a.uid)); ls.del(qKey(a.uid)); wipe(a.uid); }
-      ls.set(genKey, gen);
       const remote = got.bundle;
       const keep = !!ls.get(dirtyKey(a.uid)) && userKeys(a.uid).length > 0; // 받은 뒤에 살펴요(기다리는 동안 바뀌었을 수 있어서)
       clearTimeout(pushTimer); pushTimer = 0;
-      saveAcct(a); ls.set(P + "lastCode", JSON.stringify(a.code));
-      readyP = Promise.resolve(); seen = Date.now(); saveSeen(); // 다른 탭도 '방금 썼다'를 알게 바로 남겨요
-      writeBundle(a.uid, keep ? safeMerge(bundle(a.uid), remote) : remote || {}); setBase(a.uid, got.rev);
+      // 여기부터 끝까지 기다림 없이 한 번에: 사본 → base → gen → seen → 세션
+      ls.del(baseKey(a.uid)); writeBundle(a.uid, keep ? safeMerge(bundle(a.uid), remote) : remote || {}); setBase(a.uid, got.rev);
+      ls.set(genKey, gen); ls.set(P + "lastCode", JSON.stringify(a.code));
+      seen = Date.now(); saveSeen(); // 다른 탭도 '방금 썼다'를 알게 바로 남겨요
+      saveAcct(a); readyP = Promise.resolve();
+      if (B.adopt) B.adopt(a); // 받기를 기다리는 동안 이 탭이 다른 탭의 세션을 따라갔다가(adopt) 돌아왔을 수 있어서, 백엔드의 세션을 다시 맞춰요
       if (keep) pushNow();
       changed("login"); drain();
-      return { empty: !keep && (!remote || !Object.keys(remote).length) };
+      return { empty: !keep && (!remote || !Object.keys(remote).length), uid: a.uid };
     },
     // 손님 기록을 내 계정으로 옮김. 단추를 연달아 눌러도 한 번만 돌고, 이미 비워진 손님 묶음으로 계정 사본을 덮어쓰지 않아요
-    moveGuest() {
-      follow(); if (!acct) return Promise.resolve();
+    //   uid: 옮기기 물음을 띄운 계정. 누르는 순간 세션이 그 계정이 아니면(다른 탭에서 바뀜) 아무것도 바꾸지 않고(손님 기록도 그대로) false
+    //   계정 사본을 손님 묶음으로 바꿔치지 않고 합쳐요(같은 학생이 다른 탭에서 그사이 쌓은 기록이 사라지지 않게).
+    //   계정 사본을 앞에 둬요: 합치기에서 앞쪽이 이기는 것(last·prog.tot·모르는 키)은 이미 그 계정에 있는 것을 지키고, 손님 기록은 더하기만 해요.
+    //   물음은 계정이 비었을 때만 뜨므로 보통은 계정 쪽에 없는 키라 손님 것이 그대로 들어가요
+    moveGuest(uid) {
+      follow(); if (!acct || (uid && acct.uid !== uid)) return Promise.resolve(false);
       return moving || (moving = (async () => {
-        const g = bundle(null);
-        if (!Object.keys(g).length) return;
-        writeBundle(acct.uid, g); writeBundle(null, {}); rev++; ls.set(dirtyKey(acct.uid), "1"); await pushNow(); changed("move");
+        const g = bundle(null), to = acct.uid;
+        if (!Object.keys(g).length) return true;
+        writeBundle(to, safeMerge(bundle(to), g)); writeBundle(null, {}); ls.set(dirtyKey(to), "1"); await pushNow(); changed("move");
+        return true;
       })().finally(() => (moving = null)));
     },
     // 나가기: 마지막 기록을 올리고, 이 기기에 남은 내 기록 사본은 지움(함께 쓰는 태블릿). 올리지 못했으면 남겨 뒀다가 다음에 올림
@@ -709,12 +731,16 @@
       return leaving || (leaving = (async () => { // 나가는 중에 또 불려도(저절로 나가기 + 누름) 한 번만
         const uid = acct.uid;
         await Promise.race([drain(), wait(3000)]);
+        sentOk = null;
         const ok = await pushNow();
         if (!follow() || !acct || acct.uid !== uid) return; // 올리다가 세션이 끝나 이미 나갔거나 다른 탭이 세션을 바꿈
         try { await be().studentLogout(); } catch {}
         if (!follow()) return; // 끊는 동안 다른 탭이 다른 세션으로 들어옴: 그 세션은 그대로
         saveAcct(null);
-        if (ok && !ls.get(dirtyKey(uid))) wipe(uid);
+        // 사본은 '서버에 닿은 묶음 == 지금 저장소의 묶음'일 때만 지워요(바로 앞에서 다시 견줌, 사이에 기다림 없음). 올리기 답을 기다리거나 세션을 끊는 동안
+        //   같은 학생의 다른 탭이 판을 끝냈으면 사본과 못 올린 표시를 남겨 두고 다음에 들어올 때 올려요
+        if (ok && !ls.get(dirtyKey(uid)) && sentOk && sentOk.uid === uid && JSON.stringify(bundle(uid)) === sentOk.s) wipe(uid);
+        else if (sentOk && sentOk.uid === uid && JSON.stringify(bundle(uid)) !== sentOk.s) ls.set(dirtyKey(uid), "1");
         changed(why === "idle" ? "idle" : "logout");
       })().finally(() => (leaving = null)));
     },

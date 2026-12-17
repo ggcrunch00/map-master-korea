@@ -214,6 +214,18 @@ const play = (o) => Object.assign({ id: "server-test-" + String(++seq).padStart(
     eq("같은 base 로 동시에 올리면 하나만 되고 뒤의 것은 stale(앞 것을 실어 줌)", [ja, jb, await pull(T)], [{ ok: { rev: r0 + 1 } }, { err: { code: "stale", bundle: { from: "a" }, rev: r0 + 1 } }, { bundle: { from: "a" }, rev: r0 + 1 }]);
     await push(T, { prog: { xp: 5 }, secret: 1 }, r0 + 1);
   } else ok("동시에 올리기 시험은 MMK_DB 가 있어야 해요(server/test/run.sh 가 넣어 줌)", false);
+  // 경험치가 줄어드는 올리기(server/CONTRACT.md): 판 번호가 맞아도 들어온 묶음의 경험치(prog.xp)가 저장된 것보다 작으면 stale 과 똑같이(아무것도 안 바꾸고 지금 서버 것을 실어 줌).
+  //   두 쪽 모두 0 이상 정수로 읽힐 때만 견주고, 읽을 수 없으면(빈 기록·이상한 꼴) 예전처럼 받아요
+  { const r = (await pull(T)).rev, XB = { prog: { xp: 900, plays: 3 }, dex: ["k"] };
+    eq("경험치가 늘거나 같으면 받음", [(await push(T, XB, r)).ok, (await push(T, XB, r + 1)).ok], [{ rev: r + 1 }, { rev: r + 2 }]);
+    const stX = { code: "stale", bundle: XB, rev: r + 2 };
+    eq("판 번호가 맞아도 경험치가 줄면 stale(지금 서버 것을 실어 줌), 아무것도 안 바뀜",
+      [(await push(T, { prog: { xp: 899, plays: 9 } }, r + 2)).err, (await push(T, { prog: { xp: 0 }, dex: ["k", "z"] }, r + 2)).err, await pull(T)], [stX, stX, { bundle: XB, rev: r + 2 }]);
+    eq("합친 것(경험치가 큰 쪽)은 다시 올리면 받음", (await push(T, { prog: { xp: 900, plays: 9 }, dex: ["k", "z"] }, r + 2)).ok, { rev: r + 3 });
+    eq("경험치를 0 이상 정수로 읽을 수 없으면 견주지 않고 받음(들어온 쪽·저장된 쪽)",
+      [(await push(T, { prog: { xp: "1" } }, r + 3)).ok, (await push(T, { prog: { xp: 3 } }, r + 4)).ok, (await push(T, { dex: [] }, r + 5)).ok, (await push(T, { prog: { xp: 2 } }, r + 6)).ok,
+       (await push(T, { prog: { xp: -1 } }, r + 7)).ok, (await push(T, { prog: { xp: 1.5 } }, r + 8)).ok, (await push(T, { prog: [1] }, r + 9)).ok, (await push(T, { prog: { xp: 5 }, secret: 1 }, r + 10)).ok],
+      [{ rev: r + 4 }, { rev: r + 5 }, { rev: r + 6 }, { rev: r + 7 }, { rev: r + 8 }, { rev: r + 9 }, { rev: r + 10 }, { rev: r + 11 }]); }
   // 판 번호가 생기기 전부터 있던 줄(묶음 있음·판 번호 0): 01_schema.sql 의 올려 두기 문장을 다시 돌리면 1 이 되고, base 0·없음으로는 덮어쓰지 못함(stale 로 합치기)
   //   (화면 파일이 SQL 보다 먼저 올라가 옛 서버의 받기 답을 '빈 묶음·0'으로 읽은 기기가, SQL 이 올라온 뒤 base 0 으로 올려 기록을 통째로 바꾼 적이 있어요)
   { const up = (fs.readFileSync(path.join(__dirname, "../sql/01_schema.sql"), "utf8").match(/^update mmk\.students set bundle_rev = 1 where bundle_rev = 0 and bundle is not null;$/m) || [])[0];

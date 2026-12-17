@@ -18,18 +18,31 @@
   const privacyLink = (pre = "") => (privacyUrl() ? `${pre}<a class="pv-link" href="${esc(privacyUrl())}" target="_blank" rel="noopener noreferrer">개인정보 처리방침${icon("caret-right")}</a>` : "");
   // 위에서 잠깐 내려오는 알림(도전과제 알림과 같은 모양)
   function note(title, sub, ic = "info") {
-    const t = document.createElement("div"); t.className = "ach-toast show"; t.setAttribute("role", "status");
+    const k = title + "\n" + (sub || ""); // 같은 알림이 떠 있으면 또 띄우지 않음(다른 탭에서 바뀐 것을 단추와 follow 가 함께 알릴 때)
+    if ([...document.querySelectorAll(".ach-toast")].some((x) => x.dataset.k === k)) return;
+    const t = document.createElement("div"); t.dataset.k = k; t.className = "ach-toast show"; t.setAttribute("role", "status");
     t.innerHTML = `<span class="ach-ic t1">${icon(ic)}</span><span><small>${esc(sub || "")}</small><b>${esc(title)}</b></span>`;
     document.body.appendChild(t); setTimeout(() => t.remove(), 3200);
   }
 
+  // 특정 계정을 보고 띄운 창·단추는 누르는 순간 세션이 여전히 그 계정인지 다시 봐요(uid: 띄울 때의 계정, 손님이면 null).
+  //   같은 브라우저의 다른 탭이 그사이 나가거나 다른 학생으로 들어왔으면(storage 사건이 안 와서 창이 그대로 남았어도) 그 단추의 일을 하지 않아요
+  const sameAcct = (uid) => { const m = ACCOUNT.me; return (m ? m.uid : null) === (uid || null); };
+  const tabMoved = () => { const m = ACCOUNT.me; note(m ? `${m.num}번으로 들어와 있어요` : "손님으로 바뀌었어요", "다른 탭에서 로그인이 바뀌었어요", m ? "user-circle" : "sign-out"); };
+
   // ── 내 기록 창 ──
   function openMe() {
-    const box = $("#meBox");
+    const box = $("#meBox"), shown = ACCOUNT.me ? ACCOUNT.me.uid : null; // 이 창이 보여 주는 계정
     $("#meBody").innerHTML = PROG.sheet() + (privacyLink() ? `<p class="me-note pv">${privacyLink()}</p>` : "");
-    $("#acctBtn").onclick = async () => {
+    // 누르기 시작할 때 보고 있던 계정을 단추에 적어 둬요. 누르는 사이(pointerdown → click) 다른 탭의 바뀐 세션으로 창이 다시 그려져도 그 계정으로 견줘요
+    const btn = $("#acctBtn");
+    btn.onpointerdown = () => { btn.dataset.for = shown || "-"; };
+    btn.onclick = async () => {
+      const want = btn.dataset.for ? (btn.dataset.for === "-" ? null : btn.dataset.for) : shown; delete btn.dataset.for;
+      if (!sameAcct(want)) { tabMoved(); openMe(); return; } // 창을 띄운 뒤 다른 탭에서 로그인이 바뀜: 다른 학생을 내보내지 않음
       if (ACCOUNT.me) {
         if (!confirm("나갈까요? 내 기록은 서버에 저장되고, 이 기기에서는 손님으로 바뀌어요.")) return;
+        if (!sameAcct(want)) { tabMoved(); openMe(); return; } // 묻는 동안 바뀜
         await ACCOUNT.logout(); openMe();
       } else { box.close(); openLogin(); }
     };
@@ -108,7 +121,7 @@
         const msg = $("#lMsg"); msg.className = "feedback"; msg.textContent = "확인하는 중이에요…"; $("#lGo").disabled = true;
         try {
           const r = await ACCOUNT.login(fixCode(code.value), +$("#lNum").value, $("#lPin").value.trim());
-          if (r.empty && ACCOUNT.guestHas()) return askMove();
+          if (r.empty && ACCOUNT.guestHas()) return askMove(r.uid);
           done();
         } catch (err) {
           let t = say(err, "들어가지 못했어요. 다시 해 봐요.");
@@ -120,14 +133,20 @@
     } else paintTeacher();
   }
   // 처음 들어온 계정이 비었고 이 기기에 손님 기록이 있으면: 옮길지 물음(태블릿을 함께 쓰면 남의 기록일 수 있어 고르게 함)
-  function askMove() {
+  //   uid: 이 물음을 띄운 계정(방금 들어온 계정). 누르는 순간 세션이 그 계정이 아니면 어느 단추든 아무것도 바꾸지 않고(손님 기록도 그대로) 창을 닫고 알려요
+  function askMove(uid) {
     const g = ACCOUNT.guestBundle(), xp = (g.prog && g.prog.xp) || 0, lv = PROG.levelOf(xp).lv;
     $("#acctBody").innerHTML = `<div class="acct-move">
       <p class="acct-h">이 기기에 손님으로 한 기록이 있어요</p>
       <p>Lv ${lv} · 경험치 ${xp}. <b>내가 한 기록일 때만</b> 내 계정으로 옮겨요. 옮기면 이 기기의 손님 기록은 비워져요.</p>
       <div class="row"><button class="go" id="mvYes">내 계정으로 옮기기</button><button class="ghost" id="mvNo">옮기지 않기</button></div></div>`;
-    $("#mvYes").onclick = async () => { $("#mvYes").disabled = $("#mvNo").disabled = true; await ACCOUNT.moveGuest(); done(); }; // 두 번 눌러도 한 번만
-    $("#mvNo").onclick = done;
+    $("#mvYes").onclick = async () => { // 두 번 눌러도 한 번만
+      if (!sameAcct(uid)) { $("#acctBox").close(); return tabMoved(); }
+      $("#mvYes").disabled = $("#mvNo").disabled = true;
+      if (!(await ACCOUNT.moveGuest(uid))) { $("#acctBox").close(); return tabMoved(); }
+      done();
+    };
+    $("#mvNo").onclick = () => { if (!sameAcct(uid)) { $("#acctBox").close(); return tabMoved(); } done(); };
   }
   function done() {
     $("#acctBox").close();
