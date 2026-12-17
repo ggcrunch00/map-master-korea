@@ -67,6 +67,8 @@ const play = (o) => Object.assign({ id: "server-test-" + String(++seq).padStart(
   eq("mmk 표는 모두 RLS 켜짐", await one("select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'mmk' and c.relkind = 'r' and not c.relrowsecurity"), 0);
   eq("mmk 스키마 사용 권한 없음", await one("select has_schema_privilege('anon', 'mmk', 'usage') or has_schema_privilege('authenticated', 'mmk', 'usage')"), false);
   eq("학생 함수는 anon 도 부를 수 있음", await one("select has_function_privilege('anon', 'public.mmk_login(text, integer, text)', 'execute')"), true);
+  eq("같은 이름의 바깥 문 함수는 하나씩(PostgREST 가 고를 수 있게. 예전 두 칸짜리 mmk_push 는 지움)", await one(`select count(*) from (select p.proname ${pub} group by p.proname having count(*) > 1) x`), 0);
+  eq("올리기는 판 번호(base)를 받음", await one("select count(*) from pg_proc where oid = 'public.mmk_push(text, jsonb, integer)'::regprocedure"), 1);
   eq("선생님 함수는 anon 이 못 부름", await one(`select count(*) ${pub} and p.proname not in ('mmk_login','mmk_resume','mmk_logout','mmk_pull','mmk_push','mmk_play','mmk_board') and has_function_privilege('anon', p.oid, 'execute')`), 0);
 
   // ── 나. 선생님·학급 ──
@@ -185,17 +187,36 @@ const play = (o) => Object.assign({ id: "server-test-" + String(++seq).padStart(
   const diff = want.map((w, i) => (w === sv[i] ? null : `${cases[i]} 화면 ${w} 서버 ${sv[i]}`)).filter(Boolean);
   ok(`판 경험치 4,000판이 화면과 서버에서 같음(다른 판 ${diff.length}개)`, diff.length === 0, diff.slice(0, 5)); checks += 3999;
 
-  // ── 마. 내 기록 묶음 ──
-  eq("올리고 받기", [E(await rpc("mmk_push", { token: T, bundle: { prog: { xp: 5 }, rec: { a: [1, "가"] }, secret: 1 } })), (await rpc("mmk_pull", { token: T })).ok], ["ok", { prog: { xp: 5 }, rec: { a: [1, "가"] }, secret: 1 }]);
-  eq("남의 토큰으로는 내 것이 안 보임", (await rpc("mmk_pull", { token: T2 })).ok, null);
-  eq("묶음이 객체가 아니면 거절", [E(await rpc("mmk_push", { token: T, bundle: [1] })), E(await rpc("mmk_push", { token: T, bundle: null })), E(await rpc("mmk_push", { token: T, bundle: "x" }))], ["invalid", "invalid", "invalid"]);
-  eq("256KB 넘는 묶음", (await rpc("mmk_push", { token: T, bundle: { big: "가".repeat(100000) } })).err, { code: "limit", msg: "기록이 너무 커서 올리지 못했어요." });
-  eq("거절된 묶음은 저장되지 않음", (await rpc("mmk_pull", { token: T })).ok.secret, 1);
-  await cfg("class_bundle_kb", 1); await rpc("mmk_push", { token: T2, bundle: { x: "a".repeat(600) } });
-  eq("학급 전체 묶음 크기 상한", [E(await rpc("mmk_push", { token: T, bundle: { x: "a".repeat(600) } })), E(await rpc("mmk_push", { token: T, bundle: { x: "a".repeat(200) } }))], ["limit", "ok"]);
-  await cfg("class_bundle_kb", 3072); await rpc("mmk_push", { token: T, bundle: { prog: { xp: 5 }, secret: 1 } });
+  // ── 마. 내 기록 묶음(판 번호 rev: 올릴 때마다 +1, 화면이 아는 번호 base 가 같을 때만 받음) ──
+  const push = (tok, bundle, base) => rpc("mmk_push", { token: tok, bundle, base });
+  const pull = async (tok) => (await rpc("mmk_pull", { token: tok })).ok;
+  const B1 = { prog: { xp: 5 }, rec: { a: [1, "가"] }, secret: 1 };
+  eq("처음 받기: 묶음 없음·판 번호 0", await pull(T), { bundle: null, rev: 0 });
+  eq("올리고 받기(판 번호 +1)", [(await push(T, B1, 0)).ok, await pull(T)], [{ rev: 1 }, { bundle: B1, rev: 1 }]);
+  eq("남의 토큰으로는 내 것이 안 보임", await pull(T2), { bundle: null, rev: 0 });
+  const st1 = { code: "stale", bundle: B1, rev: 1 };
+  eq("판 번호가 다르면(없어도) stale 에 지금 서버 것을 실어 줌", [(await push(T, { x: 1 }, 0)).err, (await push(T, { x: 1 }, 2)).err, (await push(T, { x: 1 }, null)).err], [st1, st1, st1]);
+  eq("stale 이면 아무것도 바꾸지 않음", [await pull(T), await one(`select bundle_rev from mmk.students where code = '${c}' and num = 1`)], [{ bundle: B1, rev: 1 }, 1]);
+  eq("묶음이 객체가 아니면 거절", [E(await push(T, [1], 1)), E(await push(T, null, 1)), E(await push(T, "x", 1))], ["invalid", "invalid", "invalid"]);
+  eq("256KB 넘는 묶음", (await push(T, { big: "가".repeat(100000) }, 1)).err, { code: "limit", msg: "기록이 너무 커서 올리지 못했어요." });
+  eq("거절된 묶음은 저장되지 않음", [(await pull(T)).bundle.secret, (await pull(T)).rev], [1, 1]);
+  await cfg("class_bundle_kb", 1); await push(T2, { x: "a".repeat(600) }, 0);
+  eq("학급 전체 묶음 크기 상한", [E(await push(T, { x: "a".repeat(600) }, 1)), (await push(T, { x: "a".repeat(200) }, 1)).ok], ["limit", { rev: 2 }]);
+  await cfg("class_bundle_kb", 3072); await push(T, { prog: { xp: 5 }, secret: 1 }, 2);
+  // 둘이 같은 base 로 동시에 올리면 하나만 됨: psql 두 개로 진짜 동시에(앞 것이 트랜잭션을 1초 쥐고 있는 동안 뒤 것이 들어옴)
+  if (process.env.MMK_DB) {
+    const { spawn } = require("child_process"), db = process.env.MMK_DB;
+    const psql = (q) => new Promise((res) => { const cmd = `psql -X -q -At -d ${db}`, ps = process.getuid && process.getuid() === 0 ? spawn("su", ["postgres", "-c", cmd], { cwd: "/tmp" }) : spawn("sh", ["-c", cmd]); let out = ""; ps.stdout.on("data", (d) => (out += d)); ps.stderr.on("data", (d) => (out += d)); ps.on("close", () => res(out.trim())); ps.stdin.end(q); });
+    const r0 = (await pull(T)).rev, now = `select set_config('mmk.test_now', '${NOW}', false) is null;`;
+    const [ra, rb] = await Promise.all([psql(`${now} begin; select mmk.push('${T}', '{"from":"a"}', ${r0}); select pg_sleep(1); commit;`),
+      new Promise((r) => setTimeout(r, 300)).then(() => psql(`${now} select mmk.push('${T}', '{"from":"b"}', ${r0});`))]);
+    const ja = JSON.parse(ra.split("\n").filter((l) => l.startsWith("{"))[0] || "null"), jb = JSON.parse(rb.split("\n").filter((l) => l.startsWith("{"))[0] || "null");
+    eq("같은 base 로 동시에 올리면 하나만 되고 뒤의 것은 stale(앞 것을 실어 줌)", [ja, jb, await pull(T)], [{ ok: { rev: r0 + 1 } }, { err: { code: "stale", bundle: { from: "a" }, rev: r0 + 1 } }, { bundle: { from: "a" }, rev: r0 + 1 }]);
+    await push(T, { prog: { xp: 5 }, secret: 1 }, r0 + 1);
+  } else ok("동시에 올리기 시험은 MMK_DB 가 있어야 해요(server/test/run.sh 가 넣어 줌)", false);
   await cfg("push_per_h", 2); await exec("delete from mmk.rate where k like 'push:%';");
-  eq("묶음 올리기 횟수", [E(await rpc("mmk_push", { token: T2, bundle: {} })), E(await rpc("mmk_push", { token: T2, bundle: {} })), E(await rpc("mmk_push", { token: T2, bundle: {} }))], ["ok", "ok", "limit"]);
+  const r2 = (await pull(T2)).rev;
+  eq("묶음 올리기 횟수", [E(await push(T2, {}, r2)), E(await push(T2, {}, r2 + 1)), E(await push(T2, {}, r2 + 2))], ["ok", "ok", "limit"]);
   await cfg("push_per_h", 240);
   await cfg("pull_per_h", 2); await exec("delete from mmk.rate where k like 'pull:%';");
   eq("묶음 받기 횟수", [E(await rpc("mmk_pull", { token: T2 })), E(await rpc("mmk_pull", { token: T2 })), E(await rpc("mmk_pull", { token: T2 }))], ["ok", "ok", "limit"]);
@@ -216,13 +237,15 @@ const play = (o) => Object.assign({ id: "server-test-" + String(++seq).padStart(
   eq("확인 전 선생님의 학급은 다른 학급 화면에 안 나옴", sA.rows.map((r) => r.label), ["5학년 1반", "5학년 2반"]);
   eq("참여가 3명 못 되는 남의 학급은 점수를 가림(사람 수만)", sA.rows[1], { label: "5학년 2반", size: 4, per: null, xp: null, joined: 1, join: null, acc: null, grow: null, rank: null, prevRank: null, low: true, me: false });
   const sV = (await rpc("mmk_board", { token: tV2, q: { view: "school" } })).ok.rows.find((r) => r.me);
-  eq("내 학급이면 참여가 적어도 내 점수는 보임(등수는 없음)", [sV.label, sV.per, sV.xp, sV.joined, sV.rank, sV.low], ["5학년 2반", 42.5, 170, 1, null, true]);
+  eq("학생이 볼 때는 참여가 3명 못 되는 내 학급 줄도 가림(우리 반 합 − 내가 보탠 것 = 짝의 점수가 되지 않게)", [sV.label, sV.per, sV.xp, sV.joined, sV.rank, sV.low], ["5학년 2반", null, null, 1, null, true]);
+  const tV = (await rpc("mmk_board", { token: null, q: { view: "school", code: V2.cls.code } }, t1)).ok.rows.find((r) => r.me);
+  eq("선생님이 자기 학급으로 보면 내 학급 줄은 그대로(등수는 없음)", [tV.label, tV.per, tV.xp, tV.joined, tV.rank, tV.low], ["5학년 2반", 42.5, 170, 1, null, true]);
   eq("확인 전 학급 쪽에서는 자기 학급 + 확인된 학급이 보임", (await rpc("mmk_board", { token: tU, q: { view: "school" } })).ok.rows.map((r) => [r.label, r.me]), [["5학년 1반", false], ["5학년 7반", true], ["5학년 2반", false], ["5학년 3반", false]]); // 3반은 같은 선생님(t2)의 다른 학급
   const all1 = await vA({ view: "schools" });
-  eq("학교 순위에는 확인된 선생님의 학급만(5명 못 되면 순위 밖, 점수 가림)", [all1.total, all1.rows, all1.mine && [all1.mine.name, all1.mine.joined, all1.mine.classes, all1.mine.per, all1.mine.rank]], [0, [], [S.name, 4, 2, null, null]]);
+  eq("학교 순위에는 확인된 선생님의 학급 중 3명부터 함께한 학급만(5명 못 되면 순위 밖, 점수 가림)", [all1.total, all1.rows, all1.mine && [all1.mine.name, all1.mine.joined, all1.mine.classes, all1.mine.per, all1.mine.rank]], [0, [], [S.name, 3, 1, null, null]]);
   await exec(`update mmk.teachers set verified = true where uid = (select teacher from mmk.classes where code = '${Uc.cls.code}');`);
   const all2 = await vA({ view: "schools" });
-  eq("운영자가 확인해 주면 들어옴", [all2.total, all2.rows.map((r) => [r.name, r.joined, r.classes, r.rank, r.me]), (await vA({ view: "school" })).rows.map((r) => r.label)], [1, [[S.name, 7, 3, 1, true]], ["5학년 1반", "5학년 7반", "5학년 2반", "5학년 3반"]]);
+  eq("운영자가 확인해 주면 들어옴", [all2.total, all2.rows.map((r) => [r.name, r.joined, r.classes, r.rank, r.me]), (await vA({ view: "school" })).rows.map((r) => r.label)], [1, [[S.name, 6, 2, 1, true]], ["5학년 1반", "5학년 7반", "5학년 2반", "5학년 3반"]]);
   // 운영자가 멈춰 둔 선생님: 확인된 도메인이어도 다시 저절로 확인되지 않고, 그 학급은 학교 순위에서 빠짐. 풀면 돌아옴
   await exec(`update mmk.teachers set hold = true, verified = false where uid = (select teacher from mmk.classes where code = '${A.cls.code}');`);
   const held = (await rpc("mmk_teacher", {}, t1)).ok, all3 = await vA({ view: "schools" });
@@ -241,12 +264,14 @@ const play = (o) => Object.assign({ id: "server-test-" + String(++seq).padStart(
   const rowsOf = (num) => one(`select jsonb_build_array((select count(*) from mmk.plays where code = '${c}' and num = ${num}), (select count(*) from mmk.days where code = '${c}' and num = ${num}), (select count(*) from mmk.reps where code = '${c}' and num = ${num}), (select count(*) from mmk.tried where code = '${c}' and num = ${num}), (select count(*) from mmk.sessions where code = '${c}' and num = ${num}))`);
   const r1b = await rowsOf(1), r2b = await rowsOf(2), g0 = (await login(c, 1, A.pins[1])).ok.gen, xpB = (await rpc("mmk_board", { token: null, q: { view: "class", code: c } }, t1)).ok.xp;
   ok("지우기 전: 1번에 판·모음·세션이 있고 세대 번호는 0", r1b.every((n) => n > 0) && g0 === 0 && xpB > 0, [r1b, g0, xpB]);
+  const revB = await one(`select bundle_rev from mmk.students where code = '${c}' and num = 1`);
   const T1x = (await login(c, 1, A.pins[1])).ok.token, cl = (await rpc("mmk_student_clear", { code: c, num: 1 }, t1)).ok;
   eq("기록 지우기: 판·날짜별 모음·횟수·첫 도전·세션이 모두 사라지고 2번은 그대로", [await rowsOf(1), await rowsOf(2)], [[0, 0, 0, 0, 0], r2b]);
   eq("기록 지우기: 묶음·맞힌 곳·마지막 날도 비우고 세대 번호 +1", await one(`select jsonb_build_array(bundle, bundle_bytes, last_day, kg, ku, wg, wu, gen) from mmk.students where code = '${c}' and num = 1`), [null, 0, null, [], [], [], [], 1]);
   const a1n = await login(c, 1, cl.pin);
-  eq("기록 지우기: 옛 토큰은 끝, 옛 비밀번호도 끝, 새 비밀번호로 들어오면 세대 번호 1", [E(await rpc("mmk_pull", { token: T1x })), E(await rpc("mmk_push", { token: T1x, bundle: { prog: { xp: 999 } } })), E(await rpc("mmk_play", { token: T1x, play: play({ game: "old" }) })), cl.pin === A.pins[1] ? "bad" : E(await login(c, 1, A.pins[1])), /^\d{4}$/.test(cl.pin), a1n.ok && a1n.ok.gen, (await rpc("mmk_pull", { token: a1n.ok.token })).ok],
-    ["auth", "auth", "auth", "bad", true, 1, null]);
+  eq("기록 지우기: 옛 토큰은 끝, 옛 비밀번호도 끝, 새 비밀번호로 들어오면 세대 번호 1·판 번호는 이어서 +1", [E(await rpc("mmk_pull", { token: T1x })), E(await rpc("mmk_push", { token: T1x, bundle: { prog: { xp: 999 } }, base: revB })), E(await rpc("mmk_play", { token: T1x, play: play({ game: "old" }) })), cl.pin === A.pins[1] ? "bad" : E(await login(c, 1, A.pins[1])), /^\d{4}$/.test(cl.pin), a1n.ok && a1n.ok.gen, (await rpc("mmk_pull", { token: a1n.ok.token })).ok],
+    ["auth", "auth", "auth", "bad", true, 1, { bundle: null, rev: revB + 1 }]);
+  eq("기록 지우기 뒤: 옛 기기가 아는 판 번호로는 못 올림(stale)", [(await rpc("mmk_push", { token: a1n.ok.token, bundle: { prog: { xp: 999 } }, base: revB })).err, E(await rpc("mmk_push", { token: a1n.ok.token, bundle: {}, base: revB + 1 }))], [{ code: "stale", bundle: null, rev: revB + 1 }, "ok"]);
   const xpA = (await rpc("mmk_board", { token: null, q: { view: "class", code: c } }, t1)).ok;
   ok("기록 지우기: 학급 순위표에서 그 번호가 보탠 숫자가 빠짐", xpA.xp < xpB && xpA.joined === 2, [xpB, xpA.xp, xpA.joined]);
   eq("기록 지우기: 학급 기록에서도 빈 번호로", (await rpc("mmk_roster", { code: c }, t1)).ok[0], { num: 1, prog: null, last: null, locked: false });

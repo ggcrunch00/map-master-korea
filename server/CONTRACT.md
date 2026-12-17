@@ -23,6 +23,7 @@
 | `limit` | 너무 자주·너무 많이(학급 수, 요청 횟수, 묶음 크기) | `wait`: 초(있을 때만) |
 | `invalid` | 값의 꼴이 틀림 | |
 | `net` | 서버에 닿지 못함 | |
+| `stale` | 기록 묶음을 올리는데 내가 아는 판 번호(base)가 서버의 것과 다름(그사이 다른 기기가 올림) | `bundle`·`rev`: 지금 서버의 묶음과 판 번호 |
 
 ## 자료 꼴
 
@@ -66,8 +67,9 @@ Play    = { id: "k3f9…",             // 화면이 만든 판 id(16자 이상 �
 studentLogin(code, num, pin)  → Acct
 resume(acct)                  → void     // 페이지를 다시 열었을 때 저장해 둔 Acct 로 세션을 되살림(시험용은 아무 일도 안 함)
 studentLogout()               → void     // 세션 끊기(서버의 토큰을 지움). 실패해도 화면은 나감
-pull(uid)                     → bundle | null      // 내 기록 묶음 { 키: 값 }
-push(uid, bundle)             → void                // 통째로 올림. 최대 256KB(넘으면 limit)
+pull(uid)                     → { bundle: {…} | null, rev: n }   // 내 기록 묶음 { 키: 값 } 과 그 판 번호(0부터, 올릴 때마다 +1)
+push(uid, bundle, base)       → { rev }             // 통째로 올림. 최대 256KB(넘으면 limit). base = 내가 마지막으로 받은(올린) rev
+                                                    //   서버의 rev 와 같을 때만 받고 rev+1. 다르면(base 가 없어도) stale 에 { bundle, rev }(지금 서버 것)를 실어 줌. 아무것도 바꾸지 않음
 submitPlay(uid, play)         → { xp, day } | null  // 한 판 올리기. xp 는 서버가 다시 셈한 '판 경험치'
 ```
 
@@ -79,6 +81,13 @@ submitPlay(uid, play)         → { xp, day } | null  // 한 판 올리기. xp �
   - 실제 서버는 여기에 더해 같은 인터넷 주소(IP)에서 10분 동안 100번 넘게 틀리면 그 주소를 잠깐 쉬게 해요(`limit` + `wait`). 자세한 것은 server/SECURITY.md.
 - 세션: 실제 서버는 `token`(무작위 256비트)을 돌려주고 서버에는 해시만 둬요. `exp` 가 지나면 `auth`. 학생용 함수는 모두 이 토큰이 있어야 돼요.
 - `push` 의 묶음은 화면이 쓰는 저장 값 그대로라 **서버는 믿지 않아요**(개인 화면 복원용). 순위표는 `submitPlay` 로 올라온 판만으로 셈해요.
+- **판 번호(rev)와 두 기기.** 한 학생이 기기 두 대를 쓰면, 앞 기기에 남은 옛 사본(나가기를 안 누르고 떠나 저절로 나가기로 올라가는 것, 못 올린 채 다시 로그인한 것)이
+  서버의 새 기록을 통째로 덮어쓸 수 있었어요. 그래서 `push` 는 화면이 아는 번호(`base`)가 서버 번호와 같을 때만 받아요.
+  - 실제 서버는 `update … set bundle_rev = bundle_rev + 1 … where … and bundle_rev = base` 한 문장으로 견주고 바꿔요. 둘이 같은 `base` 로 동시에 올려도 하나만 되고, 다른 하나는 `stale`.
+  - `stale` 을 받으면 화면(`js/account.js` 의 `pushNow`)이 지금 사본과 서버 묶음을 **합친 뒤**(`ACCOUNT.merge`) `base = rev` 로 다시 올려요(많아야 3번). 로그인할 때 못 올린 사본이 있으면 받은 묶음과 합쳐서 올려요.
+  - 합치기는 '늘기만 하는' 규칙이라(경험치·판 수는 큰 쪽, 날짜별 횟수는 키마다 큰 쪽, 도전과제·도감·맞힌 곳은 합집합, 최고 기록은 좋은 쪽) 몇 번을 합쳐도 같고, 올린 것이 서버에 닿았는데 답만 못 받았어도 숫자가 부풀지 않아요.
+  - **한계**: 두 기기에서 **따로** 쌓인 경험치·판 수는 더하지 않고 큰 쪽으로 맞춰요(작은 쪽에서 쌓은 만큼은 내 기록 창에서 빠짐). 순위표는 판으로 따로 세서 상관없어요.
+  - `clearStudent` 는 rev 도 +1(옛 기기가 아는 번호가 다시 맞지 않게), `deleteClass` 는 학생과 함께 지워요.
   실제 서버는 한 학급 학생들의 묶음을 모두 더한 크기도 3MB 를 넘지 못하게 해요(`limit`).
   실제 서버는 올리기는 한 학생이 한 시간에 240번, 내려받기(`pull`)는 120번까지만 받아요(넘으면 `limit` + `wait`). 화면은 보통 한 시간에 몇 번만 써요.
 - `g`·`u` 의 코드: 실제 서버는 지도 자료에 **진짜 있는 코드만** '함께 찾은 곳'에 모아요(server/sql/05_codes.sql). 시험용은 꼴만 살펴요.
@@ -121,12 +130,18 @@ board(q) → BoardResult
 - **성장(grow)** = 이번 기간 per ÷ 바로 앞 기간 per − 1. 앞 기간 per 가 30 미만이면 `null`.
 - **협동 목표(goal)** = 주간 `size × 300`, 월간 `size × 1200` (센 경험치의 합과 견줌).
 - **함께 찾은 곳(found)** = 학급 학생들이 맞힌 곳의 합집합 크기(전 기간): `{ korea: { g, u }, world: { g, u } }`.
-- **순위에 드는 조건**: 학급은 joined ≥ 3, 학교는 순위표에 넣은(board) 학급들의 joined 합 ≥ 5. 못 미치면 `rank: null`.
-- **한두 명의 점수가 드러나지 않게 가리기**: 조건에 못 미친 줄은 점수를 주지 않아요.
-  - 우리 학교(school): joined < 3 인 **남의 학급** 줄은 `low: true` 이고 `per`·`xp`·`join`·`acc`·`grow`·`rank`·`prevRank` 가 모두 `null`(함께한 사람 수 `joined` 만).
-    내 학급 줄은 참여가 적어도 내 점수가 보여요(등수만 없음).
-  - 학교 순위(schools): 순위 밖 학교는 `rows` 에 없고, `mine`(우리 학교)으로만 보이는데 이때 `per`·`join`·`grow`·`rank`·`prevRank` 가 `null`.
-- **학교 점수** = 그 학교의 board 학급 중 **기간에 참여가 있는 학급**(joined ≥ 1)의 센 경험치 합 ÷ 그 학급들의 정원 합.
+- **순위에 드는 조건**: 학급은 joined ≥ 3, 학교는 순위표에 넣은(board) 학급 가운데 joined ≥ 3 인 학급들의 joined 합 ≥ 5. 못 미치면 `rank: null`.
+- **한두 명의 점수가 드러나지 않게 가리기** — 원칙: 함께한 사람(joined)이 3명 못 되는 학급의 점수는 **학생에게 보여 주지도, 다른 숫자에 섞지도 않아요**.
+  (예전에는 학교 점수에 그런 학급이 섞여 '학교 점수 × 정원 합 − 보이는 학급들의 경험치'로, 우리 반이 두 명이면 '우리 반 합 − 내가 보탠 것'으로 한 사람의 점수가 나왔어요.)
+  - 학교 순위(schools): 학교 점수·정원 합·`joined`·`join`·`classes` 를 모두 joined ≥ 3 인 board 학급만으로 셈해요. 앞 기간(`prevRank`·`grow`)도 같아요.
+    순위 밖 학교는 `rows` 에 없고, `mine`(우리 학교)으로만 보이는데 이때 `per`·`join`·`grow`·`rank`·`prevRank` 가 `null`.
+  - 우리 학교(school): joined < 3 인 학급 줄은 `low: true` 이고 `per`·`xp`·`join`·`acc`·`grow`·`rank`·`prevRank` 가 모두 `null`(함께한 사람 수 `joined`·정원 `size` 만).
+    학생이 볼 때는 **내 학급 줄도** 그래요. 선생님이 볼 때(`q.code`)만 내 학급 줄을 그대로 줘요(`low: true`, 등수만 없음).
+    `grow` 는 앞 기간에도 joined ≥ 3 일 때만 내요(아니면 `null`. 앞 기간 한두 명의 점수가 성장률로 드러나지 않게).
+  - 우리 반(class): 학생이 볼 때 joined < 3 이면 `low: true` 를 붙이고 `xp`·`per`·`acc` 는 `null`. `prev` 는 앞 기간 joined < 3 이면 `{ xp: null, per: null, joined }`.
+    `mine`·`joined`·`goal`·`days`·`found` 는 그대로. 선생님이 볼 때는 가리지 않아요(`low` 없음).
+  - `streak`(연달아 목표를 이룬 기간): 누가 보든, 그 기간의 센 경험치 합 ≥ `goal` 이고 joined ≥ 3 인 기간만 이룬 것으로 셈해요(한두 명 학급의 합이 목표를 넘었는지가 새지 않게).
+- **학교 점수** = 그 학교의 board 학급 중 **기간에 3명부터 함께한 학급**(joined ≥ 3)의 센 경험치 합 ÷ 그 학급들의 정원 합.
 - **학교 순위(schools)에 나오는 학교**: 공공데이터 목록에 있는 학교(`custom` 아님)이고, 실제 서버에서는 확인된 선생님(verified)의 학급만 셈. `scope: "sido"` 는 보는 사람 학교와 같은 시도.
 - 등수: 지표가 큰 순서, 같은 값은 같은 등수(1, 2, 2, 4). `prevRank` 는 바로 앞 기간에 같은 지표로 매긴 등수(그때 순위에 못 들었으면 null).
 - **반올림**: `per` 는 소수 첫째 자리까지, `join`·`acc`·`grow` 는 소수 셋째 자리까지(0.667). 0.5 는 올림. 등수는 **돌려주는(반올림한) 값**으로 매겨요(보이는 값이 같으면 같은 등수).
@@ -144,8 +159,9 @@ Period = { kind: "week", from: "2026-12-14", to: "2026-12-20", left: 6, back: 0 
 
 // view: "class" — 우리 반 현황(순위 아님)
 { view: "class", period: Period, cls: { label, size, school: { id, name } | null, board },
-  xp, per, goal, joined, acc, days,           // days: 기간 중 학급에 판이 있었던 날 수
-  prev: { xp, per, joined } | null,           // 바로 앞 기간
+  xp, per, goal, joined, acc, days,           // days: 기간 중 학급에 판이 있었던 날 수. 학생이 볼 때 joined < 3 이면 xp·per·acc 는 null 이고 low: true
+  low?: true,
+  prev: { xp, per, joined } | null,           // 바로 앞 기간(학생이 볼 때 그때 joined < 3 이면 xp·per 는 null)
   streak,                                     // 연달아 목표를 이룬 기간 수(이번 기간이 아직 못 이뤘으면 지난 기간까지)
   found: { korea: { g, u }, world: { g, u } },
   mine: { xp } | null }                       // 내가 보탠 센 경험치(등수 없음). 선생님이 볼 때는 null
@@ -164,7 +180,7 @@ Period = { kind: "week", from: "2026-12-14", to: "2026-12-20", left: 6, back: 0 
   total }                                     // 순위에 든 학교 수
 ```
 `schools` 의 `metric` 은 `xp`·`join`·`grow` 만(`acc` 는 학교 단위로 안 냄).
-- `schools` 줄의 값: `classes` = 그 학교의 board 학급 중 기간에 참여가 있는(joined ≥ 1) 학급 수, `joined` = 그 학급들의 joined 합,
+- `schools` 줄의 값: `classes` = 그 학교의 board 학급 중 기간에 3명부터 함께한(joined ≥ 3) 학급 수, `joined` = 그 학급들의 joined 합,
   `join` = joined 합 ÷ 그 학급들의 정원 합, `per` = 학교 점수, `grow` = per ÷ 앞 기간의 학교 점수 − 1(앞 기간 점수가 30 미만이면 null).
 - `scope: "sido"` 인데 보는 사람의 학교가 없거나(손님·학교를 고르지 않은 학급) 직접 쓴 학교면 `all` 로 바꿔 돌려줘요(결과의 `scope: "all"`, `sido: null`).
 - `metric` 이 `xp` 일 때는 `per` 로 등수를 매겨요.

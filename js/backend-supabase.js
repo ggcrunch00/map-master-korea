@@ -26,12 +26,14 @@
 
     let me = null; // 지금 들어와 있는 학생(Acct, token 포함)
 
-    // 서버 함수가 돌려준 오류 { code, left?, wait?, msg? } → 화면에 그대로 보일 문장을 붙인 Error
+    // 서버 함수가 돌려준 오류 { code, left?, wait?, msg?, bundle?, rev? } → 화면에 그대로 보일 문장을 붙인 Error
+    //   stale(올리기의 판 번호가 다름)은 지금 서버의 묶음·판 번호(bundle·rev)를 함께 실어요. 화면이 그것과 합쳐 다시 올려요
     function errOf(e) {
       const M = MSG(), code = M[e.code] ? e.code : "invalid";
       const text = e.msg || (code === "locked" ? M.locked(e.wait || 300)
         : code === "limit" && e.wait ? `너무 여러 번 했어요. ${Math.max(1, Math.ceil(e.wait / 60))}분쯤 뒤에 다시 해 봐요.` : M[code]);
       const x = {}; if (e.left != null) x.left = e.left; if (e.wait != null) x.wait = e.wait;
+      if (code === "stale") { x.bundle = e.bundle == null ? null : e.bundle; x.rev = e.rev; }
       return fail(code, text, x);
     }
     async function http(path, body, bearer) {
@@ -136,11 +138,13 @@
         try { await rpc("mmk_resume", { token: a.token }); } catch (e) { if (e && e.code === "auth") me = null; throw e; }
       },
       async studentLogout() { const t = me && me.token; me = null; if (t) try { await rpc("mmk_logout", { token: t }); } catch {} },
-      async pull(uid) { return rpc("mmk_pull", { token: need(uid) }); },
-      async push(uid, b) {
+      // 내려받기: { bundle, rev }(rev: 서버 묶음의 판 번호, 올릴 때마다 +1)
+      async pull(uid) { const r = await rpc("mmk_pull", { token: need(uid) }); return { bundle: r && r.bundle != null ? r.bundle : null, rev: r && Number.isInteger(r.rev) ? r.rev : 0 }; },
+      // 올리기: base 는 이 기기가 마지막으로 받은(올린) 판 번호. 서버 것과 다르면 stale 오류에 지금 서버 것이 실려 와요
+      async push(uid, b, base) {
         const token = need(uid), bundle = b || {};
         if (JSON.stringify(bundle).length > 256 * 1024) throw fail("limit", "기록이 너무 커서 올리지 못했어요.");
-        await rpc("mmk_push", { token, bundle });
+        return rpc("mmk_push", { token, bundle, base: Number.isInteger(base) ? base : null });
       },
       async submitPlay(uid, play) { return rpc("mmk_play", { token: need(uid), play }); },
 

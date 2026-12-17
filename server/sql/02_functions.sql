@@ -146,16 +146,19 @@ begin
 end $$;
 
 -- ── 학생: 내 기록 묶음(화면 복원용) ──
+-- 묶음에는 판 번호(bundle_rev)가 붙어요. pull 은 { bundle, rev } 를 주고, push 는 화면이 아는 번호(base)가 지금 번호와 같을 때만 받고 +1.
+-- 다르면 stale 에 지금 서버 것({ bundle, rev })을 실어 돌려줘요(아무것도 안 바꿈). 화면이 둘을 합쳐 다시 올려요(js/account.js 의 merge).
 create or replace function mmk.pull(p_token text) returns jsonb language plpgsql volatile set search_path = '' as $$
 declare v_code text; v_num int;
 begin
   select s.code, s.num into v_code, v_num from mmk.sess(p_token) s;
   if v_code is null then return mmk.err('auth'); end if;
   if mmk.hit('pull:' || v_code || '-' || v_num, 3600, mmk.cfg('pull_per_h')) then return mmk.err('limit'); end if;
-  return mmk.ok((select bundle from mmk.students where code = v_code and num = v_num));
+  return mmk.ok((select jsonb_build_object('bundle', bundle, 'rev', bundle_rev) from mmk.students where code = v_code and num = v_num));
 end $$;
-create or replace function mmk.push(p_token text, p_bundle jsonb) returns jsonb language plpgsql volatile set search_path = '' as $$
-declare v_code text; v_num int; v_bytes int;
+drop function if exists mmk.push(text, jsonb); -- 예전 두 칸짜리(판 번호 없음)
+create or replace function mmk.push(p_token text, p_bundle jsonb, p_base int) returns jsonb language plpgsql volatile set search_path = '' as $$
+declare v_code text; v_num int; v_bytes int; v_rev int; v_cur jsonb;
 begin
   select s.code, s.num into v_code, v_num from mmk.sess(p_token) s;
   if v_code is null then return mmk.err('auth'); end if;
@@ -167,8 +170,14 @@ begin
   if v_bytes + (select coalesce(sum(bundle_bytes), 0) from mmk.students where code = v_code and num <> v_num) > mmk.cfg('class_bundle_kb')::bigint * 1024 then
     return mmk.err('limit', jsonb_build_object('msg', '기록이 너무 커서 올리지 못했어요.'));
   end if;
-  update mmk.students set bundle = p_bundle, bundle_at = mmk.now(), bundle_bytes = v_bytes where code = v_code and num = v_num;
-  return mmk.ok(null);
+  -- 한 문장으로 견주고 바꿔요: 둘이 같은 base 로 동시에 올려도 하나만 됨(뒤의 것은 줄 잠금을 기다렸다가 바뀐 번호를 보고 0줄)
+  update mmk.students set bundle = p_bundle, bundle_at = mmk.now(), bundle_bytes = v_bytes, bundle_rev = bundle_rev + 1
+    where code = v_code and num = v_num and bundle_rev = p_base returning bundle_rev into v_rev;
+  if v_rev is null then
+    select jsonb_build_object('bundle', bundle, 'rev', bundle_rev) into v_cur from mmk.students where code = v_code and num = v_num;
+    return mmk.err('stale', v_cur);
+  end if;
+  return mmk.ok(jsonb_build_object('rev', v_rev));
 end $$;
 
 -- ── 학생: 판 올리기 ──
@@ -291,20 +300,23 @@ create or replace function mmk.agg(p_code text, p_a date, p_b date, out xp int, 
          (select count(distinct d.day) from mmk.days d where d.code = p_code and d.day >= p_a and d.day < p_b and d.n > 0)::int
   from s $$;
 
--- 우리 반 현황
+-- 우리 반 현황. p_num: 보는 학생의 번호(선생님이 볼 때는 null)
+--   학생이 볼 때 함께한 사람이 3명 못 되면 점수(xp·per·acc)를 가리고 low 를 붙여요(우리 반 합 − 내가 보탠 것 = 짝의 점수가 되지 않게). 앞 기간도 같게.
 create or replace function mmk.board_class(c mmk.classes, p_kind text, p_back int, p_num int) returns jsonb language plpgsql stable set search_path = '' as $$
 declare
   p0 record; p1 record; pi record; cur record; prev record; x record;
   v_goal int := c.size * (case when p_kind = 'month' then 1200 else 300 end);
-  v_made date := (c.created_at at time zone 'Asia/Seoul')::date; v_streak int := 0; v_mine jsonb := null; v_found jsonb;
+  v_made date := (c.created_at at time zone 'Asia/Seoul')::date; v_streak int := 0; v_mine jsonb := null; v_found jsonb; v_low boolean;
 begin
   select * into p0 from mmk.period(p_kind, p_back); select * into p1 from mmk.period(p_kind, p_back + 1);
   select * into cur from mmk.agg(c.code, p0.a, p0.b); select * into prev from mmk.agg(c.code, p1.a, p1.b);
+  v_low := p_num is not null and cur.joined < 3;
+  -- 목표를 이룬 기간: 경험치 합 ≥ 목표이고 함께한 사람이 3명부터(누가 보든. 한두 명의 합이 목표를 넘었는지가 새지 않게)
   for i in p_back .. p_back + 59 loop
     select * into pi from mmk.period(p_kind, i);
     exit when pi.b <= v_made;
     if i = p_back then x := cur; else select * into x from mmk.agg(c.code, pi.a, pi.b); end if;
-    if x.xp >= v_goal then v_streak := v_streak + 1; elsif i > p_back then exit; end if;
+    if x.xp >= v_goal and x.joined >= 3 then v_streak := v_streak + 1; elsif i > p_back then exit; end if;
   end loop;
   select jsonb_build_object(
       'korea', jsonb_build_object('g', (select count(distinct v) from mmk.students s, unnest(s.kg) v where s.code = c.code), 'u', (select count(distinct v) from mmk.students s, unnest(s.ku) v where s.code = c.code)),
@@ -315,16 +327,20 @@ begin
   end if;
   return jsonb_build_object('view', 'class', 'period', mmk.period_json(p_kind, p_back),
     'cls', jsonb_build_object('label', mmk.label(c.grade, c.name), 'size', c.size, 'school', mmk.school_json(c, false), 'board', c.board),
-    'xp', cur.xp, 'per', mmk.q1(cur.xp, c.size), 'goal', v_goal, 'joined', cur.joined,
-    'acc', case when cur.qn >= 100 then mmk.q3(cur.first, cur.qn) end, 'days', cur.days,
-    'prev', case when p1.b <= v_made then null else jsonb_build_object('xp', prev.xp, 'per', mmk.q1(prev.xp, c.size), 'joined', prev.joined) end,
-    'streak', v_streak, 'found', v_found, 'mine', v_mine);
+    'xp', case when not v_low then cur.xp end, 'per', case when not v_low then mmk.q1(cur.xp, c.size) end, 'goal', v_goal, 'joined', cur.joined,
+    'acc', case when not v_low and cur.qn >= 100 then mmk.q3(cur.first, cur.qn) end, 'days', cur.days,
+    'prev', case when p1.b <= v_made then null
+                 when p_num is not null and prev.joined < 3 then jsonb_build_object('xp', null, 'per', null, 'joined', prev.joined)
+                 else jsonb_build_object('xp', prev.xp, 'per', mmk.q1(prev.xp, c.size), 'joined', prev.joined) end,
+    'streak', v_streak, 'found', v_found, 'mine', v_mine) || case when v_low then '{"low":true}'::jsonb else '{}'::jsonb end;
 end $$;
 
 -- 우리 학교 안 학급 순위.
 --   같은 학교의 '순위표에 넣은' 학급 가운데 (확인된 선생님의 학급) 또는 (나와 같은 선생님의 학급)만 보여요.
 --   확인되지 않은 사람이 남의 학교 이름으로 학급을 만들어 그 학교 아이들 화면에 끼어드는 일을 막으려는 거예요.
-create or replace function mmk.board_school(c mmk.classes, p_kind text, p_back int, p_metric text) returns jsonb language plpgsql stable set search_path = '' as $$
+--   p_teacher: 선생님이 자기 학급으로 볼 때(내 학급 줄은 참여가 적어도 그대로). 학생이 볼 때는 내 학급 줄도 가려요.
+drop function if exists mmk.board_school(mmk.classes, text, int, text); -- 예전 꼴(p_teacher 없음)
+create or replace function mmk.board_school(c mmk.classes, p_kind text, p_back int, p_metric text, p_teacher boolean) returns jsonb language plpgsql stable set search_path = '' as $$
 declare
   p0 record; p1 record; p2 record; v_metric text := case when p_metric in ('xp', 'join', 'acc', 'grow') then p_metric else 'xp' end;
   v_solo boolean := c.school_id is null or not c.board; v_rows jsonb;
@@ -335,23 +351,25 @@ begin
     where k.code = c.code
        or (not v_solo and k.school_id = c.school_id and k.board
            and (k.teacher = c.teacher or exists (select 1 from mmk.teachers t where t.uid = k.teacher and t.verified)))),
-  a as (select k.code, mmk.label(k.grade, k.name) as label, k.size, g0.xp, g0.joined, g0.first, g0.qn, g1.xp as xp1, g1.joined as joined1, g1.first as first1, g1.qn as qn1, g2.xp as xp2
+  a as (select k.code, mmk.label(k.grade, k.name) as label, k.size, g0.xp, g0.joined, g0.first, g0.qn, g1.xp as xp1, g1.joined as joined1, g1.first as first1, g1.qn as qn1, g2.xp as xp2, g2.joined as joined2
         from list k, mmk.agg(k.code, p0.a, p0.b) g0, mmk.agg(k.code, p1.a, p1.b) g1, mmk.agg(k.code, p2.a, p2.b) g2),
   m as (select a.*, mmk.q1(xp, size) as per, mmk.q3(joined, size) as jn, case when qn >= 100 then mmk.q3(first, qn) end as acc,
                mmk.q1(xp1, size) as per1, mmk.q3(joined1, size) as jn1, case when qn1 >= 100 then mmk.q3(first1, qn1) end as acc1, mmk.q1(xp2, size) as per2
         from a),
-  v as (select m.*, mmk.grow(per, per1) as grow, mmk.grow(per1, per2) as grow1 from m),
+  -- 성장은 앞 기간에도 3명부터 함께했을 때만(앞 기간 한두 명의 점수가 성장률로 새지 않게)
+  v as (select m.*, case when joined1 >= 3 then mmk.grow(per, per1) end as grow, case when joined2 >= 3 then mmk.grow(per1, per2) end as grow1 from m),
   w as (select v.*, case v_metric when 'xp' then per when 'join' then jn when 'acc' then acc else grow end as val,
                case v_metric when 'xp' then per1 when 'join' then jn1 when 'acc' then acc1 else grow1 end as val1 from v),
   r as (select w.*,
           case when not v_solo and joined >= 3 and val is not null then rank() over (partition by (not v_solo and joined >= 3 and val is not null) order by val desc) end as rk,
           case when not v_solo and joined1 >= 3 and val1 is not null then rank() over (partition by (not v_solo and joined1 >= 3 and val1 is not null) order by val1 desc) end as rk1
         from w)
-  -- 참여가 3명 못 되는 남의 학급은 점수를 주지 않아요(한두 명의 점수가 드러나지 않게). 함께한 사람 수만 보여요
+  -- 참여가 3명 못 되는 학급은 점수를 주지 않아요(한두 명의 점수가 드러나지 않게). 함께한 사람 수만 보여요.
+  -- 학생이 볼 때는 내 학급 줄도 가려요. 선생님이 자기 학급으로 볼 때만 내 학급 줄을 그대로
   select coalesce(jsonb_agg(
-           case when joined < 3 and code <> c.code
+           case when joined < 3 and (code <> c.code or not coalesce(p_teacher, false))
              then jsonb_build_object('label', label, 'size', size, 'per', null, 'xp', null, 'joined', joined, 'join', null, 'acc', null, 'grow', null,
-                                     'rank', null, 'prevRank', null, 'low', true, 'me', false)
+                                     'rank', null, 'prevRank', null, 'low', true, 'me', code = c.code)
              else jsonb_build_object('label', label, 'size', size, 'per', per, 'xp', xp, 'joined', joined, 'join', jn, 'acc', acc, 'grow', grow,
                                      'rank', rk, 'prevRank', rk1, 'low', joined < 3, 'me', code = c.code) end
            order by (rk is null), rk, label collate "ko-x-icu", code), '[]'::jsonb)
@@ -360,7 +378,8 @@ begin
     || case when not c.board then '{"off":true}'::jsonb else '{}'::jsonb end;
 end $$;
 
--- 학교 순위: 목록에 있는 학교 · 순위표에 넣은 학급 · 확인된 선생님의 학급만
+-- 학교 순위: 목록에 있는 학교 · 순위표에 넣은 학급 · 확인된 선생님의 학급만.
+--   학교 점수·정원 합·joined·학급 수는 함께한 사람이 3명부터인 학급만으로 셈해요(가린 학급의 점수가 학교 점수에 섞여 뺄셈으로 드러나지 않게)
 create or replace function mmk.board_schools(c mmk.classes, p_kind text, p_back int, p_metric text, p_scope text) returns jsonb language plpgsql stable set search_path = '' as $$
 declare
   p0 record; p1 record; p2 record; v_metric text := case when p_metric in ('xp', 'join', 'grow') then p_metric else 'xp' end;
@@ -377,8 +396,8 @@ begin
           from mmk.days d join cls using (code) join per p on d.day >= p.a and d.day < p.b group by p.i, d.code, d.num),
   ca as (select i, code, sum(x) xp, count(*) filter (where f > 0) joined from stu group by i, code),
   sa as (select k.school_id, p.i,
-           coalesce(sum(ca.xp) filter (where ca.joined >= 1), 0) xp, coalesce(sum(k.size) filter (where ca.joined >= 1), 0) size,
-           coalesce(sum(ca.joined), 0) joined, count(*) filter (where ca.joined >= 1) classes
+           coalesce(sum(ca.xp) filter (where ca.joined >= 3), 0) xp, coalesce(sum(k.size) filter (where ca.joined >= 3), 0) size,
+           coalesce(sum(ca.joined) filter (where ca.joined >= 3), 0) joined, count(*) filter (where ca.joined >= 3) classes
          from cls k cross join per p left join ca on ca.code = k.code and ca.i = p.i group by k.school_id, p.i),
   s as (select school_id, i, joined, classes, joined >= 5 as ok,
                case when size > 0 then mmk.q1(xp, size) else 0 end as per, case when size > 0 then mmk.q3(joined, size) else 0 end as jn from sa),
@@ -582,7 +601,8 @@ begin
   delete from mmk.login_fail where code = c.code and num = p_num;
   delete from mmk.rate where k in ('push:' || c.code || '-' || p_num, 'pull:' || c.code || '-' || p_num);
   update mmk.students set pin_hash = mmk.pin_hash(v_pin), bundle = null, bundle_at = null, bundle_bytes = 0, last_day = null, kg = '{}', ku = '{}', wg = '{}', wu = '{}',
-      gen = gen + 1 -- 기기에 남은 옛 사본·못 올린 판을 화면이 버리게(js/account.js 의 login)
+      gen = gen + 1, -- 기기에 남은 옛 사본·못 올린 판을 화면이 버리게(js/account.js 의 login)
+      bundle_rev = bundle_rev + 1 -- 판 번호는 이어서 올려요(옛 기기가 아는 번호가 다시 맞지 않게)
     where code = c.code and num = p_num;
   perform mmk.tlog_add(t.uid, 'student_clear', c.code, p_num);
   return mmk.ok(jsonb_build_object('pin', v_pin));
@@ -631,7 +651,7 @@ begin
   end if;
   if c.code is null and v_view <> 'schools' then return mmk.err('auth', jsonb_build_object('msg', '로그인하면 볼 수 있어요.')); end if;
   if v_view = 'class' then return mmk.ok(mmk.board_class(c, v_kind, v_back, v_num)); end if;
-  if v_view = 'school' then return mmk.ok(mmk.board_school(c, v_kind, v_back, q->>'metric')); end if;
+  if v_view = 'school' then return mmk.ok(mmk.board_school(c, v_kind, v_back, q->>'metric', v_num is null)); end if;
   return mmk.ok(mmk.board_schools(c, v_kind, v_back, q->>'metric', q->>'scope'));
 end $$;
 

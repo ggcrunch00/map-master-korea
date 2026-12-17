@@ -54,7 +54,7 @@
         <li>점수는 <b>한 사람 평균 경험치</b>예요(학급이 모은 경험치 ÷ 학급 학생 수). 학생 수가 많다고 유리하지 않아요.</li>
         <li>한 사람이 하루에 보탤 수 있는 경험치는 <b>500</b>까지예요. 몇 사람이 몰아서 하기보다 여럿이 꾸준히 할수록 올라가요.</li>
         <li><b>참여율</b>은 그 기간에 한 판이라도 끝까지 한 친구의 비율이에요. <b>한 번에 맞힌 비율</b>은 문제를 100개 이상 풀었을 때 보여요. <b>성장</b>은 바로 앞 기간보다 얼마나 늘었는지예요.</li>
-        <li>학급은 3명부터, 학교는 5명부터 함께해야 순위에 들어요(한두 명의 점수가 드러나지 않게).</li>
+        <li>한두 명의 점수가 드러나지 않게, <b>3명부터 함께한 학급</b>만 점수가 보이고 순위에 들어요. 학교 점수도 그런 학급들로만 셈하고, 그 학급들의 사람 수를 더해 <b>5명부터</b> 학교 순위에 들어요.</li>
         <li>주간은 월요일에, 월간은 1일에 새로 시작해요. 순위표에 넣을지는 선생님이 학급마다 정해요.</li></ul></details>
       ${mock && B().demoBoard ? `<div class="bd-demo" id="bdDemoBox" hidden>${icon("flask")}<span id="bdDemoTx"></span><button class="ghost sm" id="bdDemo" type="button"></button></div>` : ""}`;
     const body = $("#boardBody");
@@ -96,16 +96,19 @@
   }
 
   // 우리 반: 함께 이루는 목표
+  //   함께한 친구가 3명 못 되면(low) 서버가 반 점수를 주지 않아요(우리 반 합 − 내가 보탠 것 = 짝의 점수가 되지 않게). 그때는 막대·숫자 대신 안내만
   function classView(r) {
-    const p = Math.min(100, Math.round((r.xp / Math.max(1, r.goal)) * 100)), done = r.xp >= r.goal, T = totals(), u = unit();
-    const cmp = r.prev && r.prev.per >= 1 ? (() => { const d = r.per - r.prev.per; return `지난 ${u}(${num(r.prev.per)})보다 한 사람 평균이 ${d >= 0 ? `<b class="up">${num(Math.abs(d))} 늘었어요</b>` : `<b class="down">${num(Math.abs(d))} 줄었어요</b>`}.`; })() : "";
+    const low = !!r.low || r.xp == null, p = low ? 0 : Math.min(100, Math.round((r.xp / Math.max(1, r.goal)) * 100)), done = !low && r.xp >= r.goal, T = totals(), u = unit();
+    const cmp = !low && r.prev && r.prev.per != null && r.prev.per >= 1 ? (() => { const d = r.per - r.prev.per; return `지난 ${u}(${num(r.prev.per)})보다 한 사람 평균이 ${d >= 0 ? `<b class="up">${num(Math.abs(d))} 늘었어요</b>` : `<b class="down">${num(Math.abs(d))} 줄었어요</b>`}.`; })() : "";
     const found = [["시도", r.found.korea.g, T.korea.g], ["시군구", r.found.korea.u, T.korea.u], ["대륙", r.found.world.g, T.world.g], ["나라", r.found.world.u, T.world.u]];
     return `<section class="bd-goal${done ? " done" : ""}">
         <p class="eyebrow">${esc(r.cls.label)}${r.cls.school ? " · " + esc(r.cls.school.name) : ""}</p>
         <h3>${r.period.back ? `지난 ${u}` : `이번 ${u}`} 우리 반 목표</h3>
-        <p class="bd-goal-n"><strong>${num(r.xp)}</strong><span>/ ${num(r.goal)} 경험치</span></p>
+        ${low ? `<p class="bd-goal-s bd-low">${icon("users-three")}<span><b>3명부터 함께하면 우리 반 점수가 보여요</b> · 지금 ${r.joined}명</span></p>
+        <p class="hint">한두 명의 점수가 드러나지 않게 가려 두었어요. 목표는 ${num(r.goal)} 경험치예요.</p>`
+        : `<p class="bd-goal-n"><strong>${num(r.xp)}</strong><span>/ ${num(r.goal)} 경험치</span></p>
         <div class="bd-goalbar" role="progressbar" aria-label="우리 반 목표" aria-valuemin="0" aria-valuemax="${r.goal}" aria-valuenow="${Math.min(r.xp, r.goal)}"><i style="width:${p}%"></i></div>
-        <p class="bd-goal-s">${done ? `${icon("seal-check")}목표를 이뤘어요! 모두 함께 해냈어요.` : r.period.back ? `목표까지 ${num(r.goal - r.xp)} 모자랐어요.` : `목표까지 ${num(r.goal - r.xp)} 남았어요. 한 판씩 보태 봐요.`}</p>
+        <p class="bd-goal-s">${done ? `${icon("seal-check")}목표를 이뤘어요! 모두 함께 해냈어요.` : r.period.back ? `목표까지 ${num(r.goal - r.xp)} 모자랐어요.` : `목표까지 ${num(r.goal - r.xp)} 남았어요. 한 판씩 보태 봐요.`}</p>`}
         ${r.mine ? `<p class="bd-mine">${icon("handshake")}내가 보탠 경험치 <b>${num(r.mine.xp)}</b></p>` : ""}
       </section>
       <div class="bd-stats">
@@ -132,7 +135,7 @@
   function schoolView(r, metric) {
     if (r.off) return `<div class="bd-empty">${icon("info")}<p><b>우리 반은 순위표에 넣지 않기로 했어요.</b><br>‘우리 반’에서 함께 모은 경험치를 볼 수 있어요.</p></div>`;
     if (!r.school) return `<div class="bd-empty">${icon("buildings")}<p><b>학급에 학교가 정해져 있지 않아요.</b><br>선생님이 학급에 학교를 정하면 학교 안 학급 순위를 볼 수 있어요.</p></div>`;
-    const sub = (x) => (x.low ? `${x.size}명 가운데 ${x.joined}명 · 3명이 함께하면 순위에 들어요` : x[metric === "xp" ? "per" : metric] == null ? `${x.size}명 가운데 ${x.joined}명 · ${metric === "acc" ? "문제를 100개 이상 풀면 나와요" : "앞 기간 기록이 모자라요"}` : `${x.size}명 가운데 ${x.joined}명 함께했어요`);
+    const sub = (x) => (x.low && x.per == null ? `${x.size}명 가운데 ${x.joined}명 · 3명부터 함께하면 점수가 보여요` : x.low ? `${x.size}명 가운데 ${x.joined}명 · 3명부터 함께하면 순위에 들어요` : x[metric === "xp" ? "per" : metric] == null ? `${x.size}명 가운데 ${x.joined}명 · ${metric === "acc" ? "문제를 100개 이상 풀면 나와요" : "앞 기간 기록이 모자라요"}` : `${x.size}명 가운데 ${x.joined}명 함께했어요`);
     return `<p class="bd-sub">${icon("buildings")}${esc(r.school.name)} · 학급 ${r.rows.length}개</p>${chips(["xp", "join", "acc", "grow"], metric)}${rowsHtml(r.rows, metric, (x) => x.label, sub)}`;
   }
   // 학교 순위
@@ -142,8 +145,8 @@
     const scope = S.sido ? `<div class="seg seg2 bd-scope" role="group" aria-label="어디까지 볼까요"><button class="chip" data-s="sido" aria-pressed="${r.scope === "sido"}">우리 시도(${esc(window.SCHOOL.short(S.sido))})</button><button class="chip" data-s="all" aria-pressed="${r.scope === "all"}">전국</button></div>` : "";
     const mineOut = r.mine && !r.rows.some((x) => x.me);
     return `${scope}${chips(["xp", "join", "grow"], metric)}
-      ${r.rows.length ? rowsHtml(r.rows, metric, (x) => x.name, sub) : `<div class="bd-empty">${icon("trophy")}<p><b>아직 순위에 든 학교가 없어요.</b><br>한 학교에서 5명부터 함께하면 순위에 나와요.</p></div>`}
-      ${mineOut ? `<p class="bd-sub">${icon("buildings")}우리 학교</p>${rowsHtml([r.mine], metric, (x) => x.name, (x) => (x.rank == null ? "아직 순위 밖이에요 · 5명부터 함께하면 순위에 들어요" : sub(x)))}` : ""}
+      ${r.rows.length ? rowsHtml(r.rows, metric, (x) => x.name, sub) : `<div class="bd-empty">${icon("trophy")}<p><b>아직 순위에 든 학교가 없어요.</b><br>3명 이상 함께한 학급의 사람 수를 더해 한 학교에서 5명부터 순위에 나와요.</p></div>`}
+      ${mineOut ? `<p class="bd-sub">${icon("buildings")}우리 학교</p>${rowsHtml([r.mine], metric, (x) => x.name, (x) => (x.rank == null ? `아직 순위 밖이에요 · 3명 이상 함께한 학급의 사람 수를 더해 5명부터 들어요${x.joined ? ` · 지금 ${x.joined}명` : ""}` : sub(x)))}` : ""}
       ${r.total > r.rows.length ? `<p class="hint">순위에 든 학교 ${r.total}곳 가운데 위에서 ${r.rows.length}곳을 보여 줘요.</p>` : r.total ? `<p class="hint">순위에 든 학교는 ${r.total}곳이에요.</p>` : ""}`;
   }
 

@@ -81,7 +81,7 @@ const one = async (s) => { const r = await post('/_test/sql', { sql: `select to_
   const ro = await p.evaluate(async (c) => (await ACCOUNT.backend.roster(c)).map((r) => [r.num, r.locked, !!r.prog, r.last]), pins.code);
   ok(ro[0][2] && ro[0][3] === '2026-12-16' && ro[1][1] === true && !ro[2][2], '학급 기록: 1번 기록 있음·2번 잠김', ro);
   // 학생이 꾸민 기록이 선생님 화면을 건드리지 못함
-  await p.evaluate(async () => { const a = ACCOUNT.me; await ACCOUNT.backend.push(a.uid, { prog: { xp: '<img src=x onerror="window.__xss=1">', plays: '<img src=x onerror="window.__xss=1">', ach: '<b>' } }); });
+  await p.evaluate(async () => { const a = ACCOUNT.me, B = ACCOUNT.backend, { rev } = await B.pull(a.uid); await B.push(a.uid, { prog: { xp: '<img src=x onerror="window.__xss=1">', plays: '<img src=x onerror="window.__xss=1">', ach: '<b>' } }, rev); });
   await p.evaluate(() => ME.openLogin('teacher')); await p.waitForTimeout(1000);
   await p.click(`.cls[data-c="${pins.code}"] [data-act="roster"]`); await p.waitForTimeout(1000);
   const xss = await p.evaluate(() => ({ imgs: document.querySelectorAll('#clsView img').length, flag: window.__xss || 0, row: (document.querySelector('#clsView tbody tr') || {}).textContent }));

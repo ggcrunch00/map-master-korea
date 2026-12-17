@@ -21,8 +21,9 @@
   // 기기 설정: 계정과 상관없이 기기에 하나. 새 설정 키를 만들면 여기에 넣어요(안 넣으면 '내 기록'으로 여겨 계정마다 따로 담김)
   const DEVICE = new Set(["atlas", "contrast", "zoom", "help", "sound", "tab", "theme", "grp", "dongSido", "prodMode", "shapeAns", "dexOpen", "editAtlas", "packs", "pack", "acct",
     "bgm", "bgmVol", "tsess", "tSchool", "boardDemo", "boardView", "lastCode", "seen"]);
-  // mock.* 서버 흉내 자료, q.<계정> 아직 못 올린 판, dirty.<계정> 아직 못 올린 내 기록 표시, gen.<계정> 이 기기가 아는 기록 세대 번호
-  const isDevice = (k) => DEVICE.has(k) || k.startsWith("mock.") || k.startsWith("q.") || k.startsWith("dirty.") || k.startsWith("gen.");
+  // mock.* 서버 흉내 자료, q.<계정> 아직 못 올린 판, dirty.<계정> 아직 못 올린 내 기록 표시, gen.<계정> 이 기기가 아는 기록 세대 번호,
+  // base.<계정> 이 기기가 마지막으로 받은(올린) 서버 묶음의 판 번호(rev)
+  const isDevice = (k) => DEVICE.has(k) || k.startsWith("mock.") || k.startsWith("q.") || k.startsWith("dirty.") || k.startsWith("gen.") || k.startsWith("base.");
   const ls = {
     get(k) { try { return localStorage.getItem(k); } catch { return null; } },
     set(k, v) { try { localStorage.setItem(k, v); return true; } catch { return false; } },
@@ -115,7 +116,7 @@
 
   // ── 서버 흉내(MockBackend): 이 브라우저의 localStorage 를 서버처럼 씀 ──
   //  mock.classes = { 코드: { school, grade, name, size, board, year, at, pins: { 번호: [소금, 해시] } } }
-  //  mock.data.<uid> = 내 기록 묶음,  mock.st.<uid> = 올린 판을 모은 것(날짜별 경험치·참여·맞힌 곳),  mock.fail = 틀린 횟수·잠금
+  //  mock.data.<uid> = 내 기록 묶음,  mock.rev.<uid> = 그 묶음의 판 번호(올릴 때마다 +1),  mock.st.<uid> = 올린 판을 모은 것(날짜별 경험치·참여·맞힌 곳),  mock.fail = 틀린 횟수·잠금
   //  같은 기기에서만 보이므로 '시험용'. 실제 학급 운영에는 진짜 서버가 있어야 해요.
   const MSG = {
     bad: "학급 코드, 번호, 비밀번호 가운데 맞지 않는 것이 있어요. 다시 살펴봐요.",
@@ -123,6 +124,7 @@
       : `여러 번 틀려서 잠깐 잠겼어요. ${s >= 90 ? Math.ceil(s / 60) + "분" : s + "초"} 뒤에 다시 해 봐요. 비밀번호를 모르면 선생님께 말해요.`),
     limit: "잠깐 쉬었다가 다시 해 봐요.", net: "서버에 닿지 못했어요. 인터넷을 살펴봐요.",
     auth: "다시 로그인해 주세요.", forbidden: "내 학급이 아니에요.", invalid: "값이 맞지 않아요. 다시 살펴봐요.",
+    stale: "다른 기기에서 올린 기록이 있어요. 합쳐서 다시 올려요.", // 화면이 알아서 합치므로 아이에게 보일 일은 거의 없어요
   };
   const DEMO_NAMES = ["도토리나무", "솜사탕구름", "종이배", "반딧불숲", "조약돌", "풍선껌", "딱따구리", "은하수길", "달고나", "해바라기씨", "무지개별", "구름다리", "파랑새숲", "꿈나무열매"];
   const DEMO_SIDO = ["서울특별시", "경기도", "부산광역시", "강원특별자치도", "충청남도", "경상북도", "제주특별자치도"];
@@ -176,12 +178,16 @@
       this._me = this._acct(a.code, c, a.num);
     },
     async studentLogout() { this._me = null; },
-    async pull(uid) { await wait(80); this._need(uid); return this._get("data." + uid, null); },
-    async push(uid, b) {
+    async pull(uid) { await wait(80); this._need(uid); return { bundle: this._get("data." + uid, null), rev: this._get("rev." + uid, 0) }; },
+    // base: 이 기기가 마지막으로 받은(올린) 판 번호. 서버의 것과 같을 때만 받고 +1. 다르면(없어도) stale 에 지금 서버 것을 실어 줌(아무것도 안 바꿈)
+    async push(uid, b, base) {
       await wait(40); this._need(uid);
       const s = JSON.stringify(b || {});
       if (s.length > 256 * 1024) throw fail("limit", "기록이 너무 커서 올리지 못했어요.");
-      ls.set(P + "mock.data." + uid, s);
+      const cur = this._get("rev." + uid, 0);
+      if (base !== cur) throw fail("stale", MSG.stale, { bundle: this._get("data." + uid, null), rev: cur });
+      ls.set(P + "mock.data." + uid, s); this._set("rev." + uid, cur + 1);
+      return { rev: cur + 1 };
     },
     async submitPlay(uid, p) {
       await wait(30); this._need(uid);
@@ -236,21 +242,25 @@
         const v = rows.map((r) => (ok(r) ? val(r) : null)), sorted = v.filter((x) => x != null).sort((x, y) => y - x);
         return v.map((x) => (x == null ? null : sorted.indexOf(x) + 1));
       };
+      // 학생이 볼 때(선생님이 자기 학급을 보는 것이 아닐 때): 함께한 사람이 3명 못 되는 학급의 점수는 보여 주지 않아요
+      const pupil = !q.code;
       if (view === "class") {
         const cur = this._agg(mineCode, mc, Pd[0].a, Pd[0].b), prev = this._agg(mineCode, mc, Pd[1].a, Pd[1].b), goal = mc.size * (kind === "week" ? 300 : 1200);
-        let streak = 0;
+        let streak = 0; // 목표를 이룬 기간: 경험치 합 ≥ 목표이고 함께한 사람이 3명부터(한두 명의 합이 목표를 넘었는지가 새지 않게)
         for (let i = back; i < back + 60; i++) {
           const p = i === back ? Pd[0] : period(kind, i, now); if (p.b <= dn(mc.at)) break;
-          if ((i === back ? cur : this._agg(mineCode, mc, p.a, p.b)).xp >= goal) streak++; else if (i > back) break;
+          const g = i === back ? cur : this._agg(mineCode, mc, p.a, p.b);
+          if (g.xp >= goal && g.joined >= 3) streak++; else if (i > back) break;
         }
         const found = { korea: { g: {}, u: {} }, world: { g: {}, u: {} } };
         for (let n = 1; n <= mc.size; n++) { const st = this._get(`st.${mineCode}-${n}`, null); if (st && st.found) ["korea", "world"].forEach((k) => ["g", "u"].forEach((t) => Object.assign(found[k][t], (st.found[k] || {})[t] || {}))); }
         const cnt = (o) => Object.keys(o).length;
         let mine = null;
         if (!q.code && this._me) { const st = this._st(this._me.uid); let x = 0; Object.entries(st.days).forEach(([k, d]) => { const t = dnOf(k); if (t >= Pd[0].a && t < Pd[0].b) x += Math.min(d.xp, 500); }); mine = { xp: x }; }
+        const low = pupil && cur.joined < 3;
         return { view, period: pub(Pd[0]), cls: { label: labelOf(mc.grade, mc.name), size: mc.size, school: mc.school ? { id: mc.school.id, name: mc.school.name } : null, board: !!mc.board },
-          xp: cur.xp, per: cur.per, goal, joined: cur.joined, acc: cur.acc, days: cur.days,
-          prev: Pd[1].b <= dn(mc.at) ? null : { xp: prev.xp, per: prev.per, joined: prev.joined }, streak,
+          xp: low ? null : cur.xp, per: low ? null : cur.per, goal, joined: cur.joined, acc: low ? null : cur.acc, days: cur.days, ...(low ? { low: true } : {}),
+          prev: Pd[1].b <= dn(mc.at) ? null : pupil && prev.joined < 3 ? { xp: null, per: null, joined: prev.joined } : { xp: prev.xp, per: prev.per, joined: prev.joined }, streak,
           found: { korea: { g: cnt(found.korea.g), u: cnt(found.korea.u) }, world: { g: cnt(found.world.g), u: cnt(found.world.u) } }, mine };
       }
       const all = this._all(mc ? { code: mineCode, ...mc } : null);
@@ -260,15 +270,18 @@
         const list = !sch || off ? [{ code: mineCode, ...mc }] : all.filter((c) => c.school && c.school.id === sch.id && (c.board || c.code === mineCode));
         const rows = list.map((c) => {
           const g = Pd.map((p) => this._agg(c.code, c, p.a, p.b));
-          return { label: (c.demo ? "예시 " : "") + labelOf(c.grade, c.name), size: c.size, per: g[0].per, xp: g[0].xp, joined: g[0].joined, join: g[0].join, acc: g[0].acc, grow: growOf(g[0].per, g[1].per),
-            low: g[0].joined < 3, me: c.code === mineCode, ...(c.demo ? { demo: true } : {}), _p: { per: g[1].per, join: g[1].join, acc: g[1].acc, grow: growOf(g[1].per, g[2].per), joined: g[1].joined } };
+          // 성장은 앞 기간에도 3명부터 함께했을 때만(앞 기간 한두 명의 점수가 성장률로 새지 않게)
+          const gw = (a, b) => (b.joined >= 3 ? growOf(a.per, b.per) : null);
+          return { label: (c.demo ? "예시 " : "") + labelOf(c.grade, c.name), size: c.size, per: g[0].per, xp: g[0].xp, joined: g[0].joined, join: g[0].join, acc: g[0].acc, grow: gw(g[0], g[1]),
+            low: g[0].joined < 3, me: c.code === mineCode, ...(c.demo ? { demo: true } : {}), _p: { per: g[1].per, join: g[1].join, acc: g[1].acc, grow: gw(g[1], g[2]), joined: g[1].joined } };
         });
         const key = metric === "xp" ? "per" : metric, solo = !sch || off;
         const rk = rank(rows, (r) => r[key], (r) => !solo && !r.low && r[key] != null), prk = rank(rows, (r) => r._p[key], (r) => !solo && r._p.joined >= 3 && r._p[key] != null);
         rows.forEach((r, i) => {
           r.rank = rk[i]; r.prevRank = prk[i]; delete r._p;
-          // 참여가 3명 못 되는 남의 학급은 점수를 주지 않아요(한두 명의 점수가 드러나지 않게). 함께한 사람 수만
-          if (r.low && !r.me) Object.assign(r, { per: null, xp: null, join: null, acc: null, grow: null, rank: null, prevRank: null });
+          // 참여가 3명 못 되는 학급은 점수를 주지 않아요(한두 명의 점수가 드러나지 않게). 함께한 사람 수만.
+          // 학생이 볼 때는 내 학급 줄도 가려요(우리 반 합 − 내가 보탠 것 = 짝의 점수가 되지 않게). 선생님이 자기 학급을 볼 때만 내 줄을 그대로
+          if (r.low && !(r.me && !pupil)) Object.assign(r, { per: null, xp: null, join: null, acc: null, grow: null, rank: null, prevRank: null });
         });
         rows.sort((x, y) => (x.rank == null) - (y.rank == null) || (x.rank != null && x.rank - y.rank) || x.label.localeCompare(y.label, "ko"));
         return { view, period: pub(Pd[0]), school: sch ? { id: sch.id, name: sch.name } : null, metric, rows, ...(off ? { off: true } : {}) };
@@ -279,10 +292,10 @@
       const scope = q.scope === "sido" && my && my.sido ? "sido" : "all";
       const by = {};
       all.forEach((c) => { if (!c.school || c.school.custom || !c.board) return; if (scope === "sido" && c.school.sido !== my.sido) return; (by[c.school.id] = by[c.school.id] || { s: c.school, cs: [] }).cs.push(c); });
-      const score = (cs, p) => { // 기간에 참여가 있는 학급만으로 학교 점수
-        let xp = 0, size = 0, joined = 0, n = 0, all = 0;
-        cs.forEach((c) => { const g = this._agg(c.code, c, p.a, p.b); all += g.joined; if (g.joined >= 1) { xp += g.xp; size += c.size; joined += g.joined; n++; } });
-        return { per: size ? q1(xp, size) : 0, joined, join: size ? q3(joined, size) : 0, classes: n, ok: all >= 5 };
+      const score = (cs, p) => { // 함께한 사람이 3명부터인 학급만으로 학교 점수(가린 학급의 점수가 학교 점수에 섞여 뺄셈으로 드러나지 않게)
+        let xp = 0, size = 0, joined = 0, n = 0;
+        cs.forEach((c) => { const g = this._agg(c.code, c, p.a, p.b); if (g.joined >= 3) { xp += g.xp; size += c.size; joined += g.joined; n++; } });
+        return { per: size ? q1(xp, size) : 0, joined, join: size ? q3(joined, size) : 0, classes: n, ok: joined >= 5 };
       };
       let rows = Object.values(by).map(({ s, cs }) => {
         const g = Pd.map((p) => score(cs, p));
@@ -359,6 +372,7 @@
       num = Math.floor(+num); if (!(num >= 1 && num <= c.size)) throw fail("invalid", MSG.invalid);
       const pin = newPin(); c.pins[num] = pinRec(pin); this._set("classes", all);
       const F = this._get("fail", {}); delete F[`${code}-${num}`]; this._set("fail", F);
+      if (this._me && this._me.uid === `${code}-${num}`) this._me = null; // 그 번호로 들어와 있던 세션은 끊김
       return { pin };
     },
     async resetPins(code) {
@@ -366,6 +380,7 @@
       const pins = {}, F = this._get("fail", {});
       for (let i = 1; i <= c.size; i++) { pins[i] = newPin(); c.pins[i] = pinRec(pins[i]); delete F[`${code}-${i}`]; }
       this._set("classes", all); this._set("fail", F);
+      if (this._me && this._me.code === code) this._me = null; // 이 학급으로 들어와 있던 세션은 끊김
       return { pins };
     },
     // 한 번호의 기록을 모두 지우고 새 비밀번호를 줌(번호는 남음)
@@ -375,15 +390,16 @@
       const pin = newPin(), uid = `${code}-${num}`; c.pins[num] = pinRec(pin);
       c.gen = c.gen || {}; c.gen[num] = (c.gen[num] || 0) + 1; this._set("classes", all); // 세대 번호: 기기에 남은 옛 사본이 다시 올라오지 못하게
       if (this._me && this._me.uid === uid) this._me = null;
-      this._del("data." + uid); this._del("st." + uid);
+      this._del("data." + uid); this._del("st." + uid); this._set("rev." + uid, this._get("rev." + uid, 0) + 1); // 판 번호는 이어서(옛 기기의 base 가 다시 맞지 않게)
       const F = this._get("fail", {}); delete F[uid]; this._set("fail", F);
       return { pin };
     },
     async deleteClass(code) {
       const all = this._cls(), c = all[code]; if (!c) return;
       const F = this._get("fail", {});
-      for (let i = 1; i <= c.size; i++) { this._del(`data.${code}-${i}`); this._del(`st.${code}-${i}`); delete F[`${code}-${i}`]; }
+      for (let i = 1; i <= c.size; i++) { this._del(`data.${code}-${i}`); this._del(`rev.${code}-${i}`); this._del(`st.${code}-${i}`); delete F[`${code}-${i}`]; }
       delete all[code]; this._set("classes", all); this._set("fail", F);
+      if (this._me && this._me.code === code) this._me = null;
     },
   };
   window.MMK_ERR = { fail, MSG };
@@ -409,8 +425,66 @@
     return out;
   }
 
+  // ── 두 기기의 기록 합치기(늘기만 하는 합치기) ──
+  // 한 학생이 기기 두 대를 쓰면 서버 묶음과 이 기기 사본이 따로 자라요. 올리기가 '판 번호가 다르다'(stale)고 하거나,
+  // 못 올린 사본을 가진 채 다시 로그인하면 둘을 합쳐요. 규칙은 '늘기만' 해서 몇 번을 합쳐도, 어느 쪽을 먼저 해도 같은 값이 나오고,
+  // 이미 서버에 닿은 것을 또 합쳐도 숫자가 부풀지 않아요(더하지 않고 큰 쪽).
+  //   한계: 두 기기에서 따로 쌓인 경험치·판 수는 더하지 않고 큰 쪽으로 맞춰요(작은 쪽에서 쌓은 만큼은 빠짐). 순위표는 서버가 판으로 따로 세서 상관없어요.
+  //   이 기기 것을 앞세우는 것: last(이어서 하기)·prog.tot(지도의 곳 수)·모르는 키. 이 셋만 어느 쪽이 먼저냐에 따라 달라요.
+  // 새 '내 기록' 키를 만들면 여기 규칙에 맞는지 살펴요(모르는 키는 이 기기 것이 이겨서, 늘기만 하는 값이면 다른 기기 것이 사라질 수 있어요).
+  // 서버 묶음은 믿을 수 없는 값이라(꼴이 다른 값이 와도) 예외 없이 돌아가야 해요.
+  const isObj = (x) => !!x && typeof x === "object" && !Array.isArray(x);
+  const isNum = (x) => typeof x === "number" && Number.isFinite(x);
+  const big = (a, b) => (isNum(a) && isNum(b) ? Math.max(a, b) : isNum(a) ? a : isNum(b) ? b : a !== undefined ? a : b); // 숫자는 큰 쪽
+  const small = (a, b) => (isNum(a) && isNum(b) ? Math.min(a, b) : isNum(a) ? a : isNum(b) ? b : a !== undefined ? a : b);
+  const eachKey = (a, b, f) => { const o = {}; new Set([...Object.keys(isObj(a) ? a : {}), ...Object.keys(isObj(b) ? b : {})]).forEach((k) => { const v = f(isObj(a) ? a[k] : undefined, isObj(b) ? b[k] : undefined, k); if (v !== undefined) o[k] = v; }); return o; };
+  const bigEach = (a, b) => eachKey(a, b, big); // 키마다 큰 쪽(횟수 표)
+  const union = (a, b) => eachKey(a, b, (x, y) => (x || y ? 1 : undefined)); // 1 표시의 합집합
+  const local1 = (a, b) => (a !== undefined ? a : b); // 이 기기 것이 있으면 그것
+  // 최고 기록 꼴: { score, of, t } · { found, total, t } · 오늘의 문제 { score }. 점수(찾은 곳)가 큰 쪽, 같으면 시간이 짧은 쪽
+  function best(a, b) {
+    if (!isObj(a) || !isObj(b)) return local1(a, b);
+    const k = isNum(a.found) || isNum(b.found) ? "found" : "score";
+    if (!isNum(a[k]) || !isNum(b[k])) return isNum(a[k]) ? a : isNum(b[k]) ? b : a;
+    if (a[k] !== b[k]) return a[k] > b[k] ? a : b;
+    return isNum(a.t) && isNum(b.t) && b.t < a.t ? b : a;
+  }
+  const isBest = (v) => isObj(v) && (isNum(v.score) || isNum(v.found));
+  function mergeProg(a, b) {
+    if (!isObj(a) || !isObj(b)) return local1(a, b);
+    const o = eachKey(a, b, local1); // 모르는 칸: 이 기기 것
+    ["v", "xp", "plays", "firsts", "perfect", "hist", "team", "fillAll", "daily"].forEach((k) => { if (k in o) o[k] = big(a[k], b[k]); });
+    ["days", "tried"].forEach((k) => { if (k in o) o[k] = bigEach(a[k], b[k]); });
+    ["dailyDays", "atl"].forEach((k) => { if (k in o) o[k] = union(a[k], b[k]); });
+    if ("found" in o) o.found = eachKey(a.found, b.found, (x, y) => (isObj(x) && isObj(y) ? eachKey(x, y, union) : local1(x, y)));
+    if ("ach" in o) o.ach = eachKey(a.ach, b.ach, small); // 받은 때: 이른 쪽
+    if ("today" in o) {
+      const x = a.today, y = b.today;
+      o.today = !isObj(x) || !isObj(y) ? local1(x, y) : x.d === y.d ? { ...y, ...x, n: bigEach(x.n, y.n) } : String(x.d) > String(y.d) ? x : y;
+    }
+    if ("tot" in o) o.tot = isObj(a.tot) && isObj(b.tot) ? { ...b.tot, ...a.tot } : local1(a.tot, b.tot);
+    return o;
+  }
+  // a: 이 기기 사본, b: 서버 묶음. 둘 다 { 키: 값 }
+  function merge(a, b) {
+    if (!isObj(b)) return isObj(a) ? a : {};
+    if (!isObj(a)) return b;
+    return eachKey(a, b, (x, y, k) => {
+      if (x === undefined || y === undefined) return local1(x, y);
+      if (k === "prog") return mergeProg(x, y);
+      if (k === "rec") return eachKey(x, y, (r, t) => (isObj(r) && isObj(t) ? { ...t, ...r, stars: big(r.stars, t.stars), plays: big(r.plays, t.plays), at: big(r.at, t.at) } : local1(r, t)));
+      if (k === "dex") return Array.isArray(x) && Array.isArray(y) ? [...new Set([...x, ...y])] : local1(x, y);
+      if (k === "courseDone") return isObj(x) && isObj(y) ? union(x, y) : local1(x, y);
+      if (k === "last") return x;
+      if (isBest(x) && isBest(y)) return best(x, y); // best.* · bestQ.* · fill.* · 게임별 최고 · daily.best · daily.<날짜>
+      return x;
+    });
+  }
+  // 합치다가 뜻밖의 꼴로 멈추면 이 기기 것을 그대로(로그인·올리기가 막히지 않게)
+  const safeMerge = (a, b) => { try { return merge(a, b); } catch (e) { console.warn("기록 합치기 실패", e); return isObj(a) ? a : {}; } };
+
   // ── 계정 ──
-  let backend = null, pushTimer = 0, rev = 0, listeners = [], readyP = null;
+  let backend = null, pushTimer = 0, rev = 0, listeners = [], readyP = null; // rev: 이 기기에서 내 기록을 쓴 횟수(서버의 판 번호와는 다름)
   function pick() {
     const c = CFG();
     if (c.backend === "supabase") {
@@ -423,7 +497,10 @@
   }
   const be = () => backend || (backend = pick());
   const changed = (why) => listeners.forEach((f) => { try { f(acct, why); } catch (e) { console.error(e); } });
-  const dirtyKey = (uid) => P + "dirty." + uid, qKey = (uid) => P + "q." + uid;
+  const dirtyKey = (uid) => P + "dirty." + uid, qKey = (uid) => P + "q." + uid, baseKey = (uid) => P + "base." + uid;
+  // 이 기기가 아는 서버 묶음의 판 번호(base). 없으면 null(올리면 stale 이 와서 합친 뒤 다시 올림)
+  const baseOf = (uid) => { const v = ls.get(baseKey(uid)); return v != null && /^\d+$/.test(v) ? +v : null; };
+  const setBase = (uid, n) => (Number.isInteger(n) && n >= 0 ? ls.set(baseKey(uid), String(n)) : ls.del(baseKey(uid)));
   // 세션이 끝남(서버가 auth 라고 함): 이 기기에서는 손님으로. 아직 못 올린 기록은 남겨 두고 다음에 들어올 때 올려요
   function expire() {
     if (!acct) return;
@@ -441,12 +518,24 @@
       drain();
     })());
   }
+  // 올리기: 내가 아는 판 번호(base)를 함께 보내요. 그사이 다른 기기가 올렸으면(stale) 서버 것과 합쳐 다시 올려요(많아야 3번)
   async function pushNow() {
     clearTimeout(pushTimer); pushTimer = 0;
     if (!acct) return true;
-    const uid = acct.uid, r = rev;
-    try { await ready(); if (!acct || acct.uid !== uid) return false; await be().push(uid, bundle(uid)); if (r === rev) ls.del(dirtyKey(uid)); return true; }
-    catch (e) { if (e && e.code === "auth") expire(); else console.warn("기록 올리기 실패", e); return false; }
+    const uid = acct.uid;
+    try {
+      await ready(); if (!acct || acct.uid !== uid) return false;
+      for (let i = 0; i < 3; i++) {
+        const w = rev;
+        try { const r = await be().push(uid, bundle(uid), baseOf(uid)); setBase(uid, r && r.rev); if (w === rev) ls.del(dirtyKey(uid)); return true; }
+        catch (e) {
+          if (!e || e.code !== "stale" || !acct || acct.uid !== uid) throw e;
+          // 기다리지 않고 바로(같은 틱 안에서) 지금 사본을 읽어 합쳐 써요. 그사이 끝난 판이 사라지지 않게
+          writeBundle(uid, safeMerge(bundle(uid), e.bundle)); setBase(uid, e.rev); changed("sync");
+        }
+      }
+      return false; // 세 번 모두 다른 기기에 밀림: 못 올린 표시(dirty)는 남겨 두고 다음에 다시
+    } catch (e) { if (e && e.code === "auth") expire(); else console.warn("기록 올리기 실패", e); return false; }
   }
   onUserWrite = () => { rev++; if (acct) ls.set(dirtyKey(acct.uid), "1"); clearTimeout(pushTimer); pushTimer = setTimeout(pushNow, 1500); };
   addEventListener("pagehide", () => { if (pushTimer) pushNow(); });
@@ -497,18 +586,20 @@
     // 손님 기록(이 기기)에 쌓인 것이 있는지: 경험치나 별
     guestHas() { const g = bundle(null); return !!((g.prog && g.prog.xp) || (g.rec && Object.keys(g.rec).length)); },
     guestBundle: () => bundle(null),
-    // 로그인: 서버의 내 기록을 받아 이 기기에 둠. 이 기기에 아직 못 올린 내 기록이 남아 있으면 그것을 올림(더 새것)
+    // 로그인: 서버의 내 기록을 받아 이 기기에 둠. 이 기기에 아직 못 올린 내 기록이 남아 있으면 서버 것과 합쳐서 올림
+    //   (예전에는 이 기기 것을 '더 새것'으로 보고 통째로 올려, 다른 기기에서 쌓은 새 기록을 지웠어요)
     async login(code, num, pin) {
       const a = await be().studentLogin(code, num, pin);
       // 선생님이 이 번호의 기록을 지운 뒤라면(세대 번호가 달라짐) 이 기기에 남아 있던 옛 사본과 못 올린 판은 버려요(지운 기록이 되살아나지 않게)
       const genKey = P + "gen." + a.uid, gen = String(a.gen || 0);
-      if ((ls.get(genKey) || "0") !== gen) { ls.del(dirtyKey(a.uid)); ls.del(qKey(a.uid)); writeBundle(a.uid, {}); }
+      if ((ls.get(genKey) || "0") !== gen) { ls.del(dirtyKey(a.uid)); ls.del(qKey(a.uid)); ls.del(baseKey(a.uid)); writeBundle(a.uid, {}); }
       ls.set(genKey, gen);
-      const keep = ls.get(dirtyKey(a.uid)) && userKeys(a.uid).length > 0;
-      const remote = keep ? null : await be().pull(a.uid);
+      const got = await be().pull(a.uid), remote = got && isObj(got.bundle) ? got.bundle : null;
+      const keep = !!ls.get(dirtyKey(a.uid)) && userKeys(a.uid).length > 0; // 받은 뒤에 살펴요(기다리는 동안 바뀌었을 수 있어서)
       acct = a; ls.set(P + "acct", JSON.stringify(a)); ls.set(P + "lastCode", JSON.stringify(a.code));
       readyP = Promise.resolve(); seen = Date.now(); touch();
-      if (keep) pushNow(); else writeBundle(a.uid, remote || {});
+      writeBundle(a.uid, keep ? safeMerge(bundle(a.uid), remote) : remote || {}); setBase(a.uid, got && got.rev);
+      if (keep) pushNow();
       changed("login"); drain();
       return { empty: !keep && (!remote || !Object.keys(remote).length) };
     },
@@ -536,7 +627,7 @@
       })().finally(() => (leaving = null)));
     },
     flush: pushNow,
-    bundle, // 시험·선생님 화면용
+    bundle, merge, // 시험·선생님 화면용
     // 한 판 올리기(순위표용). 손님이면 아무 일도 안 함
     submitPlay(play) {
       if (!acct) return;

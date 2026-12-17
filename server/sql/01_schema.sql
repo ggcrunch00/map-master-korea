@@ -87,12 +87,14 @@ create table if not exists mmk.students (
   num int not null check (num between 1 and 60),
   pin_hash text not null,
   bundle jsonb, bundle_at timestamptz,          -- 학생 화면의 기록 묶음(화면 복원용. 서버는 믿지 않음)
+  bundle_rev int not null default 0,            -- 묶음의 판 번호: 올릴 때마다 +1. 화면이 아는 번호(base)와 같을 때만 받아요(앞 기기의 옛 사본이 새 기록을 덮어쓰지 않게)
   bundle_bytes int not null default 0,          -- 묶음 크기(학급 전체 상한을 싸게 살피려고)
   last_day date,                                -- 마지막으로 판을 올린 날
   kg text[] not null default '{}', ku text[] not null default '{}', wg text[] not null default '{}', wu text[] not null default '{}', -- 맞힌 곳(우리나라 시도·시군구, 세계 대륙·나라)
   gen int not null default 0,                   -- 기록 세대 번호: 선생님이 이 번호의 기록을 지울 때마다 +1 (기기에 남은 옛 사본이 다시 올라오지 못하게 화면이 견줌)
   primary key (code, num));
 alter table mmk.students add column if not exists gen int not null default 0; -- 먼저 올린 서버에 다시 돌릴 때
+alter table mmk.students add column if not exists bundle_rev int not null default 0; -- 먼저 올린 서버에 다시 돌릴 때
 
 -- 틀린 횟수·잠금. 없는 학급·번호로 틀려도 똑같이 세요(있는지 없는지 드러나지 않게). 오래된 줄은 mmk.cleanup() 이 지워요
 create table if not exists mmk.login_fail (

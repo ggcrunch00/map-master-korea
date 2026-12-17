@@ -4,6 +4,7 @@
 //   - 비밀번호는 만들 때 한 번만 보이고, 저장된 것은 그대로가 아닌지. 5번 틀리면 잠기고 새 비밀번호로 풀리는지
 //   - 학생 로그인 → 손님 기록 옮기기 → 판이 서버로 올라가는지(끊겨도 줄 세워 뒀다 다시) → 못 올린 기록이 지워지지 않는지 → 나가면 이 기기 사본이 지워지는지
 //   - 오래 안 쓰면 저절로 나가는지, 학급 기록에 학생 기록·잠김 표시가 보이는지
+//   - 두 기기의 기록 합치기(ACCOUNT.merge)의 성질·규칙, 기기 두 대(같은 서버 흉내)에서 앞 기기의 옛 사본이 서버의 새 기록을 지우지 않는지
 // 사용: (저장소 폴더에서) python3 -m http.server 8140 을 켠 뒤 node tests/account_test.js <사진 저장 폴더> [390|1280]
 const { chromium } = require('playwright');
 const PORT = process.env.MMK_PORT || 8140; // 다른 포트에서 돌릴 때: MMK_PORT=8141 node tests/…
@@ -155,6 +156,80 @@ const OUT = process.argv[2] || require('fs').mkdtempSync(require('path').join(re
  // 학급 고치기: 순위표 끄기
  await p.click(`.cls[data-c="${pins.code}"] [data-act="edit"]`); await p.waitForTimeout(400); await p.uncheck('#eBoard'); await p.fill('#eName', '3'); await p.click('#editForm .go'); await p.waitForTimeout(700);
  ok(await p.evaluate(async (code) => (await ACCOUNT.backend.classes()).find((c) => c.code === code).board === false, pins.code), '학급 고치기로 순위표 끄기');
+ // ── 두 기기의 기록 합치기(ACCOUNT.merge): 늘기만 하는 합치기 ──
+ const mg = await p.evaluate(() => {
+   const M = ACCOUNT.merge, J = (v) => JSON.stringify(v), canon = (v) => (Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v), same = (x, y) => J(canon(x)) === J(canon(y));
+   const a = { prog: { v: 1, xp: 900, plays: 12, firsts: 50, perfect: 2, days: { '2026-12-15': 3, '2026-12-16': 2 }, today: { d: '2026-12-16', n: { find: 2, quiz: 1 } }, tried: { find: 5, quiz: 2 }, dailyDays: { '2026-12-15': 1 }, atl: { korea: 1 }, hist: 0, team: 1, fillAll: 0, daily: 1,
+       found: { korea: { g: { 11: 1 }, u: { 11110: 1 } }, world: { g: {}, u: {} }, dong: { u: {} } }, tot: { korea: { g: 17, u: 230 } }, ach: { first: 1000, xp500: 2000 } },
+     rec: { find: { stars: 2, plays: 5, at: 3000 }, quiz: { stars: 3, plays: 1, at: 1000 } }, dex: ['a', 'b'], courseDone: { 'c1.1': 1 }, last: { g: 'find' },
+     'best.korea.1': { score: 80, of: 10, t: 50000 }, 'fill.korea.1': { found: 10, total: 17, t: 90000 }, 'daily.2026-12-16': { score: 70 }, 'daily.best': { score: 70, of: 100, t: 1 } };
+   const b = { prog: { v: 1, xp: 600, plays: 15, firsts: 40, perfect: 3, days: { '2026-12-15': 1, '2026-12-17': 4 }, today: { d: '2026-12-17', n: { find: 4 } }, tried: { find: 3, spot: 1 }, dailyDays: { '2026-12-17': 1 }, atl: { world: 1 }, hist: 2, team: 0, fillAll: 1, daily: 1,
+       found: { korea: { g: { 26: 1 }, u: {} }, world: { g: { as: 1 }, u: { KOR: 1 } }, dong: { u: { x: 1 } } }, tot: { korea: { g: 99, u: 99 }, world: { g: 6, u: 190 } }, ach: { first: 500, team1: 3000 } },
+     rec: { find: { stars: 3, plays: 2, at: 4000 }, spot: { stars: 1, plays: 1, at: 100 } }, dex: ['b', 'c'], courseDone: { 'c2.1': 1 }, last: { g: 'quiz' },
+     'best.korea.1': { score: 80, of: 10, t: 40000 }, 'fill.korea.1': { found: 12, total: 17, t: 99000 }, 'daily.2026-12-16': { score: 90 }, 'spot.korea.1': { score: 5, of: 10, t: 1 } };
+   const m = M(a, b), R = {};
+   const want = { prog: { v: 1, xp: 900, plays: 15, firsts: 50, perfect: 3, days: { '2026-12-15': 3, '2026-12-16': 2, '2026-12-17': 4 }, today: { d: '2026-12-17', n: { find: 4 } }, tried: { find: 5, quiz: 2, spot: 1 }, dailyDays: { '2026-12-15': 1, '2026-12-17': 1 }, atl: { korea: 1, world: 1 }, hist: 2, team: 1, fillAll: 1, daily: 1,
+       found: { korea: { g: { 11: 1, 26: 1 }, u: { 11110: 1 } }, world: { g: { as: 1 }, u: { KOR: 1 } }, dong: { u: { x: 1 } } }, tot: { korea: { g: 17, u: 230 }, world: { g: 6, u: 190 } }, ach: { first: 500, xp500: 2000, team1: 3000 } },
+     rec: { find: { stars: 3, plays: 5, at: 4000 }, quiz: { stars: 3, plays: 1, at: 1000 }, spot: { stars: 1, plays: 1, at: 100 } }, dex: ['a', 'b', 'c'], courseDone: { 'c1.1': 1, 'c2.1': 1 }, last: { g: 'find' },
+     'best.korea.1': { score: 80, of: 10, t: 40000 }, 'fill.korea.1': { found: 12, total: 17, t: 99000 }, 'daily.2026-12-16': { score: 90 }, 'daily.best': { score: 70, of: 100, t: 1 }, 'spot.korea.1': { score: 5, of: 10, t: 1 } };
+   R.rules = same(m, want) || J(m);
+   // 이 기기 것을 앞세우는 칸(last·prog.tot·모르는 키)과 dex 의 차례만 빼면 어느 쪽을 먼저 해도 같음
+   const sym = (x) => { const y = JSON.parse(J(x)); delete y.last; delete y.prog.tot; y.dex.sort(); return y; };
+   R.idem = same(M(a, a), a) && same(M(b, b), b);
+   R.comm = same(sym(M(a, b)), sym(M(b, a)));
+   R.again = same(M(m, b), m) && same(M(m, a), m) && same(M(M(m, b), b), m);
+   const c = { prog: { xp: 1200, ach: { map: 9 } }, rec: { quiz: { stars: 1, plays: 7, at: 9000 } } };
+   R.assoc = same(sym(M(M(a, b), c)), sym(M(a, M(b, c))));
+   // 서버 묶음은 믿을 수 없는 값: 꼴이 이상해도 멈추지 않고, 이 기기의 경험치는 그대로
+   const junk = [null, 5, 'x', [], { prog: 'x' }, { prog: { xp: '9999', days: 5, found: 3, ach: [1], today: 7, tried: null, tot: 1 } }, { rec: [1], dex: 'x', courseDone: 3, 'best.korea.1': { score: 'x' }, last: null }, { prog: { found: { korea: 'x', world: { g: [1] } } } }];
+   R.junk = junk.map((j) => { try { const r1 = M(a, j), r2 = M(j, a); return r1.prog.xp === 900 && r2 && typeof r2 === 'object' ? 'ok' : J(r1).slice(0, 80); } catch (e) { return 'throw ' + e.message; } });
+   // 올린 것이 서버에 닿았는데 답만 못 받은 경우: 서버 = 이 기기 것. 다시 합쳐도 그대로(더해지지 않음)
+   R.noInflate = M(a, JSON.parse(J(a))).prog.xp === 900 && M(a, JSON.parse(J(a))).prog.plays === 12;
+   return R;
+ });
+ console.log('기록 합치기:', JSON.stringify(mg));
+ ok(mg.rules === true, '합치기 규칙(키마다 큰 쪽·합집합·이른 때·최고 기록)'); ok(mg.idem, '합치기: 같은 것끼리 합치면 그대로'); ok(mg.comm, '합치기: 어느 쪽을 먼저 해도 같음(이 기기 우선 칸 빼고)');
+ ok(mg.again, '합치기: 여러 번 합쳐도 그대로'); ok(mg.assoc, '합치기: 묶는 차례가 달라도 같음'); ok(mg.junk.every((x) => x === 'ok'), '합치기: 꼴이 이상한 서버 묶음에도 멈추지 않음'); ok(mg.noInflate, '합치기: 서버에 닿은 것을 또 합쳐도 숫자가 부풀지 않음');
+ // ── 기기 두 대(같은 서버): 앞 기기에 남은 옛 사본이 서버의 새 기록을 지우지 않는지 ──
+ //   서버 흉내는 브라우저마다 따로라, 두 창의 mmk.mock.*(서버 자료)만 차례마다 옮겨 '같은 서버'를 흉내 내요(기기 쪽 자료는 옮기지 않음)
+ { const VP = W < 500 ? { width: 390, height: 844 } : { width: 1280, height: 800 };
+   const c1 = await b.newContext({ viewport: VP }), c2 = await b.newContext({ viewport: VP }), d1 = await c1.newPage(), d2 = await c2.newPage();
+   for (const [d, n] of [[d1, '기기1'], [d2, '기기2']]) { await require('./_page')(d); d.on('pageerror', (e) => errs.push(n + ': ' + e.message)); d.on('console', (m) => m.type() === 'error' && errs.push(n + ': ' + m.text())); d.on('dialog', (x) => x.accept()); }
+   const BLANK = `http://localhost:${PORT}/css/social.css`;
+   const getSrv = (d) => d.evaluate(() => Object.fromEntries(Object.keys(localStorage).filter((k) => k.startsWith('mmk.mock.')).map((k) => [k, localStorage.getItem(k)])));
+   const putSrv = (d, o) => d.evaluate((o) => { Object.keys(localStorage).filter((k) => k.startsWith('mmk.mock.')).forEach((k) => localStorage.removeItem(k)); Object.entries(o).forEach(([k, v]) => localStorage.setItem(k, v)); }, o);
+   const openApp = async (d) => { await d.goto(URL); await d.waitForFunction(() => window.ACCOUNT && window.ME && document.body.dataset.screen, null, { timeout: 30000 }); await d.waitForTimeout(700); };
+   const move = async (from, to) => { const o = await getSrv(from); await from.goto(BLANK); await to.goto(BLANK); await putSrv(to, o); }; // from 기기를 덮고 서버 자료를 to 기기로
+   const srv = (d, uid) => d.evaluate((uid) => { const x = JSON.parse(localStorage.getItem('mmk.mock.data.' + uid) || 'null'); return x && { xp: x.prog && x.prog.xp, plays: x.prog && x.prog.plays, ach: Object.keys((x.prog && x.prog.ach) || {}).sort(), stars: x.rec && x.rec.find && x.rec.find.stars, rev: +localStorage.getItem('mmk.mock.rev.' + uid) }; }, uid);
+   const play = (d, xp, plays, ach, stars) => d.evaluate(async ([xp, plays, ach, stars]) => { const s = PROG.load(); s.xp = xp; s.plays = plays; s.ach = Object.assign(s.ach || {}, { [ach]: Date.now() }); store.set('prog', s); const R = store.get('rec', {}); R.find = { stars: Math.max(stars, (R.find || {}).stars || 0), plays: plays, at: Date.now() }; store.set('rec', R); await ACCOUNT.flush(); }, [xp, plays, ach, stars]);
+   const login = (d, K) => d.evaluate(([c, pin]) => ACCOUNT.login(c, 1, pin), [K.code, K.pin]);
+   await openApp(d1);
+   const K = await d1.evaluate(async () => { const r = await ACCOUNT.backend.createClass({ school: null, grade: '5', name: '9', size: 2 }); return { code: r.cls.code, pin: r.pins[1], uid: r.cls.code + '-1' }; });
+   await login(d1, K); await play(d1, 100, 1, 'd1a', 1);
+   // ① 기기1을 나가지 않고 덮어 둠 → 기기2에서 더 많이 하고 나감 → 기기1을 다시 열면 저절로 나가면서 옛 사본을 올림
+   await move(d1, d2); await openApp(d2); await login(d2, K); await play(d2, 900, 9, 'd2a', 3); await d2.evaluate(() => ACCOUNT.logout());
+   const s1a = await srv(d2, K.uid);
+   await move(d2, d1); await d1.evaluate(() => localStorage.setItem('mmk.seen', String(Date.now() - 30 * 60000))); await openApp(d1); await d1.waitForTimeout(3000);
+   const s1 = await srv(d1, K.uid), me1 = await d1.evaluate(() => ACCOUNT.me);
+   console.log('두 기기 ① 저절로 나가기:', JSON.stringify({ before: s1a, after: s1, me: me1 }));
+   ok(!me1 && s1 && s1.xp === 900 && s1.plays === 9 && s1.stars === 3 && s1.ach.includes('d1a') && s1.ach.includes('d2a'), '두 기기 ①: 앞 기기가 저절로 나가며 올려도 서버의 새 기록이 옛것으로 돌아가지 않음(도전과제는 합쳐짐)');
+   // ② 기기1에서 나갈 때 인터넷이 끊겨 못 올림(못 올린 표시가 남음) → 기기2에서 더 함 → 기기1에 다시 로그인
+   await login(d1, K); await d1.evaluate(async () => { const B = ACCOUNT.backend, real = B.push; const s = PROG.load(); s.xp += 30; s.ach.d1b = Date.now(); store.set('prog', s); B.push = async () => { throw window.MMK_ERR.fail('net', 'x'); }; await ACCOUNT.logout(); B.push = real; });
+   const dirty2 = await d1.evaluate((u) => localStorage.getItem('mmk.dirty.' + u), K.uid);
+   await move(d1, d2); await openApp(d2); await login(d2, K); await play(d2, 1500, 14, 'd2b', 3); await d2.evaluate(() => ACCOUNT.logout());
+   await move(d2, d1); await openApp(d1); await login(d1, K); await d1.waitForTimeout(800);
+   const s2 = await srv(d1, K.uid), dev2 = await d1.evaluate((u) => ({ xp: PROG.load().xp, dirty: localStorage.getItem('mmk.dirty.' + u) }), K.uid);
+   console.log('두 기기 ② 못 올린 채 다시 로그인:', JSON.stringify({ dirty2, server: s2, device: dev2 }));
+   ok(dirty2 === '1' && s2.xp === 1500 && s2.plays === 14 && ['d1a', 'd1b', 'd2a', 'd2b'].every((x) => s2.ach.includes(x)) && dev2.xp === 1500 && !dev2.dirty, '두 기기 ②: 못 올린 사본으로 다시 들어와도 서버의 새 기록을 지우지 않고 합쳐 올림');
+   // ③ 기기1이 올린 것이 서버에 닿았는데 답을 못 받음 → 기기2가 그 뒤에 더 올림 → 기기1이 다시 올림
+   const lost = await d1.evaluate(async () => { const B = ACCOUNT.backend, real = B.push; B.push = async (...x) => { await real.apply(B, x); throw window.MMK_ERR.fail('net', 'x'); }; const s = PROG.load(); s.xp = 1600; s.plays = 15; s.ach.d1c = Date.now(); store.set('prog', s); const r = await ACCOUNT.flush(); B.push = real; return r; });
+   const s3a = await srv(d1, K.uid);
+   await move(d1, d2); await openApp(d2); await login(d2, K); await play(d2, 1700, 16, 'd2c', 3); await d2.evaluate(() => ACCOUNT.logout());
+   await move(d2, d1); await openApp(d1); await d1.evaluate(() => { const s = PROG.load(); s.ach.d1d = Date.now(); store.set('prog', s); return ACCOUNT.flush(); });
+   const s3 = await srv(d1, K.uid), dev3 = await d1.evaluate((u) => ({ xp: PROG.load().xp, plays: PROG.load().plays, dirty: localStorage.getItem('mmk.dirty.' + u), me: !!ACCOUNT.me }), K.uid);
+   console.log('두 기기 ③ 닿았는데 답을 못 받음:', JSON.stringify({ lost, reached: s3a, server: s3, device: dev3 }));
+   ok(lost === false && s3a.xp === 1600 && dev3.me && s3.xp === 1700 && s3.plays === 16 && dev3.xp === 1700 && dev3.plays === 16 && ['d1c', 'd1d', 'd2c'].every((x) => s3.ach.includes(x)) && !dev3.dirty, '두 기기 ③: 답을 못 받은 뒤 다시 올려도 부풀지 않고 서버 기록이 옛것으로 돌아가지 않음');
+   await c1.close(); await c2.close(); }
  // ── 단계 올림 창: 레벨 5에 닿으면 축하 창이 뜨고(배지 그림·이름), Esc·단추로 닫히고, 닫은 뒤 결과 화면을 그대로 쓸 수 있는지 ──
  //   다른 시험은 tests/_page.js 가 이 창을 열리자마자 닫아요. 여기서만 그 손질 없이(새 쪽) 봐요
  { const c2 = await b.newContext({ viewport: W < 500 ? { width: 390, height: 844 } : { width: 1280, height: 800 }, deviceScaleFactor: 2 }); const p2 = await c2.newPage();

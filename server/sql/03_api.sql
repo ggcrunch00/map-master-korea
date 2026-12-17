@@ -8,7 +8,9 @@ create or replace function public.mmk_login(code text, num int, pin text) return
 create or replace function public.mmk_resume(token text) returns jsonb language sql volatile security definer set search_path = '' as $$ select mmk.resume(token) $$;
 create or replace function public.mmk_logout(token text) returns jsonb language sql volatile security definer set search_path = '' as $$ select mmk.logout(token) $$;
 create or replace function public.mmk_pull(token text) returns jsonb language sql volatile security definer set search_path = '' as $$ select mmk.pull(token) $$;
-create or replace function public.mmk_push(token text, bundle jsonb) returns jsonb language sql volatile security definer set search_path = '' as $$ select mmk.push(token, bundle) $$;
+drop function if exists public.mmk_push(text, jsonb); -- 예전 두 칸짜리. 같은 이름이 둘이면 PostgREST 가 어느 것을 부를지 못 골라요
+-- base: 화면이 마지막으로 받은(올린) 판 번호(없으면 null → stale 로 지금 서버 것을 돌려줌)
+create or replace function public.mmk_push(token text, bundle jsonb, base int) returns jsonb language sql volatile security definer set search_path = '' as $$ select mmk.push(token, bundle, base) $$;
 create or replace function public.mmk_play(token text, play jsonb) returns jsonb language sql volatile security definer set search_path = '' as $$ select mmk.play(token, play) $$;
 create or replace function public.mmk_board(token text, q jsonb) returns jsonb language sql volatile security definer set search_path = '' as $$ select mmk.board(token, q) $$;
 

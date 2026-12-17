@@ -5,6 +5,7 @@
 //   - 학교 순위: 순위표 학급만·목록에 있는 학교만, 5명 미만 학교는 순위 밖, 시도 범위, 손님도 볼 수 있음
 //   - 같은 판을 두 번 올려도 한 번만, 너무 빠른 판·꼴이 틀린 판은 거절
 //   - 참여가 적은 학급·학교는 점수를 가림, 로그인 잠금(5번 → 5분, 두 배씩, 20번 → 하루)
+//   - 가린 점수가 뺄셈으로 되살아나지 않는지(학교 점수 × 정원 합 − 보이는 학급, 우리 반 합 − 내가 보탠 것), 학생·선생님이 보는 값의 차이, 목표 연속 달성(3명부터)
 // 사용: (저장소 폴더에서) python3 -m http.server 8140 을 켠 뒤 node tests/board_test.js
 // 진짜 서버 규칙(server/sql)도 같은 숫자를 내는지: server/test/run.sh 가 MMK_SERVER=<흉내 서버 주소> 를 주고 이 파일을 한 번 더 돌려요
 //   (그때는 js/config.js 를 서버 쪽으로 바꿔 끼워 js/backend-supabase.js 를 거쳐요)
@@ -17,7 +18,7 @@ const PORT = process.env.MMK_PORT || 8140, SERVER = process.env.MMK_SERVER || ''
   await p.goto(`http://localhost:${PORT}/index.html`); await p.waitForTimeout(1500);
   const out = await p.evaluate(async (SV) => {
     const canon = (v) => (Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v); // 키 차례는 따지지 않음
-    const bad = [], eq = (m, got, want) => { if (JSON.stringify(canon(got)) !== JSON.stringify(canon(want))) bad.push(`${m}: ${JSON.stringify(got)} ≠ ${JSON.stringify(want)}`); };
+    const bad = [], eq = (m, got, want) => { if (JSON.stringify(canon(got)) !== JSON.stringify(canon(want))) bad.push(`${m}: ${JSON.stringify(got)} ≠ ${JSON.stringify(want)}`); }, ok = (m, c) => { if (!c) bad.push(m); };
     const B = ACCOUNT.backend, X = (i, c) => PROG.xpOf(i, Object.assign({ firstGame: false, firstDaily: false, reps: 0 }, c)).xp;
     if ((B.id === 'supabase') !== !!SV) return { bad: ['백엔드가 기대와 다름: ' + B.id], n: 0, id: B.id };
     // ── 판 경험치 규칙 ──
@@ -83,21 +84,23 @@ const PORT = process.env.MMK_PORT || 8140, SERVER = process.env.MMK_SERVER || ''
     const cA = await B.board({ view: 'class' });
     eq('우리 반 기간', cA.period, { kind: 'week', from: '2026-12-14', to: '2026-12-20', left: 5, back: 0 });
     eq('우리 반 숫자', [cA.xp, cA.per, cA.goal, cA.joined, cA.acc, cA.days, cA.streak], [1156, 289, 1200, 3, 0.779, 2, 0]); // 한 번에: (75+10+10+4+10)/(100+10+10+10+10)=109/140
-    eq('우리 반 지난주', cA.prev, { xp: 200, per: 50, joined: 1 });
+    eq('우리 반 지난주(학생이 볼 때 3명 못 되면 점수 가림)', cA.prev, { xp: null, per: null, joined: 1 });
+    eq('우리 반은 3명이 함께해서 low 없음', 'low' in cA, false);
     eq('함께 찾은 곳', cA.found, { korea: { g: 3, u: 2 }, world: { g: 0, u: 0 } });
     eq('내가 보탠 경험치(하루 500 상한)', cA.mine, { xp: 840 });
     eq('학급 정보', cA.cls, { label: '5학년 1반', size: 4, school: { id: S1.id, name: S1.name }, board: true });
     const cAm = await B.board({ view: 'class', period: 'month' });
     eq('월간', [cAm.period.from, cAm.period.to, cAm.period.left, cAm.xp, cAm.goal], ['2026-12-01', '2026-12-31', 16, 1356, 4800]);
     const cAb = await B.board({ view: 'class', back: 1 });
-    eq('지난 주 보기', [cAb.period.from, cAb.period.left, cAb.xp, cAb.per, cAb.joined, cAb.mine], ['2026-12-07', 0, 200, 50, 1, { xp: 200 }]);
+    eq('지난 주 보기(그때는 한 명만 함께해서 학급 점수는 가리고 내가 보탠 것만)', [cAb.period.from, cAb.period.left, cAb.xp, cAb.per, cAb.acc, cAb.joined, cAb.low, cAb.mine], ['2026-12-07', 0, null, null, null, 1, true, { xp: 200 }]);
     // ── 우리 학교(A1) ──
     const row = (r) => [r.label, r.rank, r.per, r.joined, r.join, r.acc, r.grow, r.low, r.me, r.prevRank];
     const sA = await B.board({ view: 'school' });
     eq('우리 학교 머리', [sA.school, sA.metric, sA.off], [{ id: S1.id, name: S1.name }, 'xp', undefined]);
-    eq('우리 학교 줄(동점은 같은 등수, 끈 학급은 안 나옴)', sA.rows.map(row), [['5학년 1반', 1, 289, 3, 0.75, 0.779, 4.78, false, true, null], ['5학년 2반', 2, 102, 3, 0.6, null, null, false, false, null], ['5학년 3반', 2, 102, 3, 0.6, null, null, false, false, null]]);
+    eq('우리 학교 줄(동점은 같은 등수, 끈 학급은 안 나옴)', sA.rows.map(row), [['5학년 1반', 1, 289, 3, 0.75, 0.779, null, false, true, null], ['5학년 2반', 2, 102, 3, 0.6, null, null, false, false, null], ['5학년 3반', 2, 102, 3, 0.6, null, null, false, false, null]]);
     eq('지표: 한 번에 맞힌 비율', (await B.board({ view: 'school', metric: 'acc' })).rows.map((r) => [r.label, r.rank]), [['5학년 1반', 1], ['5학년 2반', null], ['5학년 3반', null]]);
-    eq('지표: 성장', (await B.board({ view: 'school', metric: 'grow' })).rows.map((r) => [r.label, r.rank, r.grow]), [['5학년 1반', 1, 4.78], ['5학년 2반', null, null], ['5학년 3반', null, null]]);
+    // 성장은 앞 기간에도 3명부터 함께했을 때만(A 는 지난주에 한 명이라, 성장률 4.78 로 그 한 명의 점수 50 이 드러났었음)
+    eq('지표: 성장(앞 기간이 3명 못 되면 없음)', (await B.board({ view: 'school', metric: 'grow' })).rows.map((r) => [r.label, r.rank, r.grow]), [['5학년 1반', null, null], ['5학년 2반', null, null], ['5학년 3반', null, null]]);
     eq('지표: 참여율', (await B.board({ view: 'school', metric: 'join' })).rows.map((r) => [r.label, r.rank, r.join]), [['5학년 1반', 1, 0.75], ['5학년 2반', 2, 0.6], ['5학년 3반', 2, 0.6]]);
     // ── 학교 순위(A1) ── S1 = A(1156/4,3)+B(510/5,3)+F(510/5,3) → 2176/14, S2 = D 850/6
     const srow = (r) => [r.name, r.rank, r.per, r.joined, r.join, r.classes, r.me];
@@ -114,13 +117,14 @@ const PORT = process.env.MMK_PORT || 8140, SERVER = process.env.MMK_SERVER || ''
     eq('직접 적은 학교: 전국으로 바뀜·내 줄 없음', [sE.scope, sE.sido, sE.mine, sE.total], ['all', null, null, 2]);
     await as(G, 1); const sG = await B.board({ view: 'school' }), cG = await B.board({ view: 'class' });
     eq('학교 없는 학급', [sG.school, sG.rows.map((r) => [r.label, r.rank])], [null, [['특수 도움반', null]]]);
-    eq('목표 연속 달성 3주', [cG.xp, cG.goal, cG.streak, cG.acc], [340, 300, 3, null]);
+    eq('한 명뿐인 학급: 학생에게는 점수를 가리고, 목표를 넘어도 3명이 못 되면 연속 달성으로 치지 않음', [cG.xp, cG.per, cG.goal, cG.streak, cG.acc, cG.low, cG.joined, cG.mine], [null, null, 300, 0, null, true, 1, { xp: 340 }]);
     // 손님
     await B.studentLogout();
     eq('손님: 학교 순위는 보임', (await B.board({ view: 'schools' })).total, 2);
     eq('손님: 우리 반은 로그인 필요', await (async () => { try { await B.board({ view: 'class' }); return 'ok'; } catch (e) { return e.code; } })(), 'auth');
     // 선생님이 자기 학급을 볼 때(code 지정): mine 없음
-    const tA = await B.board({ view: 'class', code: A.cls.code }); eq('선생님 보기', [tA.xp, tA.mine], [1156, null]);
+    const tA = await B.board({ view: 'class', code: A.cls.code }); eq('선생님 보기', [tA.xp, tA.mine, tA.prev], [1156, null, { xp: 200, per: 50, joined: 1 }]);
+    const tG = await B.board({ view: 'class', code: G.cls.code }); eq('선생님은 한 명뿐인 학급도 점수가 보임(low 없음). 연속 달성은 누가 보든 같게', [tG.xp, tG.per, 'low' in tG, tG.streak], [340, 340, false, 0]);
     if (!SV) { // 예시를 켜면 '예시' 줄이 섞이고 모두 demo 표시(시험용 서버 흉내에만 있음)
       await B.demoBoard(true); const dm = await B.board({ view: 'schools' });
       eq('예시 켬: 예시 학교는 이름이 "예시 "로 시작하고 demo 표시', dm.rows.filter((r) => r.demo === true).every((r) => /^예시 /.test(r.name)) && dm.rows.some((r) => r.demo === true), true);
@@ -133,11 +137,33 @@ const PORT = process.env.MMK_PORT || 8140, SERVER = process.env.MMK_SERVER || ''
     eq('참여가 3명 못 되는 남의 학급: 점수 가림(사람 수만)', sD.rows.map(row), [['6학년 1반', 1, 141.7, 5, 0.833, null, null, false, true, null], ['6학년 2반', null, null, 1, null, null, null, true, false, null]]);
     eq('가린 줄에는 경험치 합도 없음', sD.rows[1].xp, null);
     await as(H, 1); const sH = await B.board({ view: 'school' });
-    eq('내 학급이면 참여가 적어도 내 점수는 보임(등수 없음)', sH.rows.map(row), [['6학년 1반', 1, 141.7, 5, 0.833, null, null, false, false, null], ['6학년 2반', null, 42.5, 1, 0.25, null, null, true, true, null]]);
+    eq('학생이 볼 때는 참여가 적은 내 학급 줄도 가림', sH.rows.map(row), [['6학년 1반', 1, 141.7, 5, 0.833, null, null, false, false, null], ['6학년 2반', null, null, 1, null, null, null, true, true, null]]);
+    const tH = await B.board({ view: 'school', code: H.cls.code });
+    eq('선생님이 자기 학급으로 보면 내 학급 줄은 그대로(등수 없음)', tH.rows.map(row), [['6학년 1반', 1, 141.7, 5, 0.833, null, null, false, false, null], ['6학년 2반', null, 42.5, 1, 0.25, null, null, true, true, null]]);
+    const tHc = await B.board({ view: 'class', code: H.cls.code }), sHc = await B.board({ view: 'class' });
+    eq('우리 반: 선생님은 그대로, 학생은 3명 못 되면 가림', [tHc.xp, tHc.per, 'low' in tHc, sHc.xp, sHc.per, sHc.low, sHc.joined, sHc.mine], [170, 42.5, false, null, null, true, 1, { xp: 170 }]);
+    // 뺄셈 막기 ①: 학교 점수 × 정원 합 − 보이는 학급의 경험치로 가린 학급(H, 한 명)의 점수를 셈할 수 없음. 학교 점수에 H 가 섞이지 않음
+    await as(D, 1); const aD = await B.board({ view: 'schools' }), dRow = aD.rows.find((r) => r.name === S2.name);
+    eq('학교 점수에는 3명부터 함께한 학급만(가린 학급은 정원·사람 수에도 안 섞임)', dRow && [dRow.per, dRow.joined, dRow.classes, dRow.join], [141.7, 5, 1, 0.833]);
+    ok('학교 점수에서 뺄셈으로 가린 학급의 점수가 나오지 않음', dRow && Math.round(dRow.per * (6 + 4) - 850) !== 170);
     const S3 = pick('제주'); const I = await mk({ school: S3, grade: '4', name: '1', size: 5 });
     eq('I', [await send(I, 1, [{}]), await send(I, 2, [{}])], [[170], [170]]);
     await as(I, 1); const sI = await B.board({ view: 'schools' });
-    eq('5명 못 되는 우리 학교: 순위 밖이고 점수 가림', [sI.total, sI.rows.some((r) => r.name === S3.name), sI.mine && [sI.mine.name, sI.mine.rank, sI.mine.per, sI.mine.joined, sI.mine.join, sI.mine.grow, sI.mine.classes, sI.mine.me]], [2, false, [S3.name, null, null, 2, null, null, 1, true]]);
+    eq('5명 못 되는 우리 학교: 순위 밖이고 점수 가림(두 명뿐인 학급은 학교 셈에도 안 들어감)', [sI.total, sI.rows.some((r) => r.name === S3.name), sI.mine && [sI.mine.name, sI.mine.rank, sI.mine.per, sI.mine.joined, sI.mine.join, sI.mine.grow, sI.mine.classes, sI.mine.me]], [2, false, [S3.name, null, null, 0, null, null, 0, true]]);
+    // 뺄셈 막기 ②: 우리 반에 두 명만 함께했으면 '우리 반 합 − 내가 보탠 것' 이 짝의 점수가 됨 → 학생에게는 반 합을 주지 않음
+    const I1 = await B.board({ view: 'class' });
+    eq('두 명뿐인 우리 반: 반 합·평균을 가리고 내가 보탠 것만', [I1.xp, I1.per, I1.acc, I1.low, I1.joined, I1.mine], [null, null, null, true, 2, { xp: 170 }]);
+    const tI = await B.board({ view: 'class', code: I.cls.code }); eq('선생님은 두 명뿐인 반도 합이 보임', [tI.xp, tI.per, 'low' in tI], [340, 68, false]);
+    // ── 목표 연속 달성은 3명부터 함께한 기간만(누가 보든) ── K: 세 명(목표 900), L: 두 명(목표 600, 경험치는 넘음)
+    const S4 = pick('대전'); await setNow('2026-12-02');
+    const K = await mk({ school: S4, grade: '3', name: '1', size: 3 }), L = await mk({ school: S4, grade: '3', name: '2', size: 2 });
+    await setNow('2026-12-09'); for (const [Q, n] of [[K, 3], [L, 2]]) for (let i = 1; i <= n; i++) eq(Q.cls.label + ' ' + i + ' 지난주', await send(Q, i, [big, big]), [200, 170]);
+    await setNow('2026-12-16'); for (const [Q, n] of [[K, 3], [L, 2]]) for (let i = 1; i <= n; i++) eq(Q.cls.label + ' ' + i + ' 이번 주', await send(Q, i, [big, big]), [170, 170]);
+    await as(K, 1); const cK = await B.board({ view: 'class' }), sK = await B.board({ view: 'school', metric: 'grow' });
+    eq('세 명이 두 주 내리 목표를 이룸', [cK.xp, cK.goal, cK.streak, 'low' in cK, cK.prev], [1020, 900, 2, false, { xp: 1110, per: 370, joined: 3 }]);
+    eq('앞 기간에도 3명이면 성장이 나옴', sK.rows.map((r) => [r.label, r.rank, r.grow, r.low]), [['3학년 1반', 1, -0.081, false], ['3학년 2반', null, null, true]]);
+    await as(L, 1); const cL = await B.board({ view: 'class' }), tL = await B.board({ view: 'class', code: L.cls.code });
+    eq('두 명은 경험치가 목표를 넘어도 연속 달성 0(학생·선생님 모두)', [cL.streak, cL.low, cL.xp, tL.streak, tL.xp, tL.goal], [0, true, null, 0, 680, 600]);
     // ── 로그인 잠금 ── (맨 끝에: 시계를 많이 옮김)
     const tryPin = async (K, num, pin) => { try { await B.studentLogin(K.cls.code, num, pin); return 'ok'; } catch (e) { return e.code + (e.left != null ? e.left : '') + (e.wait != null ? e.wait : ''); } };
     const no = (pin) => (pin === '0000' ? '0001' : '0000'), first5 = [];

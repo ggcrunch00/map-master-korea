@@ -129,6 +129,10 @@
 .bd-goal.done .bd-goal-n strong { color: var(--ok); }
 .bd-goal-s { margin: 0; line-height: 1.5; }
 .bd-goal-s .ic { width: 18px; height: 18px; vertical-align: -3px; margin-right: 4px; color: var(--ok); }
+/* 함께한 친구가 3명 못 되어 반 점수를 가렸을 때의 안내(막대·숫자 대신) */
+.bd-goal-s.bd-low { display: flex; gap: 6px; align-items: flex-start; font-size: 1.0625rem; overflow-wrap: anywhere; }
+.bd-goal-s.bd-low .ic { color: var(--accent); margin: 3px 0 0; flex: none; }
+.bd-goal .hint { margin: 0; }
 .bd-mine { margin: 4px 0 0; padding-top: 8px; border-top: 1.5px dashed var(--panel-line); font-weight: 700; }
 .bd-mine .ic { width: 18px; height: 18px; vertical-align: -3px; margin-right: 6px; color: var(--accent); }
 .bd-mine b { font-family: var(--display); font-weight: 400; font-size: 1.25rem; margin-left: 4px; }

@@ -285,6 +285,9 @@ pg_dump "<이음 문자열>" --schema=mmk --no-owner --no-privileges -f mmk_$(da
 **조절값 바꾸기.** 서버를 다시 올리지 않고 바꿀 수 있어요. 예: `update mmk.cfg set v = 200 where k = 'ip_fail_per_10m';` 전체 목록은 `select * from mmk.cfg order by k;`
 
 **서버 규칙을 고쳤을 때.** 로컬에서 `server/test/run.sh` 가 모두 통과한 뒤, 바뀐 SQL 파일을 [3번](#3-sql-올리기) 차례대로 다시 돌려요(다시 돌려도 되게 썼어요). 그 뒤 점검표의 '나'·'라'.
+- 12-17 고침(기록 묶음의 판 번호·순위표 가리기)을 먼저 올린 서버에 넣을 때는 **01 → 02 → 03 을 모두** 다시 돌려요. 01 이 `mmk.students.bundle_rev` 칸을 더하고, 02·03 이 예전 두 칸짜리 올리기 함수(`mmk.push(text, jsonb)`·`public.mmk_push(text, jsonb)`)를 지우고 `base` 를 받는 새 함수를 만들어요.
+  돌린 뒤 `select p.oid::regprocedure from pg_proc p where p.proname = 'mmk_push';` 가 `mmk_push(text,jsonb,integer)` 한 줄인지 봐요.
+- 이 고침은 화면 파일(`js/account.js`·`js/backend-supabase.js`)과 **같은 때** 올려요. 옛 화면은 `base` 없이 올려서 새 서버 함수를 찾지 못해요(기록 묶음이 안 올라가고, 판·순위표는 그대로 돌아요). 화면을 올린 뒤 학생 기기에서 한 번 새로 고치면 맞춰져요.
 
 **접을 때.** [SECURITY.md 의 "일이 났을 때"](SECURITY.md#6-일이-났을-때) 마지막 줄.
 
