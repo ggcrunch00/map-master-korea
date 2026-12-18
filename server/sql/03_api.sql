@@ -13,6 +13,8 @@ drop function if exists public.mmk_push(text, jsonb); -- 예전 두 칸짜리. �
 create or replace function public.mmk_push(token text, bundle jsonb, base int) returns jsonb language sql volatile security definer set search_path = '' as $$ select mmk.push(token, bundle, base) $$;
 create or replace function public.mmk_play(token text, play jsonb) returns jsonb language sql volatile security definer set search_path = '' as $$ select mmk.play(token, play) $$;
 create or replace function public.mmk_board(token text, q jsonb) returns jsonb language sql volatile security definer set search_path = '' as $$ select mmk.board(token, q) $$;
+-- 제보(손님도): 로그인과 상관없이 받아요. 누가 보냈는지는 넘기지 않아요
+create or replace function public.mmk_report(rep jsonb) returns jsonb language sql volatile security definer set search_path = '' as $$ select mmk.report(rep) $$;
 
 create or replace function public.mmk_teacher() returns jsonb language sql volatile security definer set search_path = '' as $$ select mmk.teacher() $$;
 create or replace function public.mmk_class_create(school jsonb, grade text, name text, size int, board boolean) returns jsonb language sql volatile security definer set search_path = '' as $$ select mmk.class_create(school, grade, name, size, board) $$;
@@ -32,7 +34,7 @@ do $$ declare f record; begin
     execute format('revoke all on function %s from public', f.sig);
     if exists (select 1 from pg_roles where rolname = 'anon') then execute format('revoke all on function %s from anon', f.sig); end if;
     if exists (select 1 from pg_roles where rolname = 'authenticated') then execute format('revoke all on function %s from authenticated', f.sig); end if;
-    if f.proname in ('mmk_login', 'mmk_resume', 'mmk_logout', 'mmk_pull', 'mmk_push', 'mmk_play', 'mmk_board') then
+    if f.proname in ('mmk_login', 'mmk_resume', 'mmk_logout', 'mmk_pull', 'mmk_push', 'mmk_play', 'mmk_board', 'mmk_report') then
       execute format('grant execute on function %s to anon, authenticated', f.sig);
     else
       execute format('grant execute on function %s to authenticated', f.sig);

@@ -53,6 +53,10 @@ body { background: var(--sea); }
 .hub { position: fixed; inset: 0; z-index: 30; overflow-y: auto; background: var(--paper); overscroll-behavior: contain; }
 .hub-top { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 14px; min-height: 64px;
   padding: 8px 124px 8px max(20px, env(safe-area-inset-left, 0px)); background: var(--paper); border-bottom: 2px solid var(--ink); }
+/* 제보 단추(#reportBtn)가 오른쪽 위 단추 줄에 하나 더 있어요. 넓은 화면은 첫 화면 머리 오른쪽 여백을 그만큼 늘리고,
+   860px 까지(휴대폰·세운 태블릿)는 자리가 모자라 첫 화면에서만 숨겨요(순위표·내 기록 단추를 가려서). 게임 화면에서는 늘 보여요 */
+@media (min-width: 861px) { .hub-top { padding-right: 174px; } }
+@media (max-width: 860px) { body[data-screen="home"] #reportBtn { display: none; } }
 .hub .brand { display: flex; align-items: center; gap: 10px; min-height: 0; margin: 0; padding: 0; background: none; }
 .hub .emblem { width: 44px; height: 44px; flex: none; }
 .hub .brand h1 { font-family: var(--display); font-weight: 400; font-size: 1.5rem; letter-spacing: 0.01em; margin: 0; line-height: 1.1; white-space: nowrap; }
@@ -388,6 +392,24 @@ body { background: var(--sea); }
 .ach-num { font-size: 0.75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .ach-done { display: inline-flex; align-items: center; gap: 3px; font-size: 0.8125rem; font-weight: 700; color: var(--ok); }
 .ach-done .ic { width: 15px; height: 15px; }
+/* 제보하기 창(js/report.js) */
+.report-box { width: min(480px, calc(100vw - 32px)); }
+.rp-lead { margin: 0; line-height: 1.55; }
+.rp-ctx { display: flex; gap: 10px; align-items: flex-start; background: var(--chip); border: 1.5px solid var(--panel-line); border-radius: 12px; padding: 10px 12px; }
+.rp-ctx > .ic { width: 20px; height: 20px; flex: none; margin-top: 2px; fill: var(--muted); }
+.rp-ctx div { display: grid; gap: 2px; min-width: 0; }
+.rp-ctx small { color: var(--muted); font-size: 0.8125rem; }
+.rp-ctx span { overflow-wrap: anywhere; line-height: 1.45; }
+.rp-pick, .report-box .field { display: grid; gap: 0; }
+.report-box .label small { font-weight: 400; }
+.rp-warn { display: flex; gap: 6px; align-items: flex-start; line-height: 1.5; }
+.rp-warn .ic { width: 18px; height: 18px; flex: none; margin-top: 1px; fill: currentColor; }
+.rp-msg { margin: 0; min-height: 0; }
+.rp-msg:empty { display: none; }
+.rp-done { text-align: center; padding: 10px 0 4px; }
+.rp-done .ic { width: 52px; height: 52px; fill: var(--ok, #2e9d5b); }
+.rp-done h3 { margin: 6px 0 4px; font-family: var(--display); font-weight: 400; font-size: 1.375rem; }
+.rp-done p { margin: 0; color: var(--muted); }
 .me-note, .acct-note { margin: 0; font-size: 0.8125rem; color: var(--muted); line-height: 1.5; }
 .acct-note .ic { width: 15px; height: 15px; vertical-align: -2px; margin-right: 4px; }
 .acct-note.mock { background: var(--mid-bg); color: var(--mid-ink); border-radius: 10px; padding: 8px 10px; }

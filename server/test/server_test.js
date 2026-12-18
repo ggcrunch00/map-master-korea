@@ -69,7 +69,7 @@ const play = (o) => Object.assign({ id: "server-test-" + String(++seq).padStart(
   eq("학생 함수는 anon 도 부를 수 있음", await one("select has_function_privilege('anon', 'public.mmk_login(text, integer, text)', 'execute')"), true);
   eq("같은 이름의 바깥 문 함수는 하나씩(PostgREST 가 고를 수 있게. 예전 두 칸짜리 mmk_push 는 지움)", await one(`select count(*) from (select p.proname ${pub} group by p.proname having count(*) > 1) x`), 0);
   eq("올리기는 판 번호(base)를 받음", await one("select count(*) from pg_proc where oid = 'public.mmk_push(text, jsonb, integer)'::regprocedure"), 1);
-  eq("선생님 함수는 anon 이 못 부름", await one(`select count(*) ${pub} and p.proname not in ('mmk_login','mmk_resume','mmk_logout','mmk_pull','mmk_push','mmk_play','mmk_board') and has_function_privilege('anon', p.oid, 'execute')`), 0);
+  eq("선생님 함수는 anon 이 못 부름", await one(`select count(*) ${pub} and p.proname not in ('mmk_login','mmk_resume','mmk_logout','mmk_pull','mmk_push','mmk_play','mmk_board','mmk_report') and has_function_privilege('anon', p.oid, 'execute')`), 0);
 
   // ── 나. 선생님·학급 ──
   const t1 = await teacher("kim@school.test"), t2 = await teacher("lee@example.com");
@@ -329,6 +329,27 @@ const play = (o) => Object.assign({ id: "server-test-" + String(++seq).padStart(
   eq("탈퇴 전", await cnt(Z.cls.code), [1, 3, 1, 1, 1, 1]);
   eq("선생님 탈퇴: 학급·학생·세션·판·잠금 기록과 로그인 계정까지 지워짐", [(await rpc("mmk_teacher_delete", {}, t3)).ok, await cnt(Z.cls.code), await one("select count(*) from auth.users where email = 'park@school.test'"), await one("select count(*) from mmk.teachers"), (await rpc("mmk_teacher", {}, t3)).ok], [{ account: true }, [0, 0, 0, 0, 0, 0], 0, 2, { signedIn: false }]);
   eq("학급 지우기: 딸린 것이 모두 지워짐", [E(await rpc("mmk_class_delete", { code: V2.cls.code }, t1)), await cnt(V2.cls.code), E(await rpc("mmk_resume", { token: tV2 }))], ["ok", [0, 0, 0, 0, 0, 0], "auth"]);
+  // ── 제보: 손님도 보냄, 누가 보냈는지는 적지 않음, 꼴·횟수 살피기 ──
+  {
+    const R0 = await one("select count(*) from mmk.reports");
+    eq("제보: 손님(anon)이 보냄", await rpc("mmk_report", { rep: { kind: "answer", msg: "정답이 다른 곳 같아요", ctx: { game: "quiz", key: "G142", qn: "3/10", vw: 390 } } }, { ip: "10.9.9.1" }), { ok: true });
+    const last = await one("select to_jsonb(r) - 'id' - 'at' from mmk.reports r order by id desc limit 1");
+    eq("제보: 적힌 것(누가·어디서는 없음)", last, { kind: "answer", msg: "정답이 다른 곳 같아요", ctx: { game: "quiz", key: "G142", qn: "3/10", vw: 390 }, done: false, note: "" });
+    eq("제보 표에는 계정·인터넷 주소 칸이 없음", await one("select count(*) from information_schema.columns where table_schema = 'mmk' and table_name = 'reports' and column_name in ('ip', 'code', 'num', 'uid', 'token')"), 0);
+    await rpc("mmk_report", { rep: { kind: "etc", msg: "제 번호는 010-1234-5678 이고 메일은 kid@example.com 이에요\n<b>", ctx: { "Bad-Key": 1, ok: "x".repeat(400), obj: { a: 1 }, arr: [1] } } }, { ip: "10.9.9.1" });
+    const l2 = await one("select jsonb_build_object('msg', msg, 'ctx', ctx) from mmk.reports order by id desc limit 1");
+    eq("제보: 전화번호·전자우편은 가리고, 줄바꿈·꺾쇠는 빼고, 상황은 꼴이 맞는 것만(글 300자까지)", l2, { msg: "제 번호는 (가림) 이고 메일은 (가림) 이에요 b", ctx: { ok: "x".repeat(300) } });
+    eq("제보: 꼴이 틀리면 invalid", [E(await rpc("mmk_report", { rep: { kind: "zzz" } }, { ip: "10.9.9.2" })), E(await rpc("mmk_report", { rep: null }, { ip: "10.9.9.2" })), E(await rpc("mmk_report", { rep: { kind: "bug", msg: "가".repeat(2001) } }, { ip: "10.9.9.2" }))], ["invalid", "invalid", "invalid"]);
+    for (const role of ["anon", "authenticated"]) eq(`${role}: 제보 표를 직접 못 보고 속 함수도 못 부름`, [await sql("select count(*) from mmk.reports", role), await sql("select mmk.report('{}'::jsonb)", role)], [{ err: "42501" }, { err: "42501" }]);
+    await cfg("report_per_10m", 3);
+    const seen = []; for (let i = 0; i < 4; i++) seen.push(E(await rpc("mmk_report", { rep: { kind: "bug" } }, { ip: "10.9.9.3" })));
+    eq("제보: 같은 주소에서 10분에 report_per_10m 번까지(넘으면 limit), 다른 주소는 그대로", [seen, E(await rpc("mmk_report", { rep: { kind: "bug" } }, { ip: "10.9.9.4" }))], [["ok", "ok", "ok", "limit"], "ok"]);
+    await cfg("report_per_10m", 30); await cfg("reports_per_day", 0);
+    const lim = await rpc("mmk_report", { rep: { kind: "bug" } }, { ip: "10.9.9.5" });
+    eq("제보: 하루 전체 상한을 넘으면 limit(알림 글과 함께)", [E(lim), !!(lim.err && lim.err.msg)], ["limit", true]);
+    await cfg("reports_per_day", 2000);
+    eq("제보: 받은 것은 6개(꼴이 틀린 것·넘친 것은 안 적힘)", (await one("select count(*) from mmk.reports")) - R0, 6);
+  }
   const before = await one("select jsonb_build_array((select count(*) from mmk.plays), (select count(*) from mmk.days), (select count(*) from mmk.classes))");
   await tick(3 * 864e2 * 1000 / 1000); // 3일 뒤
   const cl1 = await one("select mmk.cleanup()");
@@ -339,6 +360,7 @@ const play = (o) => Object.assign({ id: "server-test-" + String(++seq).padStart(
   await cfg("keep_tlog_days", 30); await tick(200 * 86400); const cl2b = await one("select mmk.cleanup()");
   eq("조절값을 365일보다 작게 줄여도 1년 안에는 지우지 않음", [cl2b.tlog, (await one("select count(*) from mmk.tlog")) >= tlogAll], [0, true]);
   await cfg("keep_tlog_days", 400); await tick(240 * 86400); const cl3 = await one("select mmk.cleanup()");
+  eq("1년이 지난 제보는 지워짐", [cl3.reports + (cl2.reports || 0) + (cl2b.reports || 0) >= 6, await one("select count(*) from mmk.reports")], [true, 0]);
   eq("400일이 지난 접속기록은 지워짐", [cl3.tlog >= tlogAll, await one("select count(*) from mmk.tlog where at < mmk.now() - interval '400 days'")], [true, 0]);
   eq("550일이 지난 학급은 통째로 지워짐(선생님 계정은 남음)", [cl3.classes, await one("select count(*) from mmk.classes"), await one("select count(*) from mmk.students"), await one("select count(*) from mmk.days"), await one("select count(*) from mmk.teachers")], [before[2], 0, 0, 0, 2]);
 

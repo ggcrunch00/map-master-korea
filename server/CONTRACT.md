@@ -279,6 +279,18 @@ deleteClass(code)             → void                           // 학급·학�
 - 선생님 확인(verified): 운영자가 정해 둔 도메인(예: 교육청 전자우편)으로 들어오면 저절로, 그 밖에는 운영자가 손으로 확인해요(server/DEPLOY.md).
   운영자가 멈춰 둔(hold) 선생님은 도메인이 맞아도 확인되지 않아요(이상한 학급을 학교 순위에서 빼 둘 때. server/SECURITY.md).
 
+## 제보
+
+- `report({ kind, msg, ctx })` → `true`. 로그인과 상관없이 누구나(손님도). 실제 서버: `public.mmk_report(rep jsonb)`(anon 도 부름).
+  - `kind`: `fact`(문제 내용이 틀림) · `answer`(정답 자리가 틀림) · `bug`(게임이 이상함) · `etc`(그 밖의 것). 다른 값이면 `invalid`.
+  - `msg`: 아이가 쓴 글. 2000자가 넘으면 `invalid`. 제어 글자는 띄어쓰기로 바꾸고, 꺾쇠·줄바꿈을 빼고(이름표의 clean 과 같음) 300자로 자른 뒤,
+    전화번호·전자우편처럼 보이는 것(`\d{2,4}[-. ]?\d{3,4}[-. ]?\d{4}`, `…@….xx`)을 `(가림)` 으로 바꿔 둬요.
+  - `ctx`: 화면이 붙인 상황(`js/report.js` 의 `snap`). 이름이 `[a-z]{1,12}` 이고 값이 글·숫자·참거짓인 것만 이름 차례로 30개까지, 글은 300자까지 두고 나머지는 버려요.
+    지금 화면이 싣는 것: `scr`(화면) `game` `mode` `atlas` `lv` `cat` `theme` `timed` `team` `gtitle`(게임 이름) · 문제가 있으면 `qn`(3/10) `key`(문제 열쇠) `title` `sub` `label`(정답) `shown` `ask` `fb`(알림 글) ·
+    `be`(백엔드) `vw` `vh` `zoom` `contrast` `ua`(브라우저) `hash` `data`(행정구역 기준) · 결과 화면이면 `score`.
+  - **누가 보냈는지는 싣지도 적지도 않아요**(계정·학급·토큰·인터넷 주소 없음). 횟수 한도만 인터넷 주소로 세요(`report_per_10m`, 하루 전체 `reports_per_day`) → `limit`.
+- 시험용(Mock)은 이 브라우저의 `mmk.mock.reports` 에 100개까지 모아요. 실제 서버는 `mmk.reports` 표(관리자가 `server/sql/90_analysis.sql` 의 R 로 읽음, `keep_report_days` 뒤 지움).
+
 ## 백엔드마다 다른 것(caps)
 - 시험용: `caps: { teacherAuth: false, demo: true }` — 화면이 선생님 로그인 칸을 감추고, 순위표에 '예시 자료' 단추를 보여 줘요.
 - 실제 서버: `caps: { teacherAuth: true, demo: false, teacherKeep, teacherIdleMin }` — `teacherIdleMin` 은 저절로 나가기까지의 분(0 이면 끔),

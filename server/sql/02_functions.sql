@@ -661,4 +661,34 @@ begin
   return mmk.ok(mmk.board_schools(c, v_kind, v_back, q->>'metric', q->>'scope'));
 end $$;
 
+-- 제보 받기(손님도 보낼 수 있어요). 계정·인터넷 주소는 적지 않아요. server/CONTRACT.md 의 '제보'
+--   ctx 는 화면이 붙인 상황: 이름이 [a-z]{1,12} 이고 값이 글·숫자·참거짓인 것만 30개까지, 글은 300자까지 받아요(나머지는 버림)
+create or replace function mmk.mask(p text) returns text language sql immutable set search_path = '' as $$
+  select regexp_replace(regexp_replace(p,
+    '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}', '(가림)', 'g'),
+    '\d{2,4}[-. ]?\d{3,4}[-. ]?\d{4}', '(가림)', 'g') $$;
+create or replace function mmk.report(p jsonb) returns jsonb language plpgsql volatile set search_path = '' as $$
+declare v_kind text; v_msg text; c jsonb := '{}'::jsonb; e record; n int := 0;
+begin
+  if mmk.hit('rp:ip:' || mmk.ip(), 600, mmk.cfg('report_per_10m')) then return mmk.err('limit', jsonb_build_object('wait', mmk.left_s(600))); end if;
+  if p is null or jsonb_typeof(p) <> 'object' then return mmk.err('invalid'); end if;
+  v_kind := case when jsonb_typeof(p->'kind') = 'string' then p->>'kind' end;
+  if v_kind is null or v_kind not in ('fact', 'answer', 'bug', 'etc') then return mmk.err('invalid'); end if;
+  v_msg := case when jsonb_typeof(p->'msg') = 'string' then p->>'msg' else '' end;
+  if length(v_msg) > 2000 then return mmk.err('invalid'); end if;
+  v_msg := mmk.mask(mmk.clean(regexp_replace(v_msg, '[[:cntrl:]]+', ' ', 'g'), 300));
+  if jsonb_typeof(p->'ctx') = 'object' then
+    for e in select key, value from jsonb_each(p->'ctx') order by key loop
+      exit when n >= 30;
+      if e.key ~ '^[a-z]{1,12}$' and jsonb_typeof(e.value) in ('string', 'number', 'boolean') then
+        c := c || jsonb_build_object(e.key, case when jsonb_typeof(e.value) = 'string' then to_jsonb(left(e.value #>> '{}', 300)) else e.value end);
+        n := n + 1;
+      end if;
+    end loop;
+  end if;
+  if mmk.hit('rp:day', 86400, mmk.cfg('reports_per_day')) then return mmk.err('limit', jsonb_build_object('msg', '오늘은 제보가 아주 많이 왔어요. 내일 다시 보내 주세요.')); end if;
+  insert into mmk.reports (at, kind, msg, ctx) values (mmk.now(), v_kind, v_msg, c);
+  return mmk.ok('true'::jsonb);
+end $$;
+
 revoke execute on all functions in schema mmk from public;

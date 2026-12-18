@@ -44,6 +44,9 @@ insert into mmk.cfg (k, v, note) values
   ('bcrypt_cost', 8, '비밀번호 해시 세기(4자리 숫자라 세게 해도 큰 뜻이 없어 빠른 쪽으로. 진짜 방어는 잠금과 표 권한)'),
   ('keep_plays_days', 120, '올린 판 낱낱의 기록을 지우기까지(모은 숫자는 남음)'),
   ('keep_class_days', 550, '만든 지 이만큼 지난 학급을 통째로 지움(한 학년도 + 여유). 0 이면 지우지 않음'),
+  ('report_per_10m', 30, '같은 인터넷 주소에서 10분 동안 보낼 수 있는 제보(한 교실이 한 주소를 같이 쓰므로 넉넉히)'),
+  ('reports_per_day', 2000, '하루에 받는 제보 전체 상한(장난으로 저장 공간을 채우는 것 막기)'),
+  ('keep_report_days', 365, '받은 제보를 지우기까지'),
   ('keep_tlog_days', 400, '선생님 접속기록을 지우기까지(안전성 확보조치 기준 제8조: 1년 이상 보관. 365 보다 작게 하지 마세요)')
 on conflict (k) do nothing;
 create or replace function mmk.cfg(p_k text) returns int language sql stable set search_path = '' as $$ select v from mmk.cfg where k = p_k $$;
@@ -155,6 +158,18 @@ create table if not exists mmk.tlog (
   act text not null, code text, num int);
 create index if not exists tlog_at on mmk.tlog (at);
 create index if not exists tlog_who on mmk.tlog (uid, act, at);
+
+-- 제보: 학생·손님이 화면의 '제보하기'로 보낸 것(문제 내용이 틀림·정답 자리가 틀림·게임이 이상함). 관리자가 모아 보고 고쳐요(server/sql/90_analysis.sql).
+--   누가 보냈는지는 적지 않아요(계정·학급·인터넷 주소 없음). 횟수 제한만 mmk.rate 에서 인터넷 주소로 세요(이틀 뒤 지워짐).
+--   kind: fact(문제 내용이 틀림) · answer(정답 자리가 틀림) · bug(게임이 이상함) · etc(그 밖의 것)
+--   msg: 아이가 쓴 글(300자까지. 전화번호·전자우편처럼 보이는 것은 가려서 둠). ctx: 화면이 붙인 상황(게임·문제·화면 크기 등)
+--   done·note: 관리자가 살펴봤는지·메모. keep_report_days 뒤에 mmk.cleanup() 이 지워요
+create table if not exists mmk.reports (
+  id bigint generated always as identity primary key,
+  at timestamptz not null, kind text not null check (kind in ('fact', 'answer', 'bug', 'etc')),
+  msg text not null default '', ctx jsonb not null default '{}'::jsonb,
+  done boolean not null default false, note text not null default '');
+create index if not exists reports_at on mmk.reports (at);
 
 -- 줄 단위 보안: 정책 없이 켜 두기(= API 역할은 표를 직접 못 봄)
 do $$ declare t text; begin

@@ -16,7 +16,7 @@ map-trifold chalkboard-teacher house arrow-clockwise medal target sliders-horizo
 check-circle x-circle lightning map-pin student push-pin crown globe-simple question shuffle palette cloud-lightning camera
 text-t intersect ranking list-magnifying-glass brain tag
 sign-in sign-out user-circle seal-check footprints calendar-check binoculars identification-card key printer arrow-fat-up sparkle lock-key flag-checkered treasure-chest globe-stand handshake stack
-music-notes buildings graduation-cap users-three caret-up trend-up chart-bar pencil-simple trash user-plus envelope-simple shield-check warning flask
+music-notes buildings graduation-cap users-three caret-up trend-up chart-bar pencil-simple trash user-plus envelope-simple shield-check warning flask megaphone-simple paper-plane-tilt
 """.split()
 syms = []
 for n in NAMES:

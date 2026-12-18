@@ -145,3 +145,23 @@ select at at time zone 'Asia/Seoul' as 때, left(email, 2) || '…@' || split_pa
 
 -- ■ H3. 접속기록이 얼마나 쌓였는지와 가장 오래된 날(keep_tlog_days 가 지난 것은 mmk.cleanup() 이 지워요)
 select count(*) as 줄, min(at) as 가장_오래된_것, pg_size_pretty(pg_total_relation_size('mmk.tlog')) as 크기 from mmk.tlog;
+
+-- ───────── R. 제보 모아 보기(화면의 '제보하기'로 온 것) ─────────
+-- 누가 보냈는지는 적혀 있지 않아요. 글(msg)은 아이가 쓴 것이라 밖에 보이지 않아요.
+-- kind: fact(문제 내용이 틀림) · answer(정답 자리가 틀림) · bug(게임이 이상함) · etc(그 밖의 것)
+
+-- ■ R1. 아직 살펴보지 않은 제보(최근 것부터 100개)
+select id, to_char(at at time zone 'Asia/Seoul', 'MM-DD HH24:MI') as 때, kind as 까닭, msg as 글,
+       ctx->>'gtitle' as 게임, ctx->>'qn' as 몇째, ctx->>'key' as 문제_열쇠, ctx->>'title' as 문제, ctx->>'label' as 정답,
+       ctx->>'scr' as 화면, ctx->>'atlas' as 지도, ctx->>'vw' || '×' || (ctx->>'vh') as 화면_크기, ctx->>'ua' as 브라우저
+from mmk.reports where not done order by at desc limit 100;
+
+-- ■ R2. 같은 문제에 모인 제보(여럿이 같은 곳을 짚으면 먼저 고쳐요)
+select ctx->>'key' as 문제_열쇠, min(ctx->>'title') as 문제, min(ctx->>'label') as 정답, count(*) as 제보,
+       count(*) filter (where kind = 'fact') as 내용, count(*) filter (where kind = 'answer') as 정답_자리, count(*) filter (where kind = 'bug') as 버그,
+       to_char(max(at) at time zone 'Asia/Seoul', 'MM-DD') as 마지막
+from mmk.reports where not done and coalesce(ctx->>'key', '') <> '' group by 1 order by 4 desc, 8 desc limit 50;
+
+-- ■ R3. (고치는 것) 살펴본 제보 표시하기. 이 파일에서 유일하게 표를 바꾸는 줄이라 막아 두었어요. id 를 넣고 앞의 -- 를 지운 뒤 돌려요
+-- update mmk.reports set done = true, note = '고침: 해설 문장 바꿈' where id in (0);
+-- (문제 하나에 온 것을 한꺼번에) update mmk.reports set done = true where ctx->>'key' = 'G142' and not done;

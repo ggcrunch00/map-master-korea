@@ -139,6 +139,25 @@
     old: "서버를 새로 맞추는 중이에요. 조금 뒤에 다시 들어와 주세요.",
     tab: "다른 탭에서 로그인이 바뀌었어요. 확인하고 다시 해 봐요.", // 같은 브라우저의 다른 탭이 그사이 세션을 바꿈(서버가 주는 오류는 아님)
   };
+  // 제보 다듬기: 서버(mmk.report, server/sql/02_functions.sql)와 같은 규칙. 꼴이 틀리면 invalid
+  //   kind 네 가지 · msg 는 제어 글자를 띄어쓰기로 바꾸고 clean(300자) 뒤 전화번호·전자우편처럼 보이는 것을 (가림)으로 ·
+  //   ctx 는 이름이 [a-z]{1,12} 이고 값이 글·숫자·참거짓인 것만 이름 차례로 30개까지(글은 300자까지)
+  const REPORT_KINDS = ["fact", "answer", "bug", "etc"];
+  const maskPI = (s) => s.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "(가림)").replace(/\d{2,4}[-. ]?\d{3,4}[-. ]?\d{4}/g, "(가림)");
+  function reportOf(r) {
+    const obj = (x) => !!x && typeof x === "object" && !Array.isArray(x);
+    if (!obj(r) || !REPORT_KINDS.includes(r.kind)) throw fail("invalid", MSG.invalid);
+    let msg = typeof r.msg === "string" ? r.msg : "";
+    if (msg.length > 2000) throw fail("invalid", MSG.invalid);
+    msg = maskPI(clean(msg.replace(/[\x00-\x1f\x7f]+/g, " "), 300));
+    const ctx = {}; let n = 0;
+    if (obj(r.ctx)) for (const k of Object.keys(r.ctx).sort()) {
+      if (n >= 30) break;
+      const v = r.ctx[k];
+      if (/^[a-z]{1,12}$/.test(k) && (typeof v === "string" || typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v)))) { ctx[k] = typeof v === "string" ? v.slice(0, 300) : v; n++; }
+    }
+    return { kind: r.kind, msg, ctx };
+  }
   const DEMO_NAMES = ["도토리나무", "솜사탕구름", "종이배", "반딧불숲", "조약돌", "풍선껌", "딱따구리", "은하수길", "달고나", "해바라기씨", "무지개별", "구름다리", "파랑새숲", "꿈나무열매"];
   const DEMO_SIDO = ["서울특별시", "경기도", "부산광역시", "강원특별자치도", "충청남도", "경상북도", "제주특별자치도"];
   const MockBackend = {
@@ -342,6 +361,12 @@
       return { view, period: pub(Pd[0]), scope, sido: scope === "sido" ? my.sido : null, metric, rows: ranked.slice(0, 50), mine, total: ranked.length };
     },
     // 순위표 화면을 미리 볼 수 있게 가짜 학교·학급을 섞어 줌(시험용에만 있음. 처음에는 켜져 있음). on 을 안 주면 지금 값만 돌려줌
+    // ── 제보(server/CONTRACT.md '제보'): 시험용은 이 기기의 mock.reports 에 100개까지 모아요. 누가 보냈는지는 적지 않아요
+    async report(r) {
+      const v = reportOf(r), L = this._get("reports", []);
+      L.push({ at: this._now(), ...v }); this._set("reports", L.slice(-100));
+      return true;
+    },
     async demoBoard(on) { if (on !== undefined) this._set("demo", !!on); return this._get("demo", true); },
 
     // ── 선생님 ── (시험용은 로그인이 없음: 이 기기에서 만든 학급이 곧 내 학급)

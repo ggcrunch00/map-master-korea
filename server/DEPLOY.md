@@ -220,6 +220,7 @@ H=(-H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H "Content-Type: applicati
 - [ ] 선생님 화면을 켜 둔 채 30분 넘게 두면(놀이만 하거나 다른 탭을 보는 것은 '쓰는 것'이 아님) 로그인 창으로 바뀌고 "로그인이 저절로 풀렸어요" 안내가 뜸
 - [ ] 접속기록이 쌓임: `select at at time zone 'Asia/Seoul' as 때, left(email, 2) as 누구, ip, act, code, num from mmk.tlog order by at desc limit 10;` — 방금 한 일(open·class_create·roster·pin_reset·student_clear …)이 보이고 `ip` 가 **내 진짜 주소**임
 - [ ] 선생님 '계정 지우기' → Authentication > Users 에서도 사라짐(안 사라지면 그 사용자를 손으로 지워요 — 서버 함수에 `auth.users` 를 지울 권한이 없는 경우). 접속기록에는 `teacher_delete` 가 남아 있음
+- [ ] 손님으로 게임 하나를 열고 오른쪽 위 확성기(제보하기) → 하나 골라 보내기 → "고마워요" → `select at at time zone 'Asia/Seoul', kind, msg, ctx->>'game', ctx->>'key' from mmk.reports order by id desc limit 3;` 에 보임
 - [ ] `select * from mmk.cfg order by k;` 의 값이 [SECURITY.md 의 한도 표](SECURITY.md#3-무엇을-어떻게-막나)와 같음
 
 **마. 기록(로그)에 비밀번호가 남지 않는지**
@@ -331,6 +332,7 @@ pg_dump "<이음 문자열>" --schema=mmk --no-owner --no-privileges -f mmk_$(da
 | Security Advisor 가 무엇을 알리는지 | 뜻한 것과 아닌 것을 가리기 | 사 |
 | 선생님 저절로 나가기 때 서버 쪽 로그아웃(`/auth/v1/logout?scope=local`)이 듣는지 | 안 들어도 이 기기의 로그인 정보는 지워져요. 서버의 접속 토큰은 길어도 1시간 뒤 끝남 | 라 |
 | 접속기록의 인터넷 주소가 진짜 방문자 주소인지 | 방문자 주소 머리말과 같은 문제 | 다·라 |
+| Table Editor 에서 `mmk` 스키마의 `reports` 표가 보이는지 | 제보를 읽는 길. 안 보이면 SQL Editor 에서 `server/sql/90_analysis.sql` 의 R 로 읽어요 | 라 |
 
 ## 참고한 문서(2026-12-15 에 읽음)
 

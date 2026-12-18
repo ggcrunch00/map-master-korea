@@ -168,6 +168,9 @@
         return rpc("mmk_board", { token: me ? me.token : null, q });
       },
 
+      // ── 제보(손님도): 누가 보냈는지는 싣지 않아요. 다듬기·횟수 제한은 서버(mmk.report)가 해요 ──
+      async report(r) { await rpc("mmk_report", { rep: r || {} }); return true; },
+
       // ── 선생님 ──
       async teacher() {
         idleOut();
