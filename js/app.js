@@ -393,6 +393,7 @@ const GAMES = [
   { id: "timeline", kind: "hist", icon: "clue", engine: "timeline", atlases: ["korea"], title: "연표 놓기", desc: "역사 속 네 가지 일을 일어난 차례대로 놓아요. 지도에 그 일이 일어난 곳이 나와요." },
   { id: "puzzle", kind: "puz", engine: "puzzle", atlases: KD, lvs: () => [1, 2], title: "지도 퍼즐", desc: "조각을 끌어 제자리에 놓아 지도를 완성해요." },
   { id: "color", kind: "puz", engine: "color", atlases: ["korea", "world"], note: (lg) => window.ENGINES.color.note(lg), title: "이웃은 다른 색", desc: "맞닿은 곳은 다른 색으로 지도를 칠해요." },
+  { id: "label", kind: "puz", engine: "label", atlases: KD, lvs: () => [1, 2], note: (lg) => window.ENGINES.label.note(lg), title: "이름표 붙이기", desc: "이름표를 골라 빈 지도의 제자리에 붙여요." },
   { id: "daily", kind: "day", engine: "name", daily: true, note: dailyNote, share: dailyShare, atlases: ["korea"], title: "오늘의 문제", desc: "날마다 새로 나오는 10문제예요. 모두 같은 문제를 풀고 결과를 나눠요." },
 ];
 // 예전 주소(#product 등)는 문제로 찾기의 주제로
@@ -401,7 +402,7 @@ const gameBy = Object.fromEntries(GAMES.map((g) => [g.id, g]));
 GAMES.filter((g) => g.clue).forEach((g) => Object.assign(g, { menu: shapeMenu, onStart: shapeStart, onAsk: g.clue === "where" ? whereAsk : shapeAsk, onDone: shapeDone }));
 const ENG = () => (window.ENGINES && window.ENGINES[G.mode]) || {};
 // 엔진·자료가 아직 없는 게임은 '준비 중'
-const ready = (g) => !!g.engine && (!g.engine.match(/^(latlon|nbr|bigger|dist|puzzle|climate|dir|order|cont|spot|timeline|flagpick|rush|era|hemi|odd|photo|between|top|twenty|memory|color)$/) || !!(window.ENGINES && window.ENGINES[g.engine] && (!window.ENGINES[g.engine].ready || window.ENGINES[g.engine].ready())))
+const ready = (g) => !!g.engine && (!g.engine.match(/^(latlon|nbr|bigger|dist|puzzle|climate|dir|order|cont|spot|timeline|flagpick|rush|era|hemi|odd|photo|between|top|twenty|memory|color|label)$/) || !!(window.ENGINES && window.ENGINES[g.engine] && (!window.ENGINES[g.engine].ready || window.ENGINES[g.engine].ready())))
   && (!g.clue || g.clue === "shape" || clueReady(g.clue));
 
 // 문제로 찾기의 주제: 내용은 게임이 아니라 주제로 고름(안 C)
@@ -439,7 +440,7 @@ const starRow = (n, cls = "") => `<span class="starrow ${cls}" role="img" aria-l
 const GICON = { choro: "palette", season: "cloud-lightning", find: "magnifying-glass", quiz: "chat-circle-text", latlon: "crosshair", spot: "mountains", nbr: "circles-three-plus", fill: "pencil-simple-line", shape: "polygon", where: "paint-bucket",
   flagpick: "flag-banner", flag: "flag", capital: "bank", rush: "timer", hot: "thermometer-hot", route: "path", climate: "cloud-sun", bigger: "scales", dist: "ruler", order: "sort-ascending", dir: "compass",
   cont: "globe-hemisphere-east", hemi: "circle-half", belong: "tree-structure", era: "hourglass-medium", odd: "detective", timeline: "calendar-dots", puzzle: "puzzle-piece", daily: "calendar-star", photo: "camera",
-  cho: "text-t", between: "intersect", top: "ranking", twenty: "list-magnifying-glass", memory: "brain", color: "paint-bucket" };
+  cho: "text-t", between: "intersect", top: "ranking", twenty: "list-magnifying-glass", memory: "brain", color: "paint-bucket", label: "tag" };
 const TAB_ICON = { play: "map-trifold", course: "books", hist: "scroll" };
 const ATLAS_WORD = { korea: "우리나라", dong: "읍면동", world: "세계" };
 const gicon = (g, cls = "") => `<span class="gicon ${cls}" data-k="${g.kind}" aria-hidden="true">${icon(GICON[g.id] || "map-pin")}</span>`;
@@ -644,7 +645,7 @@ function stageRows() {
     [3, `${all} ${M.unitName}`, M.id === "korea" ? "227개 시군구 + 세종·제주시·서귀포시" : `${qu.length}개 ${M.unitName}`],
   ].filter(([lv]) => lvs.includes(lv));
 }
-const BY_LV = ["name", "fill", "hot", "route", "nbr", "puzzle", "bigger", "rush", "between", "twenty", "memory"]; // 범위를 단계로 고르는 게임
+const BY_LV = ["name", "fill", "hot", "route", "nbr", "puzzle", "bigger", "rush", "between", "twenty", "memory", "label"]; // 범위를 단계로 고르는 게임
 const HOW = {
   quiz: "문제를 읽고 정답인 곳을 지도에서 눌러요. 맞히거나 놓치면 해설이 나와요. 한 문제에 기회는 세 번이에요.",
   name: "이름을 보고 지도에서 그곳을 눌러요. 한 문제에 기회는 세 번이에요.",
@@ -886,7 +887,8 @@ function clickAt(cx, cy) {
   if (window.EDIT && EDIT.on) { const u = unitAt(cx, cy); if (u) EDIT.click(u); return; } // 우리 고장 문제 만들기
   if (!G.on || busy) return;
   if (ENG().clickAny) { const p = toSvg(cx, cy); if (WRAP) p.x = ((p.x % WRAP) + WRAP) % WRAP; return ENG().clickAny(p); } // 바다도 누를 수 있는 게임(위도·경도)
-  const u = unitAt(cx, cy); if (!u) return offHint(cx, cy);
+  const u = unitAt(cx, cy);
+  if (!u) { if (ENG().clickNone && ENG().clickNone(toSvg(cx, cy))) return; return offHint(cx, cy); } // clickNone: 땅이 아닌 곳(바다·흐린 곳)을 누른 것도 엔진이 먼저 살핌(이름표 붙이기: 아주 작게 보이는 곳의 둘레). true 를 돌려주면 맡은 것
   const q = cur(); const p = toSvg(cx, cy);
   if (ENG().click) return ENG().click(u, p);
   if (ENG().wait) return; // 보기 고르기·퍼즐처럼 자기 누름 처리가 없는 '기다리는' 게임: 지도는 보기만(누르면 채점하던 오류, 12-14)
@@ -978,9 +980,11 @@ function miss() {
   done(q.quiz ? "정답은 깜빡이는 곳이에요." : `정답은 깜빡이는 곳이에요. ${josa(q.label, "을", "를")} 기억해 둬요.`, "no");
 }
 // 한 판(라운드)을 끝냄: 숨은 고장·이웃 여행처럼 점수를 엔진이 정하는 게임이 씀
-//   r: { pts, ok, tries, badge: [종류, 글], msg, kind }
+//   r: { pts, ok, tries, badge: [종류, 글], msg, kind, sub }
+//   sub: 한 문제(장)에 채점할 것이 여럿인 게임(이름표 붙이기: 한 장에 이름표 6개까지)이 넘김 → { n, ok, first, g, u }.
+//        결과의 '한 번에 맞힘'·'맞힘'과 성장 기록(PROG.game 의 n·ok·first, 맞힌 곳 g·u)은 문제 수 대신 이 수로 셈(tally·foundOf). 점수·최고 기록의 of 는 그대로 장 수
 function endRound(r) {
-  busy = true; addScore(r.pts); log.push({ q: cur(), tries: r.tries, ok: r.ok, badge: r.badge });
+  busy = true; addScore(r.pts); log.push({ q: cur(), tries: r.tries, ok: r.ok, badge: r.badge, sub: r.sub });
   $("#score").textContent = scoreText();
   done(r.msg, r.kind);
 }
@@ -1033,11 +1037,16 @@ const totOf = () => ({ g: M.groups.filter(isQuiz).length, u: M.units.filter(isQu
 function foundOf(lg) {
   const g = new Set(), u = new Set();
   if (gameBy[G.game].kind !== "hist") lg.forEach((l) => {
+    if (l.sub) { (l.sub.g || []).forEach((c) => g.add(c)); (l.sub.u || []).forEach((c) => u.add(c)); return; } // 한 장에 여럿(endRound 의 sub)
     const q = l.q; if (!l.ok || !q || q.quiz || !q.groups || q.groups.length !== 1) return;
     const cs = q.groups[0]; if (!cs.length || !unitBy[cs[0]]) return;
     if (q.groupLv) g.add(unitBy[cs[0]].g); else if (cs.length === 1) u.add(cs[0]);
   });
   return { g: [...g], u: [...u], tot: totOf() };
+}
+// 결과·성장 기록에 쓰는 문제 수: 보통은 한 문제가 하나, 한 장에 채점할 것이 여럿인 게임(endRound 의 sub)은 그 수만큼
+function tally(lg) {
+  return lg.reduce((T, l) => (l.sub ? { n: T.n + l.sub.n, ok: T.ok + l.sub.ok, first: T.first + l.sub.first } : { n: T.n + 1, ok: T.ok + (l.ok ? 1 : 0), first: T.first + (l.ok && l.tries === 0 ? 1 : 0) }), { n: 0, ok: 0, first: 0 });
 }
 function finish(quit) {
   roundId++; // 아직 남은 타이머(저절로 넘어가기 등)는 이제 일하지 않음
@@ -1046,12 +1055,12 @@ function finish(quit) {
   if (Q.length && (Q[0].quiz || ENG().fresh)) { clearMap(); fitHome(); }
   else M.units.forEach((u) => u.el.classList.remove("here")); // 칠한 곳 이름 맞히기의 표시
   const t = performance.now() - t0; $("#prog").style.width = "100%"; paintPips(); $("#streak").hidden = true; $("#streak").dataset.k = 0;
-  const n = log.length, max = n * 100;
+  const n = log.length, max = n * 100, T = tally(log);
   $("#rTitle").textContent = quit ? "그만한 곳까지 결과" : "결과";
   resultLabels("점", "한 번에 맞힘", "맞힘(기회 안에)", "내 최고 점수", "다시 볼 곳 (누르면 지도에서 보여요)");
   $("#rScore").textContent = score; $("#rMax").textContent = max;
-  $("#rFirst").textContent = `${log.filter((l) => l.ok && l.tries === 0).length} / ${n}`;
-  $("#rOk").textContent = `${log.filter((l) => l.ok).length} / ${n}`;
+  $("#rFirst").textContent = `${T.first} / ${T.n}`;
+  $("#rOk").textContent = `${T.ok} / ${T.n}`;
   $("#rTime").textContent = fmtT(t);
   const key = bestKey(), best = store.get(key, null);
   if (!quit && !G.retry && n && !G.team && (!best || score > best.score || (score === best.score && t < best.t))) store.set(key, { score, of: n, t });
@@ -1067,7 +1076,7 @@ function finish(quit) {
   };
   if (!quit && !G.retry) markCourse();
   stampResult(quit || G.team ? null : max ? score / max : 0);
-  PROG.paintResult(n ? PROG.game({ ...playInfo(), ms: Math.round(t), n, ok: log.filter((l) => l.ok).length, first: log.filter((l) => l.ok && l.tries === 0).length, quit, ...foundOf(log) }) : null);
+  PROG.paintResult(n ? PROG.game({ ...playInfo(), ms: Math.round(t), n: T.n, ok: T.ok, first: T.first, quit, ...foundOf(log) }) : null);
   const nb = store.get(key, null); $("#rBest").textContent = nb ? `${nb.score}점` : "-";
   const wrong = log.filter((l) => !l.ok || l.tries > 0);
   $("#review").className = "rlist";
