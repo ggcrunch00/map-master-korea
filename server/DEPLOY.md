@@ -35,10 +35,10 @@
 
 ## 2. Supabase 프로젝트 만들기
 
-1. 새 프로젝트를 만들어요. **리전은 Northeast Asia (Seoul)** 을 골라요(만든 뒤에는 못 바꿔요. 자료가 국내에 저장돼요 — 그래도 운영 회사는 외국 회사라 [PRIVACY.md](PRIVACY.md)의 국외 이전 항목을 봐 주세요).
+1. 새 프로젝트를 만들어요. **리전은 Northeast Asia (Seoul)** 을 골라요(12-19 기준 기본값이 "Auto"라 "Need a specific region?" 을 눌러야 Seoul 이 보여요. 눌러도 Tokyo 가 잡힌 일이 있었으니 만들기 전에 다시 봐요)(만든 뒤에는 못 바꿔요. 자료가 국내에 저장돼요 — 그래도 운영 회사는 외국 회사라 [PRIVACY.md](PRIVACY.md)의 국외 이전 항목을 봐 주세요).
 2. 데이터베이스 비밀번호는 길고 무작위로 만들어 비밀번호 관리자에만 둬요.
 3. Database Settings 에서 **Enforce SSL on incoming connections** 를 켜요(데이터베이스에 직접 이을 때만 해당. API 는 늘 HTTPS).
-4. Data API 설정에서 **노출 스키마(Exposed schemas)가 `public`(과 기본으로 들어 있는 `graphql_public`)뿐인지** 확인해요. `mmk` 는 절대 넣지 않아요.
+4. Data API 설정(12-19 기준 Integrations > Data API > Settings)에서 **노출 스키마(Exposed schemas)가 `public`(과 기본으로 들어 있는 `graphql_public`)뿐인지** 확인해요. `mmk` 는 절대 넣지 않아요.
 5. 쓰지 않는 기능은 꺼 둬요(선택): Database > Extensions 에서 `pg_graphql`. 이 앱은 Storage·Realtime·Edge Functions 도 쓰지 않아요.
 6. Settings > API Keys 에서 **Publishable key**(`sb_publishable_…`)와 프로젝트 주소(`https://….supabase.co`)를 적어 둬요. 이 둘만 화면에 들어가요.
 
