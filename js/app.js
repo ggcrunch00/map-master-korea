@@ -1095,7 +1095,7 @@ function finish(quit) {
   $("#shareBtn").hidden = !(g.share && !quit && !G.retry);
   if (g.share) $("#shareBtn").onclick = async () => {
     const t = g.share(log, score);
-    try { await navigator.clipboard.writeText(t); $("#rNote").textContent = "복사했어요! 채팅방에 붙여 넣어 나눠요."; } catch { prompt("아래 글을 복사해 나눠요.", t); }
+    try { await navigator.clipboard.writeText(t); $("#rNote").textContent = "복사했어요! 채팅방에 붙여 넣어 나눠요."; } catch { ASK.text("아래 글을 복사해 나눠요.", { value: t, copy: true }); }
   };
   if (!quit && !G.retry) markCourse();
   stampResult(quit || G.team ? null : max ? score / max : 0);

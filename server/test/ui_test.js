@@ -13,7 +13,7 @@ const one = async (s) => { const r = await post('/_test/sql', { sql: `select to_
   const b = await chromium.launch(); const p = await b.newPage({ viewport: W < 500 ? { width: 390, height: 844 } : { width: 1280, height: 800 }, deviceScaleFactor: 2 });
   const errs = [], bad = [], ok = (c, m, info) => { if (!c) { bad.push(m); console.log('  ✗', m, info === undefined ? '' : JSON.stringify(info)); } };
   p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && !/Failed to load resource/.test(m.text()) && errs.push(m.text()));
-  p.on('dialog', d => (d.type() === 'prompt' ? d.accept('지우기') : d.accept()));
+  p.on('dialog', d => (d.type() === 'prompt' ? d.accept('지우기') : d.accept())); await require('../../tests/_page')(p); // 화면 안 확인 창(js/ask.js)도 저절로 '확인'
   const shot = (n) => (OUT ? p.screenshot({ path: `${OUT}/srv_${n}_${W}.png` }) : null);
   await p.route('**/js/config.js', (r) => r.fulfill({ contentType: 'text/javascript', body: `window.MMK_CONFIG = { backend: "supabase", supabase: { url: ${JSON.stringify(SERVER)}, anonKey: ${JSON.stringify(KEY)} }, testUntil: "2027-02-28", bgm: { on: false, vol: 0.3 }, idleLogoutMin: 20 };` }));
   const URL = `http://localhost:${PORT}/index.html`;
@@ -143,7 +143,7 @@ const one = async (s) => { const r = await post('/_test/sql', { sql: `select to_
 
   // ── 저절로 나가기를 끈 배포(teacherIdleMin 0): '로그인 유지'를 고를 수 있고, 쉬어도 나가지 않음 ──
   const c2 = await b.newContext({ viewport: { width: 1280, height: 800 } }), q = await c2.newPage();
-  q.on('pageerror', e => errs.push(e.message));
+  q.on('pageerror', e => errs.push(e.message)); await require('../../tests/_page')(q);
   await q.route('**/js/config.js', (r) => r.fulfill({ contentType: 'text/javascript', body: `window.MMK_CONFIG = { backend: "supabase", supabase: { url: ${JSON.stringify(SERVER)}, anonKey: ${JSON.stringify(KEY)} }, testUntil: "2027-02-28", bgm: { on: false, vol: 0.3 }, idleLogoutMin: 20, teacherIdleMin: 0, privacyUrl: "https://school.example/privacy" };` }));
   await q.goto(URL); await q.waitForTimeout(1800); await q.evaluate(() => ME.openLogin('teacher')); await q.waitForTimeout(800);
   const pv = await q.evaluate(() => { const a = document.querySelector('#acctBody .pv-link'); return a && [a.getAttribute('href'), a.target, a.rel, a.textContent.trim()]; });

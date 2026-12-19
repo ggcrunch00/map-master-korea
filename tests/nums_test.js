@@ -8,7 +8,7 @@ const PORT = process.env.MMK_PORT || 8140, U = `http://localhost:${PORT}/index.h
   const errs = []; let checks = 0;
   const must = (c, m) => { checks++; if (!c) errs.push("✗ " + m); return c; };
   const b = await chromium.launch();
-  const p = await b.newPage({ viewport: { width: 390, height: 844 } }); await require("./_page")(p);
+  const p = await b.newPage({ viewport: { width: 390, height: 844 } }); await require("./_page")(p, { manualAsk: true });
   p.on("pageerror", (e) => errs.push("쪽 오류: " + e.message)); p.on("console", (m) => m.type() === "error" && errs.push("console: " + m.text()));
   await p.goto(U); await p.waitForTimeout(1500);
   // 1) 백엔드

@@ -353,3 +353,7 @@ body[data-screen="play"] .util .icon-btn::before, body[data-screen="fill"] .util
   .del-btn { padding: var(--sp-1); min-width: var(--tap); justify-content: center; }
   .del-btn .t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
+.ask-p { margin: 0 0 8px; color: var(--muted); }
+.ask-input { width: 100%; margin: 4px 0 16px; }
+textarea.ask-input { resize: vertical; font: inherit; }
+.ask-acts .go { font-size: 1.125rem; padding: 10px 22px; margin-bottom: 0; }

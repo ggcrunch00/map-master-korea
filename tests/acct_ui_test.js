@@ -59,9 +59,9 @@ const W = +(process.argv[2] || 390), VP = W < 500 ? { width: 390, height: 844 } 
   ok(!!newPin && cs.length === 3 && cs[0][1] === '1' && cs[0][2] === newPin, '한 번호의 새 비밀번호가 카드에도 들어감'); first.pin1 = newPin;
 
   // ── 3. 같은 이름 학급을 또 만들 때 묻기 · 반을 더 만들어 카드가 반마다 따로 ──
-  p.asked.length = 0; p.answer = false; await make(p, '5', '1');
-  ok(p.asked.some((t) => /같은 이름의 학급이 이미/.test(t)) && (await classes(p)).length === 1, '같은 이름 학급을 또 만들려 하면 묻고, 아니라고 하면 만들지 않음');
-  p.answer = true;
+  await p.evaluate(() => { window.__asked.length = 0; window.__askAnswer = false; }); await make(p, '5', '1');
+  ok((await p.evaluate(() => window.__asked)).some((t) => /같은 이름의 학급이 이미/.test(t)) && (await classes(p)).length === 1, '같은 이름 학급을 또 만들려 하면 묻고, 아니라고 하면 만들지 않음');
+  await p.evaluate(() => { window.__askAnswer = true; });
   await p.click('#schMount [data-act="change"]'); await p.waitForTimeout(200); await p.fill('#schMount input', '서울교동'); await p.waitForTimeout(1000); await p.click('#schMount .sch-list button'); await p.waitForTimeout(200);
   await make(p, '5', '2, 가람');
   cl = await classes(p); cs = await cards(p);
@@ -94,8 +94,8 @@ const W = +(process.argv[2] || 390), VP = W < 500 ? { width: 390, height: 844 } 
   ok(!!(await p.$('#clsForm')) && (await classes(p)).length === 4 && (await cards(p)).length === 11, '다시 불러오면 학급 화면과 카드가 함께');
 
   // ── 6. ‘다 적었어요’ → 사라지고 인쇄 판도 치움 ──
-  p.asked.length = 0; await p.click('#pinDone'); await p.waitForTimeout(300);
-  ok(p.asked.some((t) => /11장/.test(t)) && (await cards(p)).length === 0 && await p.evaluate(() => !document.querySelector('#printArea') && !document.documentElement.classList.contains('print-pins')), '‘다 적었어요’를 누르면 카드와 인쇄 판을 지움');
+  await p.evaluate(() => { window.__asked.length = 0; }); await p.click('#pinDone'); await p.waitForTimeout(300);
+  ok((await p.evaluate(() => window.__asked)).some((t) => /11장/.test(t)) && (await cards(p)).length === 0 && await p.evaluate(() => !document.querySelector('#printArea') && !document.documentElement.classList.contains('print-pins')), '‘다 적었어요’를 누르면 카드와 인쇄 판을 지움');
 
   // ── 7. ‘바꾸기’만 누르고 고르지 않으면 예전 학교로 만들지 않음 · 직접 쓰던 이름은 그대로 받아들임 ──
   await p.click('#schMount [data-act="change"]'); await p.waitForTimeout(200); await p.fill('#schMount input', '부산 해운대초'); await p.waitForTimeout(800);
