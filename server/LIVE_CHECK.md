@@ -38,7 +38,7 @@ MMK_SUPABASE_URL="https://<프로젝트>.supabase.co" MMK_SUPABASE_KEY="sb_publi
 | ③ | SQL·학교 목록 올린 뒤 | 공개용 키를 `Authorization: Bearer` 에 실어도 받는지(2) | 🤝 |
 | ④ | ③ 바로 뒤 | 방문자 주소 머리말이 오는지·속일 수 있는지(1) | 🤝 보내기 + 🔑 조회 |
 | ⑤ | ④ 뒤 | Security Advisor 가 알리는 것(9) | 🔑 |
-| ⑥ 구글 로그인 | 12-19 | 됨 | 시험 화면(https://ggcrunch00.github.io/map-master-korea/, test-site 가지)에서 구글 로그인 → 학급 관리 화면, gmail 계정은 '확인 전'으로 잡힘. 학급 만들기(25명)도 됨 |
+| ⑥ | Auth 설정 뒤 | 구글 로그인(8) | 🔑 |
 | ⑦ | ⑥ 로그인한 채로 | 60명 학급 비밀번호 만들기가 시간 안에 끝나는지(6) | 🔑 |
 | ⑧ | ⑦ 뒤 | 접속기록의 주소가 진짜 방문자 주소인지(11) | 🔑 |
 | ⑨ | ⑧ 뒤 | 저절로 나가기 때 서버 쪽 로그아웃이 듣는지(10) | 🔑 |
