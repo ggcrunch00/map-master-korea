@@ -3,6 +3,8 @@
 #   작업폴더: mapshaper로 만든 units.json(나라, 투영·단순화), uline.json(나라 경계선), sline.json(대륙 경계선)
 # 지도집(atlas) 형식은 우리나라(tools/build_map.py)와 같음: 묶음(groups: 대륙) → 단위(units: 나라)
 import json, os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from coast import coast_path, TOL
 
 work, out = sys.argv[1], sys.argv[2]
 load = lambda n: json.load(open(os.path.join(work, n), encoding="utf-8"))
@@ -117,7 +119,7 @@ data = {"id": "world", "name": "세계", "groupName": "대륙", "unitName": "나
         # 화면 좌표 → 경위도 되돌리기(거리 계산용): x_m = X/K + minx, y_m = maxy - Y/K, 밀러 도법(구 반지름 R, 중심 경도 lon0)
         "geo": {"proj": "mill", "K": K, "minx": minx, "maxy": maxy, "R": 6378137, "lon0": 150},
         "grat": grat_out(), "units": units, "groups": groups, "marks": [],
-        "uline": lines_path(uline), "sline": lines_path(sline)}
+        "uline": lines_path(uline), "sline": lines_path(sline), "coast": coast_path(units, W, H, TOL["world"])}  # 해안선: tools/coast.py(지도 틀 위의 선분은 뺌)
 with open(out, "w", encoding="utf-8") as fo:
     fo.write("// 자동 생성 파일(tools/build_world.py). 직접 고치지 마세요.\n")
     fo.write("// 경계 출처: Natural Earth(퍼블릭 도메인) 한국 시각판. 독도는 대한민국 영역에 들어 있음\n")

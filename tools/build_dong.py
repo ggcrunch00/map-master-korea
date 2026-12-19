@@ -4,6 +4,8 @@
 #   작업폴더: full.json(단순화 전), units.json(단순화), uline.json(읍면동 경계선), sline.json(시군구 경계선)
 # 하는 일: 단순화로 사라진 섬 되살리기(0.3㎢ 이상 + 독도), 이웃 계산, 화면 좌표(가로 1000)로 바꾸기
 import json, math, sys, os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from coast import coast_path, DONG_TOL_M
 
 work, out, SIDO = sys.argv[1], sys.argv[2], sys.argv[3]
 load = lambda n: json.load(open(os.path.join(work, n), encoding="utf-8"))
@@ -103,7 +105,7 @@ marks = [{"n": "독도", "x": T(*DOKDO)[0], "y": T(*DOKDO)[1]}] if SIDO == "47" 
 data = {"id": "dong" + SIDO, "name": sidonm, "groupName": "시군구", "unitName": "읍면동", "allName": sidonm + " 전체", "sido": SIDO,
         "ver": "2026-07-01", "src": "통계청 SGIS 행정동 경계를 admdongkor(MIT)가 정리한 자료를 가공",
         "w": W, "h": H, "geo": {"proj": "tm", "km": round(1 / K / 1000, 6)}, "grat": {"d": "", "eq": "", "labels": []},
-        "units": units, "groups": groups, "marks": marks, "uline": lines_path(uline), "sline": lines_path(sline)}
+        "units": units, "groups": groups, "marks": marks, "uline": lines_path(uline), "sline": lines_path(sline), "coast": coast_path(units, tol=DONG_TOL_M * K)}  # 해안선: tools/coast.py
 with open(out, "w", encoding="utf-8") as fo:
     fo.write("// 자동 생성 파일(tools/build_dong.py). 직접 고치지 마세요.\n")
     fo.write("// 경계 출처: 통계청 SGIS 행정동 경계 → vuski/admdongkor ver20260701(MIT) 가공\n")

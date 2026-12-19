@@ -8,6 +8,8 @@
 # 2) 이웃(맞닿은 시군구) 계산: 단순화 뒤 같은 꼭짓점을 2개 이상 나누면 이웃
 # 3) 화면 좌표(가로 1000)로 바꾸고 SVG 경로 글자로 저장
 import json, math, sys, os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from coast import coast_path, TOL
 
 work, out = sys.argv[1], sys.argv[2]
 load = lambda n: json.load(open(os.path.join(work, n), encoding="utf-8"))
@@ -193,7 +195,7 @@ data = {"id": "korea", "name": "우리나라", "groupName": "시도", "unitName"
         # 거리 계산용: 화면 1단위가 몇 km인지(TM 좌표라 평면 거리로 충분)
         "geo": {"proj": "tm", "km": round(1 / K / 1000, 6)},
         "grat": grat_out(), "units": units, "groups": sido_list, "marks": marks,
-        "uline": lines_path(uline), "sline": lines_path(sline)}
+        "uline": lines_path(uline), "sline": lines_path(sline), "coast": coast_path(units, tol=TOL["korea"])}  # 해안선: tools/coast.py
 os.makedirs(os.path.dirname(out), exist_ok=True)
 with open(out, "w", encoding="utf-8") as fo:
     fo.write("// 자동 생성 파일(tools/build_map.py). 직접 고치지 마세요.\n")
