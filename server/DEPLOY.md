@@ -18,7 +18,7 @@
    ▼                                     ▼
 정적 호스팅(Cloudflare Pages 권장)      Supabase (서울 리전)
    dist/ 폴더를 올림                      ├─ Auth: 선생님 전자우편 6자리 숫자
-                                          ├─ Data API: public.mmk_* 함수 18개
+                                          ├─ Data API: public.mmk_* 함수 19개
                                           └─ PostgreSQL: 비공개 스키마 mmk
                                                 ▲
                                    ③ 선생님 로그인 메일: 직접 고른 SMTP 서비스
@@ -50,7 +50,7 @@ SQL Editor 에서 아래 차례로 **파일 하나씩 통째로** 붙여 넣고 
 |---|---|---|
 | 1 | `server/sql/01_schema.sql` | 비공개 스키마 `mmk`, 표 15개(선생님 접속기록 `mmk.tlog` 포함), 조절값, 권한 거두기·RLS |
 | 2 | `server/sql/02_functions.sql` | 진짜 일을 하는 함수(로그인·판·순위표·선생님) |
-| 3 | `server/sql/03_api.sql` | 바깥 문 `public.mmk_*` 18개와 권한 |
+| 3 | `server/sql/03_api.sql` | 바깥 문 `public.mmk_*` 19개와 권한 |
 | 4 | `server/sql/04_cron.sql` | 치우기 함수 `mmk.cleanup()`(보관 기간이 지난 것을 지움. 접속기록은 400일) |
 | 5 | `server/sql/05_codes.sql` | 지도 코드 495개('함께 찾은 곳'에 가짜 코드가 못 섞이게) |
 | 6 | 학교 목록(아래) | 학교 12,004곳 |
@@ -76,7 +76,7 @@ psql "<이음 문자열>" -v ON_ERROR_STOP=1 -f schools_seed.sql
 select (select count(*) from mmk.schools) as schools,            -- 12004
        (select count(*) from mmk.codes) as codes,                -- 495
        (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-         where n.nspname = 'public' and p.proname like 'mmk\_%') as doors;   -- 18
+         where n.nspname = 'public' and p.proname like 'mmk\_%') as doors;   -- 19
 ```
 
 ### 정렬 규칙(ko-x-icu)
@@ -319,6 +319,7 @@ pg_dump "<이음 문자열>" --schema=mmk --no-owner --no-privileges -f mmk_$(da
 
 로컬 시험으로는 알 수 없어서 [7번 점검표](#7-올린-뒤-점검표)에 넣어 둔 것들이에요.
 **어떤 차례로, 무엇을 넣고, 무엇이 나오면 되는지는 [LIVE_CHECK.md](LIVE_CHECK.md)에 있어요(결과 적는 표 포함).**
+터미널 점검은 `server/live_check.sh`, SQL Editor 조회는 `server/sql/91_live_check.sql` 로 묶어 뒀어요(둘 다 읽기만 해요).
 
 | 무엇 | 왜 걱정인가 | 점검표 |
 |---|---|---|
