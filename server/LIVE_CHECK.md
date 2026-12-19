@@ -241,7 +241,7 @@ curl -sI "$SITE/index.html"    | grep -i -E "^(cache-control|etag|age|cf-cache-s
 | ⑤ Security Advisor | | | 뜬 줄 |
 | ⑥ 구글 로그인 | 12-19 | 됨 | 시험 화면(https://ggcrunch00.github.io/map-master-korea/, test-site 가지)에서 구글 로그인 → 학급 관리 화면, gmail 계정은 '확인 전'으로 잡힘. 학급 만들기(25명)도 됨 |
 | ⑦ 60명 학급 | | | 만들기 _초 / 새로 _초 |
-| ⑧ 접속기록 주소 | | | |
+| ⑧ 접속기록 주소 | 12-19 | 됨 | open·class_create·class_delete 가 선생님 집 인터넷 주소(국내 가정용 주소 하나)로 적힘. Supabase·Cloudflare 주소나 `?` 아님 → ④도 선생님 컴퓨터에서 맞음 |
 | ⑨ 서버 쪽 로그아웃 | | | 세션 수 전→후 |
 | ⑩ 계정 지우기 | | | |
 | ⑪ 함수 목록·캐시 | | | 머리말 |
