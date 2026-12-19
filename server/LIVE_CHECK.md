@@ -98,7 +98,7 @@ curl -s -w '\n%{http_code}\n' -X POST "$URL/rest/v1/rpc/mmk_login" \
 
 - **됨**: 가)가 `{"err":{"code":"bad","left":4}}` 와 `200`. 나)도 같은 꼴이면 둘 다 받는 거예요(나)의 `left` 는 하나 줄어 3).
 - **가)만 401 이고 나)는 됨**: 화면이 로그인 전 요청에 Bearer 를 붙이지 않게 고쳐야 해요(선생님 로그인 뒤의 Bearer 는 진짜 JWT 라 그대로). **학생에게 열지 말고** 작업 세션에 알려 주세요.
-- 둘 다 401·404: 키·주소를 잘못 넣었거나 3번 SQL 의 `03_api.sql` 이 덜 돌았어요. `select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname like 'mmk\_%';` 가 19 인지 봐요(`server/sql/91_live_check.sql` 의 B 가 함께 봐 줘요).
+- 둘 다 401·404: 키·주소를 잘못 넣었거나 3번 SQL 의 `03_api.sql` 이 덜 돌았어요. `select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname like 'mmk\_%';` 가 20 인지 봐요(`server/sql/91_live_check.sql` 의 B 가 함께 봐 줘요).
 - 같은 자리에서 [DEPLOY.md 7번 '나'](DEPLOY.md#7-올린-뒤-점검표)의 나머지(표를 직접 못 읽음·선생님 함수는 401/403)도 함께 해요.
 
 ※ 2026-10-30 부터 Supabase 는 새로 만든 `public` 표를 Data API 에 저절로 열지 않아요(변경 공지 #45329). 이 앱은 표를 `mmk` 에 두고 함수마다 `grant execute` 를 직접 주니(03_api.sql) 영향이 없을 거예요. 그래도 위 가)·나)가 `permission denied`(42501)를 내면 이 변경 때문이니 알려 주세요.

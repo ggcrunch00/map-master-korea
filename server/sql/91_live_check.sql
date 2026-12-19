@@ -31,7 +31,7 @@ select * from (values
   (2, '지도 코드', (select count(*) from mmk.codes)::text, case when (select count(*) from mmk.codes) = 495 then '됨' else '안 됨(495 여야 해요)' end),
   (3, '바깥 문 public.mmk_*',
       (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname like 'mmk\_%')::text,
-      case when (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname like 'mmk\_%') = 19 then '됨' else '안 됨(19 여야 해요)' end),
+      case when (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname like 'mmk\_%') = 20 then '됨' else '안 됨(20 이어야 해요)' end),
   (4, 'mmk 표에 바깥 역할 권한',
       (select count(*) from information_schema.role_table_grants where table_schema = 'mmk' and grantee in ('anon', 'authenticated', 'PUBLIC'))::text,
       case when (select count(*) from information_schema.role_table_grants where table_schema = 'mmk' and grantee in ('anon', 'authenticated', 'PUBLIC')) = 0 then '됨' else '안 됨(0 이어야 해요)' end),
@@ -59,8 +59,9 @@ from mmk.rate where k like 'lf:ip:%' order by win desc, k limit 10;
 --   됨: open·class_create·pin_reset 이 보이고 ip 가 C 에서 본 내 진짜 주소.  계정 지우기를 했다면 teacher_delete 도.
 select at at time zone 'Asia/Seoul' as 때, left(email, 2) as 누구, ip, act, code, num from mmk.tlog order by at desc limit 15;
 
--- ■ E. 60명 학급 (LIVE_CHECK ⑦) — 학급마다 정한 인원과 만들어진 번호 수가 같아야 해요
-select c.code as 학급, c.size as 정한_인원, count(s.num) as 만든_번호, case when c.size = count(s.num) then '됨' else '안 됨' end as 판정
+-- ■ E. 60명 학급 (LIVE_CHECK ⑦) — 학급마다 정한 인원과 만들어진 번호 수가 같아야 해요(번호 고치기로 뺀 번호는 off 라 세지 않아요)
+select c.code as 학급, c.size as 정한_인원, count(s.num) filter (where not s.off) as 만든_번호, count(s.num) filter (where s.off) as 뺀_번호,
+       case when c.size = count(s.num) filter (where not s.off) then '됨' else '안 됨' end as 판정
 from mmk.classes c left join mmk.students s on s.code = c.code group by c.code, c.size order by c.code;
 
 -- ■ F. 선생님 계정과 세션 (LIVE_CHECK ⑥·⑨·⑩) — 주소는 앞 두 글자만 보여요
