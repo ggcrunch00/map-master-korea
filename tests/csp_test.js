@@ -14,7 +14,7 @@ for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)) {
 }
 for (const m of html.matchAll(/<[a-z][^>]*\son[a-z]+\s*=\s*["'][^>]*>/gi)) bad.push("index.html 인라인 처리기: " + m[0].slice(0, 80));
 for (const m of html.matchAll(/\b(?:src|href)=["'](https?:)?\/\/([^"'\/]+)/g))
-  if (!/^(fonts\.googleapis\.com|fonts\.gstatic\.com)$/.test(m[2])) bad.push("index.html 이 바깥에서 불러옴: " + m[2]);
+  bad.push("index.html 이 바깥에서 불러옴(글꼴도 앱과 함께 싣기로 했어요): " + m[2]);
 
 const files = [];
 for (const d of ["js", "data", "data/dong"]) {

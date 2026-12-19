@@ -121,8 +121,8 @@ def csp(origin, frame_ok, for_meta):
     rules = [
         "default-src 'none'",
         "script-src 'self'",                                  # 우리 파일만. 문서 안에 적은 스크립트·eval 은 막힘
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",  # 지도 무늬·막대 너비처럼 문서 안에 적는 모양이 있어 인라인 허용(스크립트는 아님)
-        "font-src 'self' https://fonts.gstatic.com",
+        "style-src 'self' 'unsafe-inline'",  # 지도 무늬·막대 너비처럼 문서 안에 적는 모양이 있어 인라인 허용(스크립트는 아님)
+        "font-src 'self'",                                    # 글꼴은 앱과 함께 실음(assets/fonts). 바깥 글꼴 서버에 접속하지 않아요
         "img-src 'self' data:",
         "media-src 'self'",
         f"connect-src {connect}",                             # 자료를 주고받는 곳: 우리 서버 하나뿐
