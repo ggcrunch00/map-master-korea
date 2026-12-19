@@ -113,7 +113,7 @@
 | 선생님 계정을 남이 쓴 것 같음(모르는 지우기·비밀번호 바꾸기) | ① SQL Editor 에서 그 선생님의 접속기록 보기: `select at at time zone 'Asia/Seoul', ip, act, code, num from mmk.tlog where email = '<주소>' order by at desc limit 100;` ② 그 사용자의 접속 끊기: `delete from auth.sessions where user_id = '<uid>';` (이미 받은 접속 토큰은 길어도 1시간 — Supabase 기본값 — 뒤에 끝나요. 이 SQL 이 실제 서버에서 듣는지는 확인하지 못했어요. 안 되면 Authentication > Users 에서 그 사용자를 막는 메뉴를 찾아 주세요) ③ 그 선생님이 쓰는 전자우편 계정의 비밀번호 바꾸기 안내(로그인 숫자가 메일로 가니, 메일이 뚫리면 계정도 뚫려요) ④ 학급 비밀번호 새로 만들기 |
 | 순위표에 이상한 학급·점수 | SQL Editor 에서 `90_analysis.sql` 의 F3 로 살핀 뒤 그 선생님을 멈춰 두기: `update mmk.teachers set hold = true, verified = false where uid = '…';` (hold 를 걸어야 확인된 도메인의 주소라도 다시 저절로 확인되지 않아요. 풀 때는 `hold = false`). 심하면 학급 지우기: `delete from mmk.classes where code = '…';` |
 | 확인 도메인을 잘못 넣음(학생도 받는 주소였음 등) | `delete from mmk.verified_domains where domain = '…';` 그리고 그 도메인으로 이미 확인된 선생님을 되돌리기: `update mmk.teachers t set verified = false from auth.users u where u.id = t.uid and split_part(lower(u.email), '@', 2) = '…';` |
-| 보호자·학생이 기록을 지워 달라고 함 | 담임 선생님 화면: 학생 목록 → 그 번호의 ‘지우기’(기록이 모두 지워지고 새 비밀번호가 나와요. 다시 쓰지 않을 번호면 새 비밀번호를 나눠 주지 않으면 돼요). 학급 전체는 학급 ‘지우기’, 선생님 것 전부는 ‘계정 지우기’ |
+| 보호자·학생이 기록을 지워 달라고 함 | 담임 선생님 화면: 학생 목록 → 그 번호의 ‘초기화’(기록이 모두 지워지고 새 비밀번호가 나와요). 다시 쓰지 않을 번호면 ‘삭제’. 학급 전체는 학급 ‘지우기’, 선생님 것 전부는 ‘계정 지우기’ |
 | 서버 자료가 새어 나간 것 같음 | ① 모든 학급의 비밀번호 새로 만들기 안내 ② `delete from mmk.sessions;` 로 접속 모두 끊기 ③ **알게 된 때부터 72시간 안에** 통지·신고가 필요한지 학교 개인정보 보호 담당자와 확인([PRIVACY.md 11번](PRIVACY.md#11-새어-나갔을-때)). 서버 회사 기록은 무료 요금제에서 하루만 남으니 그날 Logs 를 내려받아 둬요 |
 | 서비스를 접을 때 | `delete from mmk.classes;` → Authentication 에서 사용자 모두 지우기 → 프로젝트 지우기(백업까지 지워져요) |
 

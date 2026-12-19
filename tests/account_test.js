@@ -143,7 +143,7 @@ const OUT = process.argv[2] || require('fs').mkdtempSync(require('path').join(re
  const wp = await p.evaluate((u) => ({ note: document.querySelector('#pinNew').textContent.replace(/\s+/g, ' '), srv: localStorage.getItem('mmk.mock.data.' + u), st: localStorage.getItem('mmk.mock.st.' + u), row: document.querySelectorAll('.roster tbody tr')[1].textContent }), uid);
  const wpin = (wp.note.match(/새 비밀번호는 ?(\d{4})/) || [])[1];
  console.log('기록 지우기:', JSON.stringify(wp));
- ok(had && /2번의 기록을 지웠어요/.test(wp.note) && !!wpin && !wp.srv && !wp.st && /아직 안 들어옴/.test(wp.row), '기록 지우기: 서버 사본이 사라지고 새 비밀번호를 보여 줌');
+ ok(had && /2번의 기록을 초기화했어요/.test(wp.note) && !!wpin && !wp.srv && !wp.st && /아직 안 들어옴/.test(wp.row), '기록 지우기: 서버 사본이 사라지고 새 비밀번호를 보여 줌');
  const stale = await p.evaluate(async ([code, u, oldPin, pin]) => {
    let old = 'ok'; try { await ACCOUNT.backend.studentLogin(code, 2, oldPin); } catch (e) { old = e.code; }
    let res = 'ok'; try { await ACCOUNT.backend.resume({ uid: u, code, num: 2, gen: 0 }); } catch (e) { res = e.code; }

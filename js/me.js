@@ -469,10 +469,12 @@
     const cnt = (x) => { const n = Math.floor(+x); return Number.isFinite(n) && n > 0 ? Math.min(n, 1e9) : 0; };
     const row = (r) => {
       const p = r.prog && typeof r.prog === "object" ? r.prog : null, num = cnt(r.num), lock = r.locked ? `<span class="tag-lock">${icon("lock-simple")}잠김</span>` : "";
-      const btn = `<button class="link-btn" data-n="${num}">새 비밀번호</button>`, wipe = `<button class="link-btn" data-wipe="${num}">지우기</button>`, out = `<button class="del-btn" data-out="${num}" data-rec="${r.last || p ? 1 : 0}" aria-label="${num}번 학생 삭제">${icon("trash")}삭제</button>`;
-      if (!p) return `<tr class="none"><td>${num}</td><td colspan="4">아직 안 들어옴 ${lock}</td><td>${btn}</td><td>${r.last ? wipe : ""}</td><td>${out}</td></tr>`;
+      const btn = `<button class="link-btn" data-n="${num}">새 비밀번호</button>`, wipe = `<button class="link-btn" data-wipe="${num}" aria-label="${num}번 기록 초기화">초기화</button>`, out = `<button class="del-btn" data-out="${num}" data-rec="${r.last || p ? 1 : 0}" aria-label="${num}번 학생 삭제">${icon("trash")}<span class="t">삭제</span></button>`;
+      // 좁은 창(학급 관리 창이 640px 아래)에서는 판·도전과제·마지막 칸을 숨기고 레벨 칸 아래 작은 줄(r-sub)로 보여 줘요(css/social.css)
+      if (!p) return `<tr class="none"><td>${num}</td><td>아직 안 들어옴 ${lock}</td><td></td><td></td><td></td><td>${btn}</td><td>${r.last ? wipe : ""}</td><td>${out}</td></tr>`;
       const L = PROG.levelOf(cnt(p.xp)), ach = p.ach && typeof p.ach === "object" ? Math.min(Object.keys(p.ach).length, N) : 0;
-      return `<tr><td>${num}</td><td>Lv ${cnt(L.lv)} <small>${esc(PROG.titleOf(L.lv).replace(" 탐험가", ""))}</small> ${lock}</td><td>${cnt(p.plays)}</td><td>${ach} / ${N}</td><td>${/^\d{4}-\d{2}-\d{2}$/.test(r.last || "") ? r.last.slice(5).replace("-", ".") : "-"}</td><td>${btn}</td><td>${wipe}</td><td>${out}</td></tr>`;
+      const last = /^\d{4}-\d{2}-\d{2}$/.test(r.last || "") ? r.last.slice(5).replace("-", ".") : "-";
+      return `<tr><td>${num}</td><td>Lv ${cnt(L.lv)} <small>${esc(PROG.titleOf(L.lv).replace(" 탐험가", ""))}</small> ${lock}<small class="r-sub">${cnt(p.plays)}판 · 도전 ${ach}/${N} · ${last}</small></td><td>${cnt(p.plays)}</td><td>${ach} / ${N}</td><td>${last}</td><td>${btn}</td><td>${wipe}</td><td>${out}</td></tr>`;
     };
     const v = $("#clsView");
     v.innerHTML = `<div class="cls-view"><p class="acct-h">${esc(c.label)} 학생 목록 <small>${cur.length}명 · ${esc(fmtNums(cur))}번</small></p>
@@ -488,7 +490,7 @@
       <p class="feedback" id="rMsg" aria-live="polite"></p>
       <p class="hint"><button class="link-btn" type="button" id="rBulk">여러 번호 한꺼번에 고치기</button> 학년 초에 1~13, 31~43 처럼 번호를 통째로 맞출 때 써요.</p>
       <p class="hint">학생이 나가기를 누르거나 판이 끝날 때 기록이 올라와요. ‘잠김’은 비밀번호를 여러 번 틀려 잠깐 막힌 번호예요(새 비밀번호를 만들면 풀려요).</p>
-      <p class="hint">‘지우기’는 그 번호의 기록(경험치·도전과제·올린 판)을 서버에서 모두 지워요. 보호자가 지워 달라고 하거나, 전학 간 번호를 새 학생에게 줄 때 써요.</p>
+      <p class="hint">‘초기화’는 번호는 그대로 두고 그 번호의 기록(경험치·도전과제·올린 판)만 서버에서 모두 지워요. 보호자가 지워 달라고 하거나, 그 번호를 새 학생에게 줄 때 써요.</p>
       <p class="hint">‘삭제’는 전학 간 학생처럼 그 번호를 학급에서 없애요. 기록도 함께 지워지고 그 번호로는 들어올 수 없어요. 잘못 삭제했으면 같은 번호를 다시 추가하면 돼요(기록은 돌아오지 않아요).</p></div>`;
     // 목록을 바꾼 뒤: 학급 줄(학생 수)과 이 목록을 새로 그리고 알림을 보여 줘요
     const redo = async (r, html) => {
@@ -535,12 +537,12 @@
     }));
     v.querySelectorAll("[data-wipe]").forEach((b) => (b.onclick = async () => {
       const n = +b.dataset.wipe;
-      if (!confirm(`${n}번의 기록(경험치·도전과제·올린 판)을 모두 지울까요? 되돌릴 수 없어요.\n비밀번호도 새로 만들어져요.`)) return;
+      if (!confirm(`${n}번의 기록을 초기화할까요?\n경험치·도전과제·올린 판이 모두 지워지고 되돌릴 수 없어요. 번호는 그대로 남고 비밀번호는 새로 만들어져요.`)) return;
       try {
         // 이 기기에서 그 번호로 들어와 있으면 먼저 내보내요(남은 사본이 다시 올라가지 않게)
         if (ACCOUNT.me && ACCOUNT.me.uid === `${c.code}-${n}`) await ACCOUNT.logout();
         const r = await B().clearStudent(c.code, n); keepPins([{ cls: c, pins: { [n]: r.pin } }]); paintPins(); await showRoster(c);
-        const box = $("#pinNew"); box.hidden = false; box.innerHTML = `${icon("check")}${esc(c.label)} <b>${n}번</b>의 기록을 지웠어요. 새 비밀번호는 <b class="pin-num">${esc(r.pin)}</b>이에요. 아래 비밀번호 카드에도 넣어 뒀어요.`;
+        const box = $("#pinNew"); box.hidden = false; box.innerHTML = `${icon("check")}${esc(c.label)} <b>${n}번</b>의 기록을 초기화했어요. 새 비밀번호는 <b class="pin-num">${esc(r.pin)}</b>이에요. 아래 비밀번호 카드에도 넣어 뒀어요.`;
       } catch (e) { alert(say(e)); }
     }));
     v.scrollIntoView({ block: "start", behavior: "smooth" });

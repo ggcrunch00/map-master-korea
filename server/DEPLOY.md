@@ -225,7 +225,7 @@ H=(-H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H "Content-Type: applicati
 - [ ] 학급 만들기(학교 찾기 포함) → 비밀번호 카드가 보임. **60명 학급**도 만들기·'비밀번호 새로'가 몇 초 안에 끝남(시간 제한 8초)
 - [ ] 다른 기기에서 학생 로그인 → 한 판 → 선생님 '학생 목록'에 보임 → 순위표에 숫자가 오름
 - [ ] 틀린 비밀번호 5번 → 잠김 안내 → 선생님이 '새 비밀번호' → 바로 풀림
-- [ ] 학생 목록의 '지우기'로 한 번호의 기록이 사라짐
+- [ ] 학생 목록의 '초기화'로 한 번호의 기록이 사라짐(번호는 남음)
 - [ ] 선생님 화면을 켜 둔 채 30분 넘게 두면(놀이만 하거나 다른 탭을 보는 것은 '쓰는 것'이 아님) 로그인 창으로 바뀌고 "로그인이 저절로 풀렸어요" 안내가 뜸
 - [ ] 접속기록이 쌓임: `select at at time zone 'Asia/Seoul' as 때, left(email, 2) as 누구, ip, act, code, num from mmk.tlog order by at desc limit 10;` — 방금 한 일(open·class_create·roster·pin_reset·student_clear …)이 보이고 `ip` 가 **내 진짜 주소**임
 - [ ] 선생님 '계정 지우기' → Authentication > Users 에서도 사라짐(안 사라지면 그 사용자를 손으로 지워요 — 서버 함수에 `auth.users` 를 지울 권한이 없는 경우). 접속기록에는 `teacher_delete` 가 남아 있음
