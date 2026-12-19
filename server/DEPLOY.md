@@ -18,7 +18,7 @@
    ▼                                     ▼
 정적 호스팅(Cloudflare Pages 권장)      Supabase (서울 리전)
    dist/ 폴더를 올림                      ├─ Auth: 선생님 전자우편 6자리 숫자
-                                          ├─ Data API: public.mmk_* 함수 18개
+                                          ├─ Data API: public.mmk_* 함수 20개
                                           └─ PostgreSQL: 비공개 스키마 mmk
                                                 ▲
                                    ③ 선생님 로그인 메일: 직접 고른 SMTP 서비스
@@ -35,10 +35,10 @@
 
 ## 2. Supabase 프로젝트 만들기
 
-1. 새 프로젝트를 만들어요. **리전은 Northeast Asia (Seoul)** 을 골라요(만든 뒤에는 못 바꿔요. 자료가 국내에 저장돼요 — 그래도 운영 회사는 외국 회사라 [PRIVACY.md](PRIVACY.md)의 국외 이전 항목을 봐 주세요).
+1. 새 프로젝트를 만들어요. **리전은 Northeast Asia (Seoul)** 을 골라요(12-19 기준 기본값이 "Auto"라 "Need a specific region?" 을 눌러야 Seoul 이 보여요. 눌러도 Tokyo 가 잡힌 일이 있었으니 만들기 전에 다시 봐요)(만든 뒤에는 못 바꿔요. 자료가 국내에 저장돼요 — 그래도 운영 회사는 외국 회사라 [PRIVACY.md](PRIVACY.md)의 국외 이전 항목을 봐 주세요).
 2. 데이터베이스 비밀번호는 길고 무작위로 만들어 비밀번호 관리자에만 둬요.
 3. Database Settings 에서 **Enforce SSL on incoming connections** 를 켜요(데이터베이스에 직접 이을 때만 해당. API 는 늘 HTTPS).
-4. Data API 설정에서 **노출 스키마(Exposed schemas)가 `public`(과 기본으로 들어 있는 `graphql_public`)뿐인지** 확인해요. `mmk` 는 절대 넣지 않아요.
+4. Data API 설정(12-19 기준 Integrations > Data API > Settings)에서 **노출 스키마(Exposed schemas)가 `public`(과 기본으로 들어 있는 `graphql_public`)뿐인지** 확인해요. `mmk` 는 절대 넣지 않아요.
 5. 쓰지 않는 기능은 꺼 둬요(선택): Database > Extensions 에서 `pg_graphql`. 이 앱은 Storage·Realtime·Edge Functions 도 쓰지 않아요.
 6. Settings > API Keys 에서 **Publishable key**(`sb_publishable_…`)와 프로젝트 주소(`https://….supabase.co`)를 적어 둬요. 이 둘만 화면에 들어가요.
 
@@ -50,7 +50,7 @@ SQL Editor 에서 아래 차례로 **파일 하나씩 통째로** 붙여 넣고 
 |---|---|---|
 | 1 | `server/sql/01_schema.sql` | 비공개 스키마 `mmk`, 표 15개(선생님 접속기록 `mmk.tlog` 포함), 조절값, 권한 거두기·RLS |
 | 2 | `server/sql/02_functions.sql` | 진짜 일을 하는 함수(로그인·판·순위표·선생님) |
-| 3 | `server/sql/03_api.sql` | 바깥 문 `public.mmk_*` 18개와 권한 |
+| 3 | `server/sql/03_api.sql` | 바깥 문 `public.mmk_*` 20개와 권한 |
 | 4 | `server/sql/04_cron.sql` | 치우기 함수 `mmk.cleanup()`(보관 기간이 지난 것을 지움. 접속기록은 400일) |
 | 5 | `server/sql/05_codes.sql` | 지도 코드 495개('함께 찾은 곳'에 가짜 코드가 못 섞이게) |
 | 6 | 학교 목록(아래) | 학교 12,004곳 |
@@ -76,7 +76,7 @@ psql "<이음 문자열>" -v ON_ERROR_STOP=1 -f schools_seed.sql
 select (select count(*) from mmk.schools) as schools,            -- 12004
        (select count(*) from mmk.codes) as codes,                -- 495
        (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-         where n.nspname = 'public' and p.proname like 'mmk\_%') as doors;   -- 18
+         where n.nspname = 'public' and p.proname like 'mmk\_%') as doors;   -- 20
 ```
 
 ### 정렬 규칙(ko-x-icu)
@@ -214,9 +214,9 @@ H=(-H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H "Content-Type: applicati
 
 - [ ] 선생님: 전자우편 넣기 → 메일로 숫자 6자리 → 로그인. 틀린 숫자는 거절
 - [ ] 학급 만들기(학교 찾기 포함) → 비밀번호 카드가 보임. **60명 학급**도 만들기·'비밀번호 새로'가 몇 초 안에 끝남(시간 제한 8초)
-- [ ] 다른 기기에서 학생 로그인 → 한 판 → 선생님 '학급 기록'에 보임 → 순위표에 숫자가 오름
+- [ ] 다른 기기에서 학생 로그인 → 한 판 → 선생님 '학생 목록'에 보임 → 순위표에 숫자가 오름
 - [ ] 틀린 비밀번호 5번 → 잠김 안내 → 선생님이 '새 비밀번호' → 바로 풀림
-- [ ] 학급 기록의 '지우기'로 한 번호의 기록이 사라짐
+- [ ] 학생 목록의 '지우기'로 한 번호의 기록이 사라짐
 - [ ] 선생님 화면을 켜 둔 채 30분 넘게 두면(놀이만 하거나 다른 탭을 보는 것은 '쓰는 것'이 아님) 로그인 창으로 바뀌고 "로그인이 저절로 풀렸어요" 안내가 뜸
 - [ ] 접속기록이 쌓임: `select at at time zone 'Asia/Seoul' as 때, left(email, 2) as 누구, ip, act, code, num from mmk.tlog order by at desc limit 10;` — 방금 한 일(open·class_create·roster·pin_reset·student_clear …)이 보이고 `ip` 가 **내 진짜 주소**임
 - [ ] 선생님 '계정 지우기' → Authentication > Users 에서도 사라짐(안 사라지면 그 사용자를 손으로 지워요 — 서버 함수에 `auth.users` 를 지울 권한이 없는 경우). 접속기록에는 `teacher_delete` 가 남아 있음
@@ -319,6 +319,7 @@ pg_dump "<이음 문자열>" --schema=mmk --no-owner --no-privileges -f mmk_$(da
 
 로컬 시험으로는 알 수 없어서 [7번 점검표](#7-올린-뒤-점검표)에 넣어 둔 것들이에요.
 **어떤 차례로, 무엇을 넣고, 무엇이 나오면 되는지는 [LIVE_CHECK.md](LIVE_CHECK.md)에 있어요(결과 적는 표 포함).**
+터미널 점검은 `server/live_check.sh`, SQL Editor 조회는 `server/sql/91_live_check.sql` 로 묶어 뒀어요(둘 다 읽기만 해요).
 
 | 무엇 | 왜 걱정인가 | 점검표 |
 |---|---|---|

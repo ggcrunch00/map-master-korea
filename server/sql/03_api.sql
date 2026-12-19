@@ -21,6 +21,7 @@ create or replace function public.mmk_class_create(school jsonb, grade text, nam
 create or replace function public.mmk_classes() returns jsonb language sql volatile security definer set search_path = '' as $$ select mmk.classes_list() $$;
 create or replace function public.mmk_class_update(code text, patch jsonb) returns jsonb language sql volatile security definer set search_path = '' as $$ select mmk.class_update(code, patch) $$;
 create or replace function public.mmk_students_add(code text, n int) returns jsonb language sql volatile security definer set search_path = '' as $$ select mmk.students_add(code, n) $$;
+create or replace function public.mmk_nums_set(code text, nums jsonb) returns jsonb language sql volatile security definer set search_path = '' as $$ select mmk.nums_set(code, nums) $$;
 create or replace function public.mmk_roster(code text) returns jsonb language sql volatile security definer set search_path = '' as $$ select mmk.roster(code) $$;
 create or replace function public.mmk_pin_reset(code text, num int) returns jsonb language sql volatile security definer set search_path = '' as $$ select mmk.pin_reset(code, num) $$;
 create or replace function public.mmk_pins_reset(code text) returns jsonb language sql volatile security definer set search_path = '' as $$ select mmk.pins_reset(code) $$;

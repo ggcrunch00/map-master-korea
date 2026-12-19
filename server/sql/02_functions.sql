@@ -78,9 +78,10 @@ create or replace function mmk.school_json(c mmk.classes, p_full boolean) return
   select case when c.school_id is null then null
     when p_full then jsonb_build_object('id', c.school_id, 'name', c.school_name, 'sido', c.school_sido, 'sgg', c.school_sgg) || case when c.school_custom then '{"custom":true}'::jsonb else '{}'::jsonb end
     else jsonb_build_object('id', c.school_id, 'name', c.school_name) end $$;
-create or replace function mmk.cls_json(c mmk.classes) returns jsonb language sql immutable set search_path = '' as $$
+create or replace function mmk.cls_json(c mmk.classes) returns jsonb language sql stable set search_path = '' as $$
   select jsonb_build_object('code', c.code, 'school', mmk.school_json(c, true), 'grade', c.grade, 'name', c.name, 'label', mmk.label(c.grade, c.name),
-    'size', c.size, 'board', c.board, 'year', c.year, 'at', floor(extract(epoch from c.created_at) * 1000)::bigint) $$;
+    'size', c.size, 'board', c.board, 'year', c.year, 'at', floor(extract(epoch from c.created_at) * 1000)::bigint,
+    'nums', coalesce((select jsonb_agg(s.num order by s.num) from mmk.students s where s.code = c.code and not s.off), '[]'::jsonb)) $$;
 create or replace function mmk.acct_json(c mmk.classes, p_num int) returns jsonb language sql immutable set search_path = '' as $$
   select jsonb_build_object('uid', c.code || '-' || p_num, 'code', c.code, 'num', p_num, 'className', mmk.label(c.grade, c.name), 'school', mmk.school_json(c, false)) $$;
 
@@ -92,13 +93,13 @@ declare
   v_now timestamptz := mmk.now(); v_code text := upper(btrim(coalesce(p_code, ''))); v_ip text := mmk.ip();
   f mmk.login_fail; s mmk.students; c mmk.classes; v_ok boolean := false; v_tok text; v_exp timestamptz;
 begin
-  if v_code !~ '^[A-Z0-9]{6}$' or p_num is null or p_num not between 1 and 60 or coalesce(p_pin, '') !~ '^[0-9]{4}$' then return mmk.err('bad'); end if;
+  if v_code !~ '^[A-Z0-9]{6}$' or p_num is null or p_num not between 1 and 99 or coalesce(p_pin, '') !~ '^[0-9]{4}$' then return mmk.err('bad'); end if;
   if mmk.over('lf:ip:' || v_ip, 600, mmk.cfg('ip_fail_per_10m')) then return mmk.err('limit', jsonb_build_object('wait', mmk.left_s(600))); end if;
   -- 틀린 횟수 줄을 먼저 잡아 둠(없으면 0 으로 만들어서). 같은 번호로 한꺼번에 여러 번 찔러도 차례로 세게 돼요
   insert into mmk.login_fail (code, num, n, at) values (v_code, p_num, 0, v_now) on conflict (code, num) do nothing;
   select * into f from mmk.login_fail where code = v_code and num = p_num for update;
   if f.until is not null and f.until > v_now then return mmk.err('locked', jsonb_build_object('wait', ceil(extract(epoch from (f.until - v_now)))::int)); end if;
-  select * into s from mmk.students where code = v_code and num = p_num;
+  select * into s from mmk.students where code = v_code and num = p_num and not off; -- 뺀 번호는 없는 번호와 똑같이
   if s.code is not null then v_ok := coalesce(s.pin_hash = extensions.crypt(p_pin, s.pin_hash), false);
   else perform extensions.crypt(p_pin, extensions.gen_salt('bf', mmk.cfg('bcrypt_cost'))); -- 없는 학급·번호도 걸리는 시간이 비슷하게
   end if;
@@ -543,19 +544,18 @@ begin
 end $$;
 
 create or replace function mmk.students_add(p_code text, p_n int) returns jsonb language plpgsql volatile set search_path = '' as $$
-declare t mmk.teachers := mmk.me_teacher(); c mmk.classes; v_pin text; v_pins jsonb := '{}';
+declare t mmk.teachers := mmk.me_teacher(); c mmk.classes; v_max int; r jsonb;
 begin
   if t.uid is null then return mmk.err('auth'); end if;
   c := mmk.own(t.uid, p_code); if c.code is null then return mmk.err('forbidden'); end if;
   if mmk.hit('tw:' || t.uid, 3600, mmk.cfg('teacher_write_per_h')) then return mmk.err('limit'); end if;
   if p_n is null or p_n < 1 or c.size + p_n > 60 then return mmk.err('limit', jsonb_build_object('msg', '한 학급은 60명까지예요.')); end if;
-  for i in c.size + 1 .. c.size + p_n loop
-    v_pin := mmk.new_pin(); insert into mmk.students (code, num, pin_hash) values (c.code, i, mmk.pin_hash(v_pin)); v_pins := v_pins || jsonb_build_object(i::text, v_pin);
-    delete from mmk.login_fail where code = c.code and num = i;
-  end loop;
-  update mmk.classes k set size = c.size + p_n where k.code = c.code returning * into c;
+  -- 지금 가장 큰 번호 뒤에 이어서(1~13·31~43 이면 44번부터)
+  select coalesce(max(num), 0) into v_max from mmk.students where code = c.code and not off;
+  if v_max + p_n > 99 then return mmk.err('limit', jsonb_build_object('msg', '번호는 99번까지예요. 번호 고치기로 빈 번호를 넣어 주세요.')); end if;
+  r := mmk.nums_apply(c, array(select num from mmk.students where code = c.code and not off union select generate_series(v_max + 1, v_max + p_n) order by 1));
   perform mmk.tlog_add(t.uid, 'students_add', c.code);
-  return mmk.ok(jsonb_build_object('cls', mmk.cls_json(c), 'pins', v_pins));
+  return mmk.ok(r - 'removed');
 end $$;
 
 -- 학급 기록: 번호별 진행(prog 만)·마지막 날·잠김. 다른 키는 주지 않아요
@@ -569,7 +569,7 @@ begin
   return mmk.ok(coalesce((select jsonb_agg(jsonb_build_object('num', s.num, 'prog', case when jsonb_typeof(s.bundle->'prog') = 'object' then s.bundle->'prog' end,
       'last', to_char(s.last_day, 'YYYY-MM-DD'),
       'locked', exists (select 1 from mmk.login_fail f where f.code = s.code and f.num = s.num and f.until > v_now)) order by s.num)
-    from mmk.students s where s.code = c.code and s.num <= c.size), '[]'::jsonb));
+    from mmk.students s where s.code = c.code and not s.off), '[]'::jsonb));
 end $$;
 
 create or replace function mmk.pin_reset(p_code text, p_num int) returns jsonb language plpgsql volatile set search_path = '' as $$
@@ -578,7 +578,7 @@ begin
   if t.uid is null then return mmk.err('auth'); end if;
   c := mmk.own(t.uid, p_code); if c.code is null then return mmk.err('forbidden'); end if;
   if mmk.hit('tw:' || t.uid, 3600, mmk.cfg('teacher_write_per_h')) then return mmk.err('limit'); end if;
-  if p_num is null or p_num not between 1 and c.size then return mmk.err('invalid'); end if;
+  if not exists (select 1 from mmk.students where code = c.code and num = p_num and not off) then return mmk.err('invalid'); end if;
   v_pin := mmk.new_pin();
   update mmk.students set pin_hash = mmk.pin_hash(v_pin) where code = c.code and num = p_num;
   delete from mmk.sessions where code = c.code and num = p_num;   -- 그 번호로 들어와 있던 기기는 나가짐
@@ -587,18 +587,75 @@ begin
   return mmk.ok(jsonb_build_object('pin', v_pin));
 end $$;
 create or replace function mmk.pins_reset(p_code text) returns jsonb language plpgsql volatile set search_path = '' as $$
-declare t mmk.teachers := mmk.me_teacher(); c mmk.classes; v_pin text; v_pins jsonb := '{}';
+declare t mmk.teachers := mmk.me_teacher(); c mmk.classes; v_pin text; v_pins jsonb := '{}'; i int;
 begin
   if t.uid is null then return mmk.err('auth'); end if;
   c := mmk.own(t.uid, p_code); if c.code is null then return mmk.err('forbidden'); end if;
   if mmk.hit('tw:' || t.uid, 3600, mmk.cfg('teacher_write_per_h')) then return mmk.err('limit'); end if;
-  for i in 1 .. c.size loop
+  for i in select num from mmk.students where code = c.code and not off order by num loop
     v_pin := mmk.new_pin(); update mmk.students set pin_hash = mmk.pin_hash(v_pin) where code = c.code and num = i; v_pins := v_pins || jsonb_build_object(i::text, v_pin);
   end loop;
   delete from mmk.sessions where code = c.code; delete from mmk.login_fail where code = c.code;
   perform mmk.tlog_add(t.uid, 'pins_reset', c.code);
   return mmk.ok(jsonb_build_object('pins', v_pins));
 end $$;
+-- 한 번호의 기록을 모두 지우고 비밀번호를 바꿈(student_clear·nums_apply 가 함께 씀). 줄(번호)과 off 는 그대로
+create or replace function mmk.wipe(p_code text, p_num int, p_hash text) returns void language plpgsql volatile set search_path = '' as $$
+begin
+  delete from mmk.sessions where code = p_code and num = p_num;   -- 들어와 있던 기기는 나가짐(그 기기가 옛 기록을 다시 올리지 못하게 먼저)
+  delete from mmk.plays where code = p_code and num = p_num;
+  delete from mmk.days where code = p_code and num = p_num;       -- 순위표에 보탠 숫자도 함께 빠져요
+  delete from mmk.reps where code = p_code and num = p_num;
+  delete from mmk.tried where code = p_code and num = p_num;
+  delete from mmk.login_fail where code = p_code and num = p_num;
+  delete from mmk.rate where k in ('push:' || p_code || '-' || p_num, 'pull:' || p_code || '-' || p_num);
+  update mmk.students set pin_hash = p_hash, bundle = null, bundle_at = null, bundle_bytes = 0, last_day = null, kg = '{}', ku = '{}', wg = '{}', wu = '{}',
+      gen = gen + 1, -- 기기에 남은 옛 사본·못 올린 판을 화면이 버리게(js/account.js 의 login)
+      bundle_rev = bundle_rev + 1 -- 판 번호는 이어서 올려요(옛 기기가 아는 번호가 다시 맞지 않게)
+    where code = p_code and num = p_num;
+end $$;
+
+-- 번호 목록을 그대로 맞춤: 없던 번호는 새로(새 비밀번호), 빠진 번호는 기록을 지우고 off. 뺐던 번호를 다시 넣으면 그 줄을 되살림(gen 은 이어 감)
+--   p_new: 1~99 의 서로 다른 번호, 1~60개(부르는 쪽이 살핌). 돌려줌: { cls, pins: { 새 번호: 비밀번호 }, removed: [뺀 번호] }
+create or replace function mmk.nums_apply(c mmk.classes, p_new int[]) returns jsonb language plpgsql volatile set search_path = '' as $$
+declare v_cur int[]; v_add int[]; v_del int[]; v_pin text; v_pins jsonb := '{}'; i int;
+begin
+  select coalesce(array_agg(num order by num), '{}') into v_cur from mmk.students where code = c.code and not off;
+  v_add := array(select x from unnest(p_new) x except select y from unnest(v_cur) y order by 1);
+  v_del := array(select y from unnest(v_cur) y except select x from unnest(p_new) x order by 1);
+  foreach i in array v_del loop
+    perform mmk.wipe(c.code, i, mmk.pin_hash(mmk.new_pin()));
+    update mmk.students set off = true where code = c.code and num = i;
+  end loop;
+  foreach i in array v_add loop
+    v_pin := mmk.new_pin();
+    insert into mmk.students (code, num, pin_hash) values (c.code, i, mmk.pin_hash(v_pin))
+      on conflict (code, num) do update set off = false, pin_hash = excluded.pin_hash;
+    delete from mmk.login_fail where code = c.code and num = i;
+    v_pins := v_pins || jsonb_build_object(i::text, v_pin);
+  end loop;
+  update mmk.classes k set size = cardinality(p_new) where k.code = c.code returning * into c;
+  return jsonb_build_object('cls', mmk.cls_json(c), 'pins', v_pins, 'removed', to_jsonb(v_del));
+end $$;
+
+create or replace function mmk.nums_set(p_code text, p_nums jsonb) returns jsonb language plpgsql volatile set search_path = '' as $$
+declare t mmk.teachers := mmk.me_teacher(); c mmk.classes; v_new int[]; r jsonb;
+begin
+  if t.uid is null then return mmk.err('auth'); end if;
+  c := mmk.own(t.uid, p_code); if c.code is null then return mmk.err('forbidden'); end if;
+  if mmk.hit('tw:' || t.uid, 3600, mmk.cfg('teacher_write_per_h')) then return mmk.err('limit'); end if;
+  if p_nums is null or jsonb_typeof(p_nums) <> 'array' or jsonb_array_length(p_nums) > 200 then return mmk.err('invalid'); end if;
+  if exists (select 1 from jsonb_array_elements(p_nums) e where jsonb_typeof(e) <> 'number' or (e #>> '{}')::numeric not between 1 and 99 or (e #>> '{}')::numeric <> floor((e #>> '{}')::numeric)) then
+    return mmk.err('invalid', jsonb_build_object('msg', '번호는 1번부터 99번까지예요.'));
+  end if;
+  select array_agg(distinct (e #>> '{}')::int order by (e #>> '{}')::int) into v_new from jsonb_array_elements(p_nums) e;
+  if v_new is null then return mmk.err('invalid', jsonb_build_object('msg', '번호를 하나 넘게 적어 주세요.')); end if;
+  if cardinality(v_new) > 60 then return mmk.err('limit', jsonb_build_object('msg', '한 학급은 60명까지예요.')); end if;
+  r := mmk.nums_apply(c, v_new);
+  perform mmk.tlog_add(t.uid, 'nums_set', c.code);
+  return mmk.ok(r);
+end $$;
+
 -- 내 학급이 아니거나 없는 코드면 아무 일도 하지 않고 똑같이 대답해요(그 코드가 있는지 떠볼 수 없게)
 -- 한 번호의 기록을 모두 지우기(보호자가 지워 달라고 하거나, 전학 간 번호를 새 학생에게 줄 때). 번호는 남고 새 비밀번호가 나와요
 create or replace function mmk.student_clear(p_code text, p_num int) returns jsonb language plpgsql volatile set search_path = '' as $$
@@ -607,19 +664,9 @@ begin
   if t.uid is null then return mmk.err('auth'); end if;
   c := mmk.own(t.uid, p_code); if c.code is null then return mmk.err('forbidden'); end if;
   if mmk.hit('tw:' || t.uid, 3600, mmk.cfg('teacher_write_per_h')) then return mmk.err('limit'); end if;
-  if p_num is null or p_num not between 1 and c.size then return mmk.err('invalid'); end if;
+  if not exists (select 1 from mmk.students where code = c.code and num = p_num and not off) then return mmk.err('invalid'); end if;
   v_pin := mmk.new_pin();
-  delete from mmk.sessions where code = c.code and num = p_num;   -- 들어와 있던 기기는 나가짐(그 기기가 옛 기록을 다시 올리지 못하게 먼저)
-  delete from mmk.plays where code = c.code and num = p_num;
-  delete from mmk.days where code = c.code and num = p_num;       -- 순위표에 보탠 숫자도 함께 빠져요
-  delete from mmk.reps where code = c.code and num = p_num;
-  delete from mmk.tried where code = c.code and num = p_num;
-  delete from mmk.login_fail where code = c.code and num = p_num;
-  delete from mmk.rate where k in ('push:' || c.code || '-' || p_num, 'pull:' || c.code || '-' || p_num);
-  update mmk.students set pin_hash = mmk.pin_hash(v_pin), bundle = null, bundle_at = null, bundle_bytes = 0, last_day = null, kg = '{}', ku = '{}', wg = '{}', wu = '{}',
-      gen = gen + 1, -- 기기에 남은 옛 사본·못 올린 판을 화면이 버리게(js/account.js 의 login)
-      bundle_rev = bundle_rev + 1 -- 판 번호는 이어서 올려요(옛 기기가 아는 번호가 다시 맞지 않게)
-    where code = c.code and num = p_num;
+  perform mmk.wipe(c.code, p_num, mmk.pin_hash(v_pin));
   perform mmk.tlog_add(t.uid, 'student_clear', c.code, p_num);
   return mmk.ok(jsonb_build_object('pin', v_pin));
 end $$;

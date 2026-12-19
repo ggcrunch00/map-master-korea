@@ -163,6 +163,8 @@
   }
   const DEMO_NAMES = ["도토리나무", "솜사탕구름", "종이배", "반딧불숲", "조약돌", "풍선껌", "딱따구리", "은하수길", "달고나", "해바라기씨", "무지개별", "구름다리", "파랑새숲", "꿈나무열매"];
   const DEMO_SIDO = ["서울특별시", "경기도", "부산광역시", "강원특별자치도", "충청남도", "경상북도", "제주특별자치도"];
+  // 학급의 번호들(작은 것부터). 비밀번호가 있는 번호가 곧 학생이에요(뺀 번호는 pins 에서 지우고 gen 만 남겨요)
+  const numsOf = (c) => Object.keys((c && c.pins) || {}).map(Number).filter((n) => n >= 1 && n <= 99).sort((a, b) => a - b);
   const MockBackend = {
     id: "mock", label: "시험용(이 기기 안에만 저장)",
     caps: { teacherAuth: false, demo: true },
@@ -181,7 +183,7 @@
       return all;
     },
     _own(code) { const c = this._cls()[code]; if (!c) throw fail("forbidden", MSG.forbidden); return c; },
-    _class(code, c) { return { code, school: c.school || null, grade: c.grade, name: c.name, label: labelOf(c.grade, c.name), size: c.size, board: !!c.board, year: c.year, at: c.at }; },
+    _class(code, c) { return { code, school: c.school || null, grade: c.grade, name: c.name, label: labelOf(c.grade, c.name), size: c.size, nums: numsOf(c), board: !!c.board, year: c.year, at: c.at }; },
     _acct(code, c, num) { return { uid: `${code}-${num}`, code, num, className: labelOf(c.grade, c.name), school: c.school ? { id: c.school.id, name: c.school.name } : null, gen: (c.gen && c.gen[num]) || 0 }; },
     _st(uid) { const s = this._get("st." + uid, null) || {}; return { ids: {}, tried: {}, daily: {}, days: {}, last: null, ...s, found: { korea: { g: {}, u: {} }, world: { g: {}, u: {} }, ...(s.found || {}) } }; },
     // 세션: 진짜 서버처럼 토큰을 주고 '서버 쪽'(mock.sess, 같은 브라우저의 탭들이 함께 봄)에 둬요. 한 탭에서 나가면 같은 토큰을 쥔 다른 탭도 끊겨요
@@ -199,10 +201,10 @@
     async studentLogin(code, num, pin) {
       await wait(150);
       code = String(code || "").toUpperCase().trim(); num = Math.floor(+num); pin = String(pin == null ? "" : pin);
-      if (!/^[A-Z0-9]{6}$/.test(code) || !(num >= 1 && num <= 60) || !/^\d{4}$/.test(pin)) throw fail("bad", MSG.bad);
+      if (!/^[A-Z0-9]{6}$/.test(code) || !(num >= 1 && num <= 99) || !/^\d{4}$/.test(pin)) throw fail("bad", MSG.bad);
       const now = this._now(), key = code + "-" + num, F = this._get("fail", {}), f = F[key] || { n: 0, until: 0, lock: 0 };
       if (f.until > now) { const s = Math.ceil((f.until - now) / 1000); throw fail("locked", MSG.locked(s), { wait: s }); }
-      const c = this._cls()[code], rec = c && num <= c.size ? c.pins[num] : null;
+      const c = this._cls()[code], rec = c && c.pins ? c.pins[num] : null;
       if (rec && rec[1] === h53(rec[0] + ":" + pin)) { delete F[key]; this._set("fail", F); const a = this._acct(code, c, num); return (this._me = { ...a, token: this._newSess(a.uid) }); }
       // 틀림: 코드가 없든 번호가 없든 비밀번호가 틀리든 똑같이 대답해요(무엇이 틀렸는지 알려 주지 않음)
       f.n++; f.t = now;
@@ -218,7 +220,7 @@
     async resume(a) {
       const c = a && this._cls()[a.code];
       // 선생님이 이 번호의 기록을 지웠으면(세대 번호가 달라짐) 예전 로그인은 끝난 것으로(진짜 서버가 세션을 끊는 것과 같게)
-      if (!c || !(a.num >= 1 && a.num <= c.size) || (a.gen || 0) !== ((c.gen && c.gen[a.num]) || 0) || !this._live(a)) { this._me = null; throw fail("auth", MSG.auth); }
+      if (!c || !(c.pins && c.pins[a.num]) || (a.gen || 0) !== ((c.gen && c.gen[a.num]) || 0) || !this._live(a)) { this._me = null; throw fail("auth", MSG.auth); }
       this._me = { ...this._acct(a.code, c, a.num), token: a.token };
     },
     // 다른 탭이 바꾼 세션을 이 탭도 따라 씀(서버에 묻지 않음). null 이면 이 탭의 세션 기억만 지움
@@ -263,7 +265,7 @@
     _agg(code, c, a, b) {
       if (c.demo) return demoAgg(c, a, b);
       let xp = 0, joined = 0, first = 0, qn = 0; const days = new Set();
-      for (let n = 1; n <= c.size; n++) {
+      for (const n of numsOf(c)) {
         const st = this._get(`st.${code}-${n}`, null); if (!st || !st.days) continue;
         let fin = 0;
         Object.entries(st.days).forEach(([k, d]) => { const t = dnOf(k); if (t < a || t >= b) return; xp += Math.min(d.xp, 500); fin += d.fin; first += d.first; qn += d.qn; if (d.n) days.add(k); });
@@ -301,7 +303,7 @@
           if (g.xp >= goal && g.joined >= 3) streak++; else if (i > back) break;
         }
         const found = { korea: { g: {}, u: {} }, world: { g: {}, u: {} } };
-        for (let n = 1; n <= mc.size; n++) { const st = this._get(`st.${mineCode}-${n}`, null); if (st && st.found) ["korea", "world"].forEach((k) => ["g", "u"].forEach((t) => Object.assign(found[k][t], (st.found[k] || {})[t] || {}))); }
+        for (const n of numsOf(mc)) { const st = this._get(`st.${mineCode}-${n}`, null); if (st && st.found) ["korea", "world"].forEach((k) => ["g", "u"].forEach((t) => Object.assign(found[k][t], (st.found[k] || {})[t] || {}))); }
         const cnt = (o) => Object.keys(o).length;
         let mine = null;
         if (!q.code && this._me) { const st = this._st(this._me.uid); let x = 0; Object.entries(st.days).forEach(([k, d]) => { const t = dnOf(k); if (t >= Pd[0].a && t < Pd[0].b) x += Math.min(d.xp, 500); }); mine = { xp: x }; }
@@ -412,20 +414,44 @@
       const all = this._cls(), c = all[code]; if (!c) throw fail("forbidden", MSG.forbidden);
       n = Math.floor(+n);
       if (!(n >= 1) || c.size + n > 60) throw fail("limit", "한 학급은 60명까지예요.");
-      const pins = {}; for (let i = c.size + 1; i <= c.size + n; i++) { pins[i] = newPin(); c.pins[i] = pinRec(pins[i]); }
-      c.size += n; this._set("classes", all);
-      return { cls: this._class(code, c), pins };
+      const ns = numsOf(c), top = ns.length ? ns[ns.length - 1] : 0; // 가장 큰 번호 뒤에 이어서(1~13·31~43 이면 44번부터)
+      if (top + n > 99) throw fail("limit", "번호는 99번까지예요. 번호 고치기로 빈 번호를 넣어 주세요.");
+      const r = this._apply(all, code, ns.concat(Array.from({ length: n }, (_, i) => top + 1 + i)));
+      return { cls: r.cls, pins: r.pins };
+    },
+    // 번호 목록을 그대로 맞춤(server/CONTRACT.md 의 setNums): 없던 번호는 새 비밀번호, 빠진 번호는 기록을 지우고 뺌(gen 은 남겨 이어 감)
+    async setNums(code, nums) {
+      const all = this._cls(); if (!all[code]) throw fail("forbidden", MSG.forbidden);
+      if (!Array.isArray(nums) || nums.length > 200 || nums.some((x) => typeof x !== "number" || !Number.isInteger(x) || x < 1 || x > 99)) throw fail("invalid", "번호는 1번부터 99번까지예요.");
+      const want = [...new Set(nums)].sort((a, b) => a - b);
+      if (!want.length) throw fail("invalid", "번호를 하나 넘게 적어 주세요.");
+      if (want.length > 60) throw fail("limit", "한 학급은 60명까지예요.");
+      return this._apply(all, code, want);
+    },
+    _apply(all, code, want) {
+      const c = all[code], cur = numsOf(c), add = want.filter((n) => !cur.includes(n)), del = cur.filter((n) => !want.includes(n)), pins = {};
+      c.gen = c.gen || {};
+      const F = this._get("fail", {});
+      del.forEach((num) => {
+        const uid = `${code}-${num}`; delete c.pins[num]; c.gen[num] = (c.gen[num] || 0) + 1;
+        if (this._me && this._me.uid === uid) this._me = null;
+        this._endSess((u) => u === uid);
+        this._del("data." + uid); this._del("st." + uid); this._set("rev." + uid, this._get("rev." + uid, 0) + 1); delete F[uid];
+      });
+      add.forEach((num) => { pins[num] = newPin(); c.pins[num] = pinRec(pins[num]); delete F[`${code}-${num}`]; });
+      c.size = want.length; this._set("classes", all); this._set("fail", F);
+      return { cls: this._class(code, c), pins, removed: del };
     },
     async roster(code) {
       const c = this._own(code), F = this._get("fail", {}), now = this._now();
-      return Array.from({ length: c.size }, (_, i) => {
-        const uid = `${code}-${i + 1}`, b = this._get("data." + uid, null), st = this._get("st." + uid, null), f = F[uid];
-        return { num: i + 1, prog: (b && b.prog) || null, last: (st && st.last) || null, locked: !!(f && f.until > now) };
+      return numsOf(c).map((num) => {
+        const uid = `${code}-${num}`, b = this._get("data." + uid, null), st = this._get("st." + uid, null), f = F[uid];
+        return { num, prog: (b && b.prog) || null, last: (st && st.last) || null, locked: !!(f && f.until > now) };
       });
     },
     async resetPin(code, num) {
       const all = this._cls(), c = all[code]; if (!c) throw fail("forbidden", MSG.forbidden);
-      num = Math.floor(+num); if (!(num >= 1 && num <= c.size)) throw fail("invalid", MSG.invalid);
+      num = Math.floor(+num); if (!c.pins[num]) throw fail("invalid", MSG.invalid);
       const pin = newPin(); c.pins[num] = pinRec(pin); this._set("classes", all);
       const F = this._get("fail", {}); delete F[`${code}-${num}`]; this._set("fail", F);
       if (this._me && this._me.uid === `${code}-${num}`) this._me = null; // 그 번호로 들어와 있던 세션은 끊김
@@ -435,7 +461,7 @@
     async resetPins(code) {
       const all = this._cls(), c = all[code]; if (!c) throw fail("forbidden", MSG.forbidden);
       const pins = {}, F = this._get("fail", {});
-      for (let i = 1; i <= c.size; i++) { pins[i] = newPin(); c.pins[i] = pinRec(pins[i]); delete F[`${code}-${i}`]; }
+      for (const i of numsOf(c)) { pins[i] = newPin(); c.pins[i] = pinRec(pins[i]); delete F[`${code}-${i}`]; }
       this._set("classes", all); this._set("fail", F);
       if (this._me && this._me.code === code) this._me = null; // 이 학급으로 들어와 있던 세션은 끊김
       this._endSess((u) => u.startsWith(code + "-"));
@@ -444,7 +470,7 @@
     // 한 번호의 기록을 모두 지우고 새 비밀번호를 줌(번호는 남음)
     async clearStudent(code, num) {
       const all = this._cls(), c = all[code]; if (!c) throw fail("forbidden", MSG.forbidden);
-      num = Math.floor(+num); if (!(num >= 1 && num <= c.size)) throw fail("invalid", MSG.invalid);
+      num = Math.floor(+num); if (!c.pins[num]) throw fail("invalid", MSG.invalid);
       const pin = newPin(), uid = `${code}-${num}`; c.pins[num] = pinRec(pin);
       c.gen = c.gen || {}; c.gen[num] = (c.gen[num] || 0) + 1; this._set("classes", all); // 세대 번호: 기기에 남은 옛 사본이 다시 올라오지 못하게
       if (this._me && this._me.uid === uid) this._me = null;
@@ -456,7 +482,7 @@
     async deleteClass(code) {
       const all = this._cls(), c = all[code]; if (!c) return;
       const F = this._get("fail", {});
-      for (let i = 1; i <= c.size; i++) { this._del(`data.${code}-${i}`); this._del(`rev.${code}-${i}`); this._del(`st.${code}-${i}`); delete F[`${code}-${i}`]; }
+      for (let i = 1; i <= 99; i++) { this._del(`data.${code}-${i}`); this._del(`rev.${code}-${i}`); this._del(`st.${code}-${i}`); delete F[`${code}-${i}`]; }
       delete all[code]; this._set("classes", all); this._set("fail", F);
       if (this._me && this._me.code === code) this._me = null;
       this._endSess((u) => u.startsWith(code + "-"));

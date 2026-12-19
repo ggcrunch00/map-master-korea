@@ -128,7 +128,7 @@
       // ── 학생 ──
       async studentLogin(code, num, pin) {
         code = String(code || "").toUpperCase().trim(); num = int(num); pin = String(pin == null ? "" : pin);
-        if (!/^[A-Z0-9]{6}$/.test(code) || !(num >= 1 && num <= 60) || !/^\d{4}$/.test(pin)) throw fail("bad", MSG().bad);
+        if (!/^[A-Z0-9]{6}$/.test(code) || !(num >= 1 && num <= 99) || !/^\d{4}$/.test(pin)) throw fail("bad", MSG().bad);
         return (me = await rpc("mmk_login", { code, num, pin }));
       },
       // 페이지를 다시 열었을 때: 저장해 둔 토큰이 아직 살아 있는지 서버에 물어봄. 서버에 닿지 못하면 일단 믿고 둠(올릴 때 다시 살핌)
@@ -216,6 +216,7 @@
         return rpcT("mmk_class_update", { code: String(code || ""), patch: p });
       },
       async addStudents(code, n) { return rpcT("mmk_students_add", { code: String(code || ""), n: int(n) }); },
+      async setNums(code, nums) { return rpcT("mmk_nums_set", { code: String(code || ""), nums: Array.isArray(nums) ? nums : [] }); },
       async roster(code) { return (await rpcT("mmk_roster", { code: String(code || "") })) || []; },
       async resetPin(code, num) { return rpcT("mmk_pin_reset", { code: String(code || ""), num: int(num) }); },
       async resetPins(code) { return rpcT("mmk_pins_reset", { code: String(code || "") }); },

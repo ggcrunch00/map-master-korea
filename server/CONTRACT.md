@@ -38,7 +38,8 @@ Class   = { code: "Q7M2KD",          // 학급 코드 6자(ABCDEFGHJKLMNPQRSTUVW
             grade: "5",              // 직접 쓴 글자 0~8자: "5", "5~6", "특수" … (비어도 됨)
             name: "3",               // 직접 쓴 글자 1~12자: "3", "가람", "누리반", "도움반" …
             label: "5학년 3반",      // 화면에 보일 이름(서버가 만들어 줌. 규칙은 아래)
-            size: 24,                // 번호 1..size
+            size: 24,                // 학생 수 = nums 의 개수(순위표의 '한 사람 평균'·참여율도 이것으로 나눠요)
+            nums: [1, 2, 3, 4, 6, 31, 32], // 학생 번호(작은 것부터, 1~99). 만들 때는 1..size, 선생님이 setNums 로 고침
             board: true,             // 순위표에 우리 학급을 넣을지
             year: 2026,              // 학년도(3월~다음 해 2월)
             at: 1765760000000 }      // 만든 때(ms)
@@ -241,7 +242,8 @@ teacherDelete()               → void                           // 탈퇴: 내 
 createClass({ school, grade, name, size, board }) → { cls: Class, pins: { 번호: "1234" } }
 classes()                     → [ Class ]                      // 최근 만든 순. 비밀번호는 들어 있지 않음
 updateClass(code, { grade?, name?, board?, school? }) → Class
-addStudents(code, n)          → { cls: Class, pins: { 새 번호: "1234" } }   // 번호를 뒤에 n개 더함(size ≤ 60)
+addStudents(code, n)          → { cls: Class, pins: { 새 번호: "1234" } }   // 가장 큰 번호 뒤에 n개 더함(size ≤ 60, 번호 ≤ 99)
+setNums(code, nums)           → { cls: Class, pins: { 새 번호: "1234" }, removed: [뺀 번호] }  // 번호 목록을 그대로 맞춤(아래 '번호 고치기')
 roster(code)                  → [ { num, prog: {…} | null, last: "2026-12-15" | null, locked: bool } ]
 resetPin(code, num)           → { pin }                        // 그 번호의 세션도 끊김, 잠금도 풀림
 resetPins(code)               → { pins }                       // 학급 전체 새 비밀번호
@@ -264,6 +266,11 @@ deleteClass(code)             → void                           // 학급·학�
     그 선생님의 학급끼리는 '우리 학교'로 묶이고, 다른 선생님이 쓴 같은 이름과는 묶이지 않아요. sido·sgg 는 비워요. 학교 순위(schools)에는 나오지 않아요.
   - `null` 이면 학교 없음.
 - 한 선생님이 만들 수 있는 학급은 60개까지(전담 교사). 실제 서버에서 확인 전 선생님은 20개까지. `size` 는 1~60.
+- **번호 고치기(`setNums`, 12-19).** 여학생 1~13·남학생 31~43, 전학 간 5번 빼기처럼 번호가 1부터 이어지지 않는 학급을 위해요. 학생 로그인 번호는 1~99.
+  - `nums`: 1~99 의 정수 배열(겹친 것은 하나로, 차례는 상관없음). 비었거나 꼴이 틀리면 `invalid`, 60개가 넘으면 `limit`.
+  - 없던 번호는 새로 만들고 비밀번호를 줘요(`pins`). 빠진 번호는 `clearStudent` 처럼 **기록을 모두 지우고**(세션·판·날짜별 모음·묶음·맞힌 곳, gen +1, 판 번호 +1) 그 번호로는 못 들어오게 해요(없는 번호와 똑같이 `bad`).
+  - 빠진 번호의 줄은 서버에 남겨 둬요(실제 서버는 `mmk.students.off`, 시험용은 `gen` 만 남김). 다시 넣으면 새 비밀번호를 주고 gen·판 번호를 이어 가요(그 번호를 쓰던 기기의 옛 사본이 새 학생 기록으로 올라가지 않게).
+  - `roster`·`resetPins` 는 지금 번호만, `resetPin`·`clearStudent` 는 지금 번호가 아니면 `invalid`. 접속기록 `nums_set`.
 - 확인되지 않은 선생님(verified 아님)도 학급을 만들고 쓸 수 있지만, 그 학급은 **학교 순위(schools)에 들어가지 않고**
   같은 학교 다른 선생님 학급의 '우리 학교' 화면에도 나오지 않아요.
 - 남의 학급 코드로 부르면 `forbidden`(없는 코드도 똑같이 `forbidden` — 그 코드가 있는지 떠볼 수 없게), 로그인 안 했으면 `auth`.
@@ -273,7 +280,7 @@ deleteClass(code)             → void                           // 학급·학�
   - 마지막으로 쓴 때는 `sessionStorage` 의 `mmk.tseen` 에 적어요. 화면은 20초마다, 그리고 탭으로 돌아올 때 살펴요.
   - 저절로 나가기가 켜져 있으면 `caps.teacherKeep` 이 false 라 화면이 "로그인 유지"를 보여 주지 않아요.
 - **접속기록(실제 서버).** 선생님 함수는 한 일을 서버의 `mmk.tlog` 에 적어요(누가·언제·어느 인터넷 주소에서·무슨 일을·어느 학급 몇 번에게).
-  적는 일: `open`(선생님 화면 열기, 30분에 한 번) · `roster`(학급 기록 보기, 같은 학급·주소는 10분에 한 번) · `class_create` · `class_update` · `students_add` ·
+  적는 일: `open`(선생님 화면 열기, 30분에 한 번) · `roster`(학급 기록 보기, 같은 학급·주소는 10분에 한 번) · `class_create` · `class_update` · `students_add` · `nums_set` ·
   `pin_reset` · `pins_reset` · `student_clear` · `class_delete` · `teacher_delete`. 거절된 요청(`auth`·`forbidden`·`limit`·`invalid`)은 적지 않아요.
   400일 뒤 지워지고(`keep_tlog_days`, 365일보다 짧게는 안 됨) 선생님이 탈퇴해도 남아요. 화면으로는 돌려주지 않아요(운영자가 SQL 로 점검. server/sql/90_analysis.sql 의 H1~H3).
 - 선생님 확인(verified): 운영자가 정해 둔 도메인(예: 교육청 전자우편)으로 들어오면 저절로, 그 밖에는 운영자가 손으로 확인해요(server/DEPLOY.md).
