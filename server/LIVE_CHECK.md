@@ -227,12 +227,14 @@ curl -sI "$SITE/index.html"    | grep -i -E "^(cache-control|etag|age|cf-cache-s
 
 ## 결과 적는 표
 
+12-19 에 시험 프로젝트(Seoul, Free)에서 ①~④ 와 DEPLOY 7번 '나'를 했어요. SQL 01~05·학교 목록 올림 뒤 B 도 모두 됨(학교 12004·코드 495·바깥 문 20·mmk 표 바깥 권한 0·RLS 꺼진 표 0·public 의 다른 것 0, 문 주인 postgres). `live_check.sh` 안 됨 0개(표 직접 읽기 404/406, 선생님 함수 401).
+
 | 차례 | 한 날 | 결과(됨/안 됨) | 본 값·메모 |
 |---|---|---|---|
-| ① 정렬 규칙 | | | |
-| ② 기록 설정·시간 제한 | | | |
-| ③ Bearer 공개용 키 | | | 가) 번호 / 나) 번호 |
-| ④ 방문자 주소 | | | 적힌 주소 |
+| ① 정렬 규칙 | 12-19 | 됨 | `ko-x-icu` 있음(ko-KR-x-icu 등도). PostgreSQL 17.12, pgcrypto 1.3(extensions) |
+| ② 기록 설정·시간 제한 | 12-19 | 됨 | log_statement=ddl, log_min_duration_statement=-1, anon 3s, authenticated 8s |
+| ③ Bearer 공개용 키 | 12-19 | 됨 | 가) 200 `bad, left 4` / 나) 200 `bad, left 4`(번호가 달라 따로 셈). 화면 고칠 것 없음 |
+| ④ 방문자 주소 | 12-19 | 됨(작업 세션에서) | 보낸 4번이 모두 보낸 쪽 진짜 주소로 적힘(작업 세션은 나가는 주소가 여러 개라 4줄). `203.0.113.9` 없음 → X-Forwarded-For 첫 칸은 못 속임. 가짜 `CF-Connecting-IP` 는 앞단이 403 으로 막음. 선생님 컴퓨터에서 한 번 더 하면 좋음(주소 한 줄로 모이는지) |
 | ⑤ Security Advisor | | | 뜬 줄 |
 | ⑥ 손으로 넣은 사용자 로그인 | | | |
 | ⑦ 60명 학급 | | | 만들기 _초 / 새로 _초 |

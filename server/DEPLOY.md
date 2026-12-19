@@ -336,6 +336,11 @@ pg_dump "<이음 문자열>" --schema=mmk --no-owner --no-privileges -f mmk_$(da
 | 접속기록의 인터넷 주소가 진짜 방문자 주소인지 | 방문자 주소 머리말과 같은 문제 | 다·라 |
 | Table Editor 에서 `mmk` 스키마의 `reports` 표가 보이는지 | 제보를 읽는 길. 안 보이면 SQL Editor 에서 `server/sql/90_analysis.sql` 의 R 로 읽어요 | 라 |
 
+**12-19 시험 프로젝트 결과**(자세한 것은 [LIVE_CHECK.md 결과 표](LIVE_CHECK.md#결과-적는-표)):
+
+- **됨**: `ko-x-icu` 정렬 규칙, 서버 기록 설정 기본값·시간 제한(anon 3초·authenticated 8초), 공개용 키를 Bearer 에도 싣는 꼴(apikey 만도 됨), 방문자 주소 머리말(함수까지 오고, X-Forwarded-For 첫 칸으로 못 속임, 가짜 CF-Connecting-IP 는 403). SQL 01~05·학교 목록이 오류 없이 올라감.
+- **아직**: Security Advisor, 숫자 로그인, 60명 학급 시간, 접속기록 주소, 서버 쪽 로그아웃, 계정 지우기, 함수 목록 다시 읽기·화면 캐시, Table Editor 의 reports.
+
 ## 참고한 문서(2026-12-15 에 읽음)
 
 - Supabase 문서: API keys, Securing your API, Row Level Security, Database functions, Auth(Email OTP·Rate limits·SMTP·Email templates·Sessions), Cron, Platform(Regions·Backups·Pausing·Logs), Pricing — https://supabase.com/docs
