@@ -116,6 +116,8 @@
   function okPlay(p) {
     if (!p || typeof p !== "object") return false;
     if (typeof p.id !== "string" || !/^[A-Za-z0-9_-]{16,64}$/.test(p.id)) return false;
+    // 게임 이름은 아는 것만(서버 mmk.games() 와 같게. 본체의 GAMES 를 씀)
+    if (typeof GAMES !== "undefined" && !GAMES.some((g) => g.id === p.game)) return false;
     if (!/^[a-z0-9]{1,16}$/.test(p.game || "") || !/^[a-z]{1,8}$/.test(p.kind || "") || !/^[a-z0-9]{1,16}$/.test(p.atlas || "")) return false;
     if (!isInt(p.lv, 0, 9) || !isInt(p.n, 0, 1000) || !isInt(p.ok, 0, p.n) || !isInt(p.first, 0, p.ok) || !isInt(p.ms, 0, 864e5) || !Number.isFinite(p.at)) return false;
     if (["quit", "retry", "team", "daily"].some((k) => typeof p[k] !== "boolean")) return false;
@@ -230,9 +232,9 @@
       const s = JSON.stringify(b || {});
       if (s.length > 256 * 1024) throw fail("limit", "기록이 너무 커서 올리지 못했어요.");
       const cur = this._get("rev." + uid, 0), now = this._get("data." + uid, null);
-      // 판 번호가 맞아도 경험치가 줄어드는 묶음은 받지 않아요(stale 과 똑같이). 두 쪽 경험치를 0 이상 정수로 읽을 수 있을 때만 견줘요(server/CONTRACT.md '경험치가 줄어드는 올리기')
+      // 판 번호가 맞아도 경험치가 줄어드는 묶음은 받지 않아요(stale 과 똑같이). 서버 쪽 경험치가 있는데 새 묶음에 없거나 꼴이 틀려도 받지 않아요(server/CONTRACT.md '경험치가 줄어드는 올리기')
       const xi = xpIn(b), xc = xpIn(now);
-      if (base !== cur || (xi != null && xc != null && xi < xc)) throw fail("stale", MSG.stale, { bundle: now, rev: cur });
+      if (base !== cur || (xc != null && (xi == null || xi < xc))) throw fail("stale", MSG.stale, { bundle: now, rev: cur });
       ls.set(P + "mock.data." + uid, s); this._set("rev." + uid, cur + 1);
       return { rev: cur + 1 };
     },
@@ -534,7 +536,8 @@
   }
   const isBest = (v) => isObj(v) && (isNum(v.score) || isNum(v.found));
   function mergeProg(a, b) {
-    if (!isObj(a) || !isObj(b)) return local1(a, b);
+    if (!isObj(a)) return isObj(b) ? b : local1(a, b); // 이 기기 prog 가 망가졌으면 서버 것(서버는 경험치 없는 묶음을 받지 않아서, 안 그러면 끝내 못 올려요)
+    if (!isObj(b)) return a;
     const o = eachKey(a, b, local1); // 모르는 칸: 이 기기 것
     ["v", "xp", "plays", "firsts", "perfect", "hist", "team", "fillAll", "daily"].forEach((k) => { if (k in o) o[k] = big(a[k], b[k]); });
     ["days", "tried"].forEach((k) => { if (k in o) o[k] = bigEach(a[k], b[k]); });

@@ -177,7 +177,9 @@ begin
   -- 한 문장으로 견주고 바꿔요: 둘이 같은 base 로 동시에 올려도 하나만 됨(뒤의 것은 줄 잠금을 기다렸다가 바뀐 번호를 보고 0줄)
   update mmk.students set bundle = p_bundle, bundle_at = mmk.now(), bundle_bytes = v_bytes, bundle_rev = bundle_rev + 1
     where code = v_code and num = v_num and bundle_rev = p_base
-      and not coalesce(mmk.jint(p_bundle->'prog', 'xp', 0, 999999999999999) < mmk.jint(bundle->'prog', 'xp', 0, 999999999999999), false)
+      -- 경험치가 줄면 받지 않아요. 서버 묶음에 경험치가 있는데 새 묶음에 경험치가 없거나 꼴이 틀려도 받지 않아요(prog 가 빠진 묶음이 기록을 통째로 덮지 못하게)
+      and not coalesce(mmk.jint(p_bundle->'prog', 'xp', 0, 999999999999999) < mmk.jint(bundle->'prog', 'xp', 0, 999999999999999),
+                       mmk.jint(bundle->'prog', 'xp', 0, 999999999999999) is not null)
     returning bundle_rev into v_rev;
   if v_rev is null then
     select jsonb_build_object('bundle', bundle, 'rev', bundle_rev) into v_cur from mmk.students where code = v_code and num = v_num;
@@ -204,6 +206,10 @@ create or replace function mmk.jcodes(p jsonb, p_k text) returns text[] language
               and not exists (select 1 from jsonb_array_elements(p->p_k) e where jsonb_typeof(e) <> 'string' or (e #>> '{}') !~ '^[A-Za-z0-9_-]{1,12}$')
          then coalesce((select array_agg(e #>> '{}') from jsonb_array_elements(p->p_k) e), '{}'::text[]) end $$;
 
+-- 서버가 받는 게임 이름(js/app.js 의 GAMES 의 id 와 같아야 해요. server/test/server_test.js 가 견줘요).
+--   새 게임을 넣으면 여기에도 더하고 02 를 다시 올려요. 모르는 이름으로 판을 지어 올려 '첫 도전' 경험치를 거듭 받지 못하게
+create or replace function mmk.games() returns text[] language sql immutable as $$
+  select array['find', 'quiz', 'latlon', 'spot', 'memory', 'nbr', 'fill', 'shape', 'where', 'cho', 'flagpick', 'flag', 'capital', 'rush', 'hot', 'route', 'climate', 'twenty', 'between', 'season', 'bigger', 'dist', 'order', 'top', 'choro', 'dir', 'cont', 'hemi', 'belong', 'era', 'odd', 'photo', 'timeline', 'puzzle', 'color', 'label', 'daily']::text[] $$;
 create or replace function mmk.play(p_token text, p jsonb) returns jsonb language plpgsql volatile set search_path = '' as $$
 declare
   v_code text; v_num int; v_now timestamptz := mmk.now(); v_at timestamptz; v_day date; v_ms numeric;
@@ -217,7 +223,7 @@ begin
   if p is null or jsonb_typeof(p) <> 'object' then return mmk.err('invalid'); end if;
   v_id := p->>'id'; v_game := p->>'game'; v_kind := p->>'kind'; v_atlas := p->>'atlas';
   if jsonb_typeof(p->'id') is distinct from 'string' or v_id !~ '^[A-Za-z0-9_-]{16,64}$'
-     or jsonb_typeof(p->'game') is distinct from 'string' or v_game !~ '^[a-z0-9]{1,16}$'
+     or jsonb_typeof(p->'game') is distinct from 'string' or v_game !~ '^[a-z0-9]{1,16}$' or not (v_game = any (mmk.games()))
      or jsonb_typeof(p->'kind') is distinct from 'string' or v_kind !~ '^[a-z]{1,8}$'
      or jsonb_typeof(p->'atlas') is distinct from 'string' or v_atlas !~ '^[a-z0-9]{1,16}$' then return mmk.err('invalid'); end if;
   v_lv := mmk.jint(p, 'lv', 0, 9); v_n := mmk.jint(p, 'n', 0, 1000); v_msx := mmk.jint(p, 'ms', 0, 86400000);
@@ -344,6 +350,7 @@ end $$;
 -- 우리 학교 안 학급 순위.
 --   같은 학교의 '순위표에 넣은' 학급 가운데 (확인된 선생님의 학급) 또는 (나와 같은 선생님의 학급)만 보여요.
 --   확인되지 않은 사람이 남의 학교 이름으로 학급을 만들어 그 학교 아이들 화면에 끼어드는 일을 막으려는 거예요.
+--   거꾸로 확인되지 않은 선생님의 학급에서 볼 때는 같은 선생님의 학급만 보여요(학교만 골라 남의 학급 이름·인원을 엿보지 못하게).
 --   p_teacher: 선생님이 자기 학급으로 볼 때(내 학급 줄은 참여가 적어도 그대로). 학생이 볼 때는 내 학급 줄도 가려요.
 drop function if exists mmk.board_school(mmk.classes, text, int, text); -- 예전 꼴(p_teacher 없음)
 create or replace function mmk.board_school(c mmk.classes, p_kind text, p_back int, p_metric text, p_teacher boolean) returns jsonb language plpgsql stable set search_path = '' as $$
@@ -356,7 +363,10 @@ begin
     select k.* from mmk.classes k
     where k.code = c.code
        or (not v_solo and k.school_id = c.school_id and k.board
-           and (k.teacher = c.teacher or exists (select 1 from mmk.teachers t where t.uid = k.teacher and t.verified)))),
+           and (k.teacher = c.teacher
+                -- 남의 학급은 보는 쪽(이 학급의 선생님)도 확인된 선생님일 때만. 확인 안 된 사람이 학교만 골라 그 학교 학급들을 엿보지 못하게
+                or (exists (select 1 from mmk.teachers t where t.uid = c.teacher and t.verified)
+                    and exists (select 1 from mmk.teachers t where t.uid = k.teacher and t.verified))))),
   a as (select k.code, mmk.label(k.grade, k.name) as label, k.size, g0.xp, g0.joined, g0.first, g0.qn, g1.xp as xp1, g1.joined as joined1, g1.first as first1, g1.qn as qn1, g2.xp as xp2, g2.joined as joined2
         from list k, mmk.agg(k.code, p0.a, p0.b) g0, mmk.agg(k.code, p1.a, p1.b) g1, mmk.agg(k.code, p2.a, p2.b) g2),
   m as (select a.*, mmk.q1(xp, size) as per, mmk.q3(joined, size) as jn, case when qn >= 100 then mmk.q3(first, qn) end as acc,
