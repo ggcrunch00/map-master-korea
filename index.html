@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self' https://iupmuqjofcgygttogene.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'; worker-src 'none'; manifest-src 'self'; upgrade-insecure-requests">
+<meta name="referrer" content="no-referrer">
+<script src="js/noframe.js"></script>
+<script src="js/boot.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>지도 마스터 코리아</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="icon" href="assets/favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/social.css">
+<style>
+/* 무늬 채움(url(#…))은 이 문서 안의 <pattern>을 가리켜요. 따로 둔 CSS 파일에 쓰면 브라우저에 따라 못 찾아서 여기에 둬요 */
+.u.g0 { fill: url(#hatch-miss); stroke: var(--bad-soft); }
+.u.goal { fill: url(#goal-stripe); stroke: var(--mid); }
+</style>
+
+<!-- 놓친 곳 빗금(색을 못 가려도 알아보게) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+  <pattern id="hatch-miss" patternUnits="userSpaceOnUse" width="4" height="4" patternTransform="rotate(45)">
+    <rect class="hatch-bg" width="4" height="4"/><rect class="hatch-fg" width="1.1" height="4"/>
+  </pattern>
+  <pattern id="goal-stripe" patternUnits="userSpaceOnUse" width="4" height="4" patternTransform="rotate(-45)">
+    <rect width="4" height="4" fill="#e7c35a"/><rect width="1.2" height="4" fill="#7a5600"/>
+  </pattern></defs></svg>
+<!-- 로딩 화면: 지도·자료를 불러오는 동안. 팁은 js/tips.js -->
+<div class="boot" id="boot" role="status">
+  <img class="boot-logo" src="assets/emblem.webp" srcset="assets/emblem.webp 1x, assets/emblem@2x.webp 2x" width="96" height="96" alt="">
+  <p class="boot-title"><span>지도 마스터</span> <b>코리아</b></p>
+  <div class="boot-bar" aria-hidden="true"><i></i></div>
+  <p class="boot-msg" id="bootMsg">지도를 펼치는 중이에요</p>
+  <div class="boot-tip"><b>알고 있나요?</b><p id="bootTip"></p></div>
+</div>
+<script src="js/tips.js"></script>
+<script src="js/icons.js"></script>
+<script src="js/config.js"></script>
+<script src="js/account.js"></script>
+<script src="js/backend-supabase.js"></script>
+
+<!-- 글자·화면, 소리: 어느 화면에서나 오른쪽 위 -->
+<div class="util" id="util">
+  <button class="icon-btn" id="reportBtn" aria-label="제보하기: 문제가 틀렸거나 게임이 이상하면 알려 주세요" title="제보하기" aria-haspopup="dialog"><svg class="ic" aria-hidden="true"><use href="#i-megaphone-simple"/></svg></button>
+  <button class="icon-btn text" id="viewBtn" aria-label="글자 크기·화면 설정" title="글자 크기·화면" aria-expanded="false" aria-controls="viewPop"><span class="vb-ga" aria-hidden="true">가</span><span class="vb-lb">글자</span></button>
+  <button class="icon-btn" id="soundBtn" aria-label="소리 설정" title="소리" aria-expanded="false" aria-controls="soundPop"><svg class="ic" aria-hidden="true"><use id="soundIcon" href="#i-speaker-high"/></svg></button>
+  <div class="view-pop" id="viewPop" role="dialog" aria-label="글자 크기·화면 설정" hidden>
+    <div><p class="label" id="sizeL">글자 크기</p><p class="pop-note" id="zoomAutoNote" hidden>큰 화면이라 저절로 크게 했어요. 아래에서 바꿀 수 있어요.</p><div class="opts" id="sizeOpts" role="radiogroup" aria-labelledby="sizeL">
+      <button class="radio" role="radio" data-z="0.9">작게</button>
+      <button class="radio" role="radio" data-z="1">보통</button>
+      <button class="radio" role="radio" data-z="1.12">조금 크게</button>
+      <button class="radio" role="radio" data-z="1.25">크게</button>
+      <button class="radio" role="radio" data-z="1.4">가장 크게</button>
+      <button class="radio" role="radio" data-z="auto" hidden>저절로(큰 화면)</button>
+    </div></div>
+    <div><p class="label" id="contrastL">화면</p><div class="opts" id="contrastOpts" role="radiogroup" aria-labelledby="contrastL">
+      <button class="radio" role="radio" data-c="normal">기본</button>
+      <button class="radio" role="radio" data-c="high">선명하게(대비 높임)</button>
+    </div></div>
+  </div>
+  <!-- 소리: 효과음·배경음을 따로 켜고 끔(js/bgm.js) -->
+  <div class="view-pop sound-pop" id="soundPop" role="dialog" aria-label="소리 설정" hidden>
+    <div class="sw-row"><span class="label" id="sfxL">효과음</span><button class="switch" id="sfxSw" type="button" role="switch" aria-labelledby="sfxL" aria-checked="true"><i></i></button></div>
+    <div class="sw-row"><span class="label" id="bgmL">배경음</span><button class="switch" id="bgmSw" type="button" role="switch" aria-labelledby="bgmL" aria-checked="true"><i></i></button></div>
+    <div><p class="label" id="bgmVolL">배경음 크기</p><div class="opts" id="bgmVolOpts" role="radiogroup" aria-labelledby="bgmVolL">
+      <button class="radio" role="radio" data-v="0.18">작게</button>
+      <button class="radio" role="radio" data-v="0.35">보통</button>
+      <button class="radio" role="radio" data-v="0.6">크게</button>
+    </div></div>
+    <p class="pop-note" id="bgmNote">배경음은 화면을 한 번 누른 뒤부터 나와요.</p>
+  </div>
+</div>
+
+<!-- 첫 화면(허브): 화면 전체. 오늘의 문제·이어서 하기 → 세 갈래(지도 탐험·교과서 탐구·역사 탐방) → 게임 타일 -->
+<div class="hub" id="home">
+  <header class="hub-top">
+    <div class="brand">
+      <img class="emblem" src="assets/emblem.webp" srcset="assets/emblem.webp 1x, assets/emblem@2x.webp 2x" width="44" height="44" alt="">
+      <h1 aria-label="지도 마스터 코리아"><span class="w1">지도 마스터</span> <span class="w2">코리아</span></h1>
+    </div>
+    <div class="hub-me">
+      <div class="hub-stars" id="hubStars"></div>
+      <button class="board-btn" id="boardBtn" aria-label="순위표 보기"><svg class="ic" aria-hidden="true"><use href="#i-trophy"/></svg><span>순위표</span></button>
+      <button class="me-btn" id="meBtn" aria-label="내 기록과 도전과제"></button>
+    </div>
+  </header>
+  <div class="hub-body">
+    <section class="hero" id="hero" aria-label="오늘 할 것"></section>
+    <div class="tabs" id="tabs" role="tablist" aria-label="게임 묶음"></div>
+    <p class="tab-desc" id="tabDesc"></p>
+    <div id="groups" class="home-list" role="tabpanel"></div>
+    <details class="credits"><summary>자료 출처</summary>
+      <p>우리나라 지도: 2026년 7월 1일 행정구역(전남광주통합특별시, 인천 제물포구·영종구·서해구·검단구 반영). 경계는 통계청 SGIS 행정동 경계를 admdongkor(MIT)가 정리한 자료를 가공했어요.</p>
+      <p>세계 지도: Natural Earth 한국 시각판(퍼블릭 도메인, 독도는 대한민국 영역).</p>
+      <p>강줄기: © OpenStreetMap 기여자(ODbL). 지형 그림: AWS Terrain Tiles의 공개 고도 자료(SRTM 등)로 만들었어요.</p>
+      <p>역사 사진: 위키미디어 공용(Wikimedia Commons)의 퍼블릭 도메인·CC0·CC BY·CC BY-SA 사진과 공공누리 제1유형 자료. 사진마다 찍은 사람과 이용 허락을 사진 아래에 적었어요(전체 목록: img/hist/CREDITS.md).</p>
+      <p>통계: 행정안전부 주민등록 인구통계, 국토교통부 지적통계. 국기: flag-icons(MIT). 아이콘: Phosphor Icons(MIT). 글꼴: Black Han Sans, Noto Sans KR(OFL).</p>
+    </details>
+  </div>
+</div>
+
+<div class="app" id="app">
+  <aside class="panel" id="panel">
+    <button class="sheet-handle" id="sheetHandle" aria-label="진행판 접기" aria-expanded="true"></button>
+
+    <!-- 게임 설정 -->
+    <section id="setup" style="display:contents" hidden>
+      <div class="phead">
+        <button class="back" id="backBtn"><svg class="ic" aria-hidden="true"><use href="#i-arrow-left"/></svg><span id="crumbGroup">게임 목록</span></button>
+        <small id="brandSub">2026년 7월 행정구역</small>
+        <span id="crumbGame" hidden></span>
+      </div>
+      <div class="setup-head">
+        <span class="gicon" id="setIcon" aria-hidden="true"></span>
+        <h2 id="setTitle"></h2>
+        <p id="setDesc"></p>
+      </div>
+      <div id="atlasOpts">
+        <p class="label">지도</p>
+        <div class="chips seg seg3" id="atlasSeg">
+          <button class="chip" data-a="korea" aria-pressed="true">우리나라</button>
+          <button class="chip" data-a="dong" aria-pressed="false">읍면동</button>
+          <button class="chip" data-a="world" aria-pressed="false">세계</button>
+        </div>
+        <div id="dongPick" class="dong-pick" hidden><p class="hint">어느 시도의 읍면동 지도로 할까요?</p><div class="chips" id="dongChips"></div></div>
+      </div>
+      <div id="themeOpts" hidden>
+        <p class="label">주제</p>
+        <div class="chips" id="themeChips"></div>
+      </div>
+      <div id="quizOpts">
+        <p class="label">분야</p>
+        <div class="chips" id="catChips"></div>
+      </div>
+      <div id="extraOpts" class="extra"></div>
+      <div id="lvOpts">
+        <p class="label">단계</p>
+        <div class="stages" id="stages"></div>
+      </div>
+      <div id="groupPick" hidden>
+        <p class="label" id="groupPickLabel">어느 시도에서 할까요?</p>
+        <div class="chips" id="groupChips"></div>
+      </div>
+      <div id="timeOpts">
+        <p class="label">시간</p>
+        <div class="chips" id="timeSeg">
+          <button class="chip" data-t="1" aria-pressed="true">시간 제한</button>
+          <button class="chip" data-t="0" aria-pressed="false">제한 없음(연습)</button>
+        </div>
+      </div>
+      <div id="teamOpts">
+        <p class="label">같이 하기</p>
+        <div class="chips seg" id="teamSeg">
+          <button class="chip" data-m="0" aria-pressed="true">혼자 하기</button>
+          <button class="chip" data-m="1" aria-pressed="false">두 팀 대결</button>
+        </div>
+      </div>
+      <div id="countOpts">
+        <p class="label">문제 수</p>
+        <div class="chips" id="countSeg">
+          <button class="chip" data-n="10" aria-pressed="true">10문제</button>
+          <button class="chip" data-n="20" aria-pressed="false">20문제</button>
+          <button class="chip" data-n="0" aria-pressed="false">전부</button>
+        </div>
+      </div>
+      <details class="help" id="help"><summary>어떻게 해요?</summary><p><span id="howTo"></span> 지도는 끌어서 옮기고, 휠이나 두 손가락으로 크게 볼 수 있어요.</p></details>
+      <div class="start-bar">
+        <button class="go" id="goBtn">시작하기</button>
+        <p class="best" id="bestLine"></p>
+      </div>
+    </section>
+
+    <!-- 문제 화면 -->
+    <section id="play" style="display:contents" hidden>
+      <div class="hud">
+        <div><small>문제</small><strong id="qNum">1/10</strong></div>
+        <div><small id="scoreL">점수</small><strong id="score">0</strong></div>
+        <div><small>시간</small><strong id="clock">0:00</strong></div>
+      </div>
+      <div class="bar" id="progBar"><i id="prog"></i></div>
+      <div class="pips" id="pips" aria-hidden="true" hidden></div>
+      <div class="prompt" aria-live="polite">
+        <p class="sub" id="pSub"></p>
+        <p class="name" id="pName"></p>
+        <figure class="pphoto" id="pPhoto" hidden><button class="pphoto-btn" id="pPhotoBtn" type="button" aria-label="사진 크게 보기" aria-haspopup="dialog"><img id="pPhotoImg" alt="" decoding="async"><span class="pphoto-hint" aria-hidden="true"><svg class="ic"><use href="#i-magnifying-glass"/></svg>크게 보기</span></button><figcaption id="pPhotoCap"></figcaption></figure>
+        <p class="ask" id="pAsk">어디에 있을까요? 지도에서 눌러요.</p>
+        <div class="tries" id="tries" aria-label="남은 기회"><i></i><i></i><i></i><span id="triesT">기회 3번</span></div>
+        <div id="ansBox" class="ans-box" hidden>
+          <div class="opts4" id="ansOpts"></div>
+          <div class="fill-row" id="ansType">
+            <input id="sInput" class="fill-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="send" aria-label="이름 쓰기">
+            <button class="go fill-ok" id="sOk" type="button">확인</button>
+          </div>
+        </div>
+      </div>
+      <p class="feedback" id="feedback" aria-live="polite"></p>
+      <button class="go" id="nextBtn" hidden>다음 문제</button>
+      <div class="row play-row">
+        <button class="ghost" id="skipBtn">모르겠어요</button>
+        <button class="ghost" id="quitBtn">그만하기</button>
+      </div>
+    </section>
+
+    <!-- 빈 지도 채우기 화면 -->
+    <section id="fill" style="display:contents" hidden>
+      <div class="hud">
+        <div><small>채운 곳</small><strong id="fCount">0/16</strong></div>
+        <div><small id="fClockL">남은 시간</small><strong id="fClock">3:00</strong></div>
+      </div>
+      <div class="bar"><i id="fProg"></i></div>
+      <div class="prompt">
+        <p class="sub" id="fScope"></p>
+        <label class="ask" for="fInput">생각나는 이름을 쓰고 Enter(또는 확인)를 눌러요.</label>
+        <div class="fill-row">
+          <input id="fInput" class="fill-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="send" placeholder="예: 경기도">
+          <button class="go fill-ok" id="fOk" type="button">확인</button>
+        </div>
+      </div>
+      <p class="feedback" id="fFeedback" aria-live="polite"></p>
+      <div class="row play-row"><button class="ghost" id="fGiveUp">그만하고 답 보기</button></div>
+      <div class="hide-sm"><p class="label">방금 채운 곳</p><div class="found-list" id="fList"></div></div>
+    </section>
+
+    <!-- 우리 고장: 선생님 문제 만들기 -->
+    <section id="edit" style="display:contents" hidden>
+      <div class="phead"><button class="back" id="eBack"><svg class="ic" aria-hidden="true"><use href="#i-arrow-left"/></svg><span>우리 고장</span></button><small>문제 만들기</small></div>
+      <div class="setup-head">
+        <h2>문제 꾸러미 만들기</h2>
+        <p>문제를 쓰고, 정답인 시군구를 지도에서 눌러 골라요. 다 만들면 저장하고 링크를 학생에게 나눠 줘요.</p>
+      </div>
+      <label class="field"><span class="label">지도</span><select id="eAtlas" class="text-in"></select></label>
+      <label class="field"><span class="label">꾸러미 이름</span><input id="eTitle" class="text-in" maxlength="30" placeholder="예: 우리 고장 둘러보기" autocomplete="off"></label>
+      <div><p class="label">문제 목록 <span id="eCount"></span></p><ol class="elist" id="eList"></ol></div>
+      <div class="eform">
+        <p class="label" id="eFormL">새 문제</p>
+        <label class="field"><span class="sr-only">문제</span><textarea id="eQ" class="text-in" rows="2" maxlength="140" placeholder="예: 우리 시청이 있는 곳은 어디일까요?"></textarea></label>
+        <p class="hint">정답 지역: 지도에서 눌러 골라요. 다시 누르면 빠져요.</p>
+        <div class="chips" id="eAns"></div>
+        <label class="check"><input type="checkbox" id="eAll"> 고른 곳을 모두 찾아야 정답</label>
+        <label class="field"><span class="label">해설 (맞히거나 놓친 뒤에 보여요. 안 써도 돼요)</span><textarea id="eEx" class="text-in" rows="2" maxlength="240"></textarea></label>
+        <div class="row"><button class="ghost" id="eSaveQ">문제 넣기</button><button class="ghost" id="eNewQ">새로 쓰기</button></div>
+      </div>
+      <p class="feedback" id="eMsg" aria-live="polite"></p>
+      <button class="go" id="eDone">저장하고 링크 만들기</button>
+    </section>
+
+    <!-- 결과 화면 -->
+    <section id="result" style="display:contents" hidden>
+      <div class="score-head">
+        <p class="label" id="rTitle">결과</p>
+        <div class="stars" id="rStars" role="img" aria-label=""></div>
+        <p class="score-big"><span id="rScore">0</span> <small><span id="rSlash">/ </span><span id="rMax">0</span><span id="rUnit">점</span></small></p>
+        <div class="stamp" id="stamp" hidden><span id="stampT"></span></div>
+      </div>
+      <div class="stats">
+        <div><small id="rFirstL">한 번에 맞힘</small><strong id="rFirst">0</strong></div>
+        <div><small>걸린 시간</small><strong id="rTime">0:00</strong></div>
+        <div><small id="rOkL">맞힘(기회 안에)</small><strong id="rOk">0</strong></div>
+        <div><small id="rBestL">내 최고 점수</small><strong id="rBest">-</strong></div>
+      </div>
+      <div class="r-xp" id="rXp" hidden></div>
+      <p class="r-note" id="rNote"></p>
+      <button class="ghost" id="shareBtn" hidden>결과 복사해서 나누기</button>
+      <div>
+        <p class="label" id="reviewL">다시 볼 곳 (누르면 지도에서 보여요)</p>
+        <div class="rlist" id="review"></div>
+        <p class="review-ex" id="reviewEx"></p>
+      </div>
+      <!-- 결과의 단추 줄: 설정 화면의 시작 단추 줄(.start-bar)처럼 판 아래에 붙어 늘 보이고, 위의 내용이 그 위에서 스크롤돼요. 주홍은 「다시 하기」 하나 -->
+      <div class="start-bar result-bar">
+        <button class="go" id="againBtn">다시 하기</button>
+        <div class="row">
+          <button class="ghost" id="retryWrongBtn">틀린 곳만</button>
+          <button class="ghost" id="homeBtn">게임 목록</button>
+        </div>
+      </div>
+    </section>
+  </aside>
+
+  <main class="stagewrap">
+    <svg id="map" role="application" aria-label="지도. 화살표 키로 표시를 옮기고 Enter로 골라요. 더하기·빼기 키로 확대·축소해요"></svg>
+    <p class="streak" id="streak" hidden></p>
+    <div class="loading" id="loading" role="status" hidden><div class="loading-card"><div class="boot-bar" aria-hidden="true"><i></i></div><p id="loadingMsg">지도를 불러오는 중이에요</p><p class="loading-tip" id="loadingTip"></p><button class="ghost" id="loadRetry" type="button" hidden>다시 시도</button></div></div>
+    <div class="legend" id="legend" hidden>
+      <span><i class="k-ok"></i>○ 한 번에</span>
+      <span><i class="k-mid"></i>△ 두세 번 만에</span>
+      <span><i class="k-miss"></i>✕ 놓침</span>
+    </div>
+    <div class="zoom">
+      <button class="icon-btn" id="zIn" aria-label="크게 보기"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button>
+      <button class="icon-btn" id="zOut" aria-label="작게 보기"><svg class="ic" aria-hidden="true"><use href="#i-minus"/></svg></button>
+      <button class="icon-btn" id="zFit" aria-label="전체 보기"><svg class="ic" aria-hidden="true"><use href="#i-corners-out"/></svg></button>
+    </div>
+  </main>
+  <!-- 사진 크게 보기: 화면 가운데 큰 사진. 닫기 단추·바깥·사진 누르기·Esc로 닫힘 -->
+  <dialog class="lightbox" id="photoBox" aria-label="사진 크게 보기">
+    <figure><img id="photoBoxImg" alt=""><figcaption id="photoBoxCap"></figcaption></figure>
+    <button class="lb-close" id="photoBoxClose" type="button" aria-label="닫기"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </dialog>
+  <!-- 내 기록(레벨·도전과제), 로그인·선생님 학급: js/me.js가 채움 -->
+  <dialog class="sheet-box" id="meBox" aria-labelledby="meTitle">
+    <div class="sb-head"><h2 id="meTitle">내 기록</h2><button class="sb-close" type="button" aria-label="닫기" data-close><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <div class="sb-body" id="meBody"></div>
+  </dialog>
+  <dialog class="sheet-box" id="acctBox" aria-labelledby="acctTitle">
+    <div class="sb-head"><h2 id="acctTitle">로그인</h2><button class="sb-close" type="button" aria-label="닫기" data-close><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <div class="sb-body" id="acctBody"></div>
+  </dialog>
+  <!-- 순위표(학급·학교 단위만. 학생 개인 순위는 없음): js/board.js가 채움 -->
+  <dialog class="sheet-box report-box" id="reportBox" aria-labelledby="reportTitle">
+    <div class="sb-head"><h2 id="reportTitle">제보하기</h2><button class="sb-close" type="button" aria-label="닫기" data-close><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <div class="sb-body" id="reportBody"></div>
+  </dialog>
+  <dialog class="sheet-box board-box" id="boardBox" aria-labelledby="boardTitle">
+    <div class="sb-head"><h2 id="boardTitle">순위표</h2><button class="sb-close" type="button" aria-label="닫기" data-close><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <div class="sb-body" id="boardBody"></div>
+  </dialog>
+</div>
+
+<script src="data/korea.js"></script>
+<script src="data/geo.js"></script>
+<script src="data/worldq.js"></script>
+<script src="data/products.js"></script>
+<script src="data/history.js"></script>
+<script src="data/photos.js"></script>
+<script src="data/climate.js"></script>
+<script src="data/capitals.js"></script>
+<script src="data/stats.js"></script>
+<script src="data/wpop.js"></script>
+<script src="data/season.js"></script>
+<!-- 게임 엔진(본체 스크립트가 쓰는 함수만 정의) -->
+<script src="js/hot.js"></script>
+<script src="js/route.js"></script>
+<script src="js/product.js"></script>
+<script src="js/local.js"></script>
+<script src="js/shape.js"></script>
+<script src="js/daily.js"></script>
+<script src="js/courses.js"></script>
+<script src="js/latlon.js"></script>
+<script src="js/nbr.js"></script>
+<script src="js/compare.js"></script>
+<script src="js/choro.js"></script>
+<script src="js/puzzle.js"></script>
+<script src="js/climate.js"></script>
+<script src="js/season.js"></script>
+<script src="js/more.js"></script>
+<script src="js/photo.js"></script>
+<script src="js/color.js"></script>
+<script src="js/label.js"></script>
+<script src="js/pair.js"></script>
+<script src="js/explore.js"></script>
+<script src="js/progress.js"></script>
+<script src="js/me.js"></script>
+<script src="data/spots.js"></script>
+<script src="js/spot.js"></script>
+<script src="js/school.js"></script>
+<script src="js/board.js"></script>
+<script src="js/app.js"></script>
+<script src="js/bgm.js"></script>
+<script src="js/report.js"></script>
