@@ -34,6 +34,8 @@ const GAMES = [
   ["#pair?atlas=korea&lv=1", "pair"], ["#pair?atlas=world&with=flag&grp=eu", "pair"],
   // 12-19 지도 빙고·땅따먹기 대결(보기 칸·지도 칠·두 팀 표시를 남기는 게임). 자세한 점검은 tests/bingo_test.js·land_test.js
   ["#bingo?atlas=korea&lv=2&grp=41", "bingo"], ["#land?atlas=korea&lv=2&grp=43", "land"],
+  // 12-19 OX 지리 퀴즈·지명 낱말 찾기. 자세한 점검은 tests/ox_test.js·words_test.js
+  ["#ox?atlas=korea&lv=3", "ox"], ["#words?atlas=world&lv=2&grp=eu", "words"],
 ];
 const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 (async () => {
@@ -84,6 +86,11 @@ const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) {
       } else if (kind === "colr") { // 풀이기의 답대로 색을 고르고 곳마다 눌러 한 장을 다 칠함
         const plan = await p.evaluate(() => { const { s, k } = cur().colr, sol = window.ENGINES.color.solve(s, k); return s.nodes.map((n) => [n.codes[0], sol.get(n.key)]); });
         for (const [c, i] of plan) { await p.click(`#ansOpts .colr-btn[data-i="${i}"]`); await clickUnit(c); await p.waitForTimeout(40); }
+      } else if (kind === "ox") { // 맞는 쪽 단추
+        await p.click((await p.evaluate(() => cur().ox.truth)) ? ".ox-btn.o" : ".ox-btn.x");
+      } else if (kind === "words") { // 남은 이름마다 첫 글자·끝 글자
+        const L = await p.evaluate(() => { const s = ENG().st; return s.items.filter((it) => !s.res.has(it.key)).map((it) => [s.pos[it.key][0], s.pos[it.key][s.pos[it.key].length - 1]]); });
+        for (const [a, z] of L) { await p.click(`.ws-cell[data-i="${a}"]`); await p.click(`.ws-cell[data-i="${z}"]`); await p.waitForTimeout(40); }
       } else if (kind === "bingo") { // 불린 곳의 칸을 차례로 누름(빙고가 되면 끝)
         for (let k = 0; k < 400; k++) { const at = await p.evaluate(() => { const s = ENG().st; return busy || !s ? -2 : s.lock ? -1 : s.board.indexOf(s.calls[s.ci]); }); if (at === -2) break; if (at < 0) { await p.waitForTimeout(100); continue; } await p.click(`.bingo-cell[data-i="${at}"]`, { force: true }); await p.waitForTimeout(50); }
       } else if (kind === "land") { // 두 팀이 번갈아 고를 수 있는 땅을 지도에서 누르고 이름을 맞힘

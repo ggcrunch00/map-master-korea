@@ -45,9 +45,12 @@
     const its = shuffle(s.nodes.slice()), per = its.length >= PER * SHEETS ? PER : its.length >= PER ? PER : 4, out = [];
     const fillers = [...new Set(M.units.filter((u) => okName(u.n)).flatMap((u) => [...u.n]))];
     for (let i = 0; i < SHEETS; i++) {
-      const items = its.length >= per * (i + 1) ? its.slice(i * per, (i + 1) * per) : shuffle(its.slice()).slice(0, per);
-      out.push({ title: s.name, sub: `글자판에 숨은 이름 ${per}개`, groupLv: false, groups: [[]], label: `${s.name} ${i + 1}장`, key: `words${s.key}.${i}`,
-        askText: "지도에 칠한 곳의 이름을 글자판에서 찾아요. 첫 글자와 끝 글자를 눌러요.", words: { s, items, fillers } });
+      // 한 장에 서로 품는 이름(양주시·남양주시)이 함께 들어가지 않게 골라 담음. 곳이 모자라면 둘째 장은 다시 섞어 씀
+      const src = its.length >= per * (i + 1) ? its.slice(i * per).concat(its.slice(0, i * per)) : shuffle(its.slice()), items = [];
+      for (const it of src) { if (items.length >= per) break; if (!items.some((x) => x.name.includes(it.name) || it.name.includes(x.name))) items.push(it); }
+      if (items.length < 3) continue;
+      out.push({ title: s.name, sub: `글자판에 숨은 이름 ${items.length}개`, groupLv: false, groups: [[]], label: `${s.name} ${i + 1}장`, key: `words${s.key}.${i}`,
+        askText: "지도에 칠한 곳의 이름을 찾아 첫 글자와 끝 글자를 눌러요.", words: { s, items, fillers } });
     }
     return out;
   }
@@ -55,7 +58,7 @@
   let st = null, drag = null;
   const fb = (t, k) => { $("#feedback").textContent = t; $("#feedback").className = "feedback" + (k ? " " + k : ""); };
   const cell = (i) => $("#ansOpts").querySelector(`.ws-cell[data-i="${i}"]`);
-  const status = () => { $("#triesT").textContent = `이름 ${st.items.length}개 중 ${st.res.size}개 찾음` + (st.miss ? ` · 틀린 고르기 ${st.miss}번` : ""); };
+  const status = () => { $("#triesT").textContent = `이름 ${st.items.length}개 중 ${[...st.res.values()].filter((r) => r.ok).length}개 찾음` + (st.miss ? ` · 틀린 고르기 ${st.miss}번` : ""); };
   // a 칸에서 b 칸까지(같은 줄, 왼→오른·위→아래) 칸 번호들. 아니면 null
   function span(a, b) {
     const ra = (a / SIZE) | 0, ca = a % SIZE, rb = (b / SIZE) | 0, cb = b % SIZE;
@@ -134,16 +137,17 @@
       if (!drag || e.pointerId !== drag.id) return; const d = drag; drag = null;
       const t = document.elementFromPoint(e.clientX, e.clientY), b = t && t.closest && t.closest(".ws-cell"); if (!b || +b.dataset.i === d.i) return; // 같은 칸이면 click 이 맡음
       if (!st || !G.on || busy) return;
-      st.from = null; st.dragT = performance.now(); tryPick(Math.min(d.i, +b.dataset.i), Math.max(d.i, +b.dataset.i));
+      st.from = null; tryPick(Math.min(d.i, +b.dataset.i), Math.max(d.i, +b.dataset.i));
     };
     ao.onpointercancel = () => { drag = null; };
-    ao.onclick = (e) => { const b = e.target.closest(".ws-cell"); if (!b) return; if (st && st.dragT && performance.now() - st.dragT < 400) return; press(+b.dataset.i); };
+    ao.onclick = (e) => { const b = e.target.closest(".ws-cell"); if (b) press(+b.dataset.i); }; // 끌어서 다른 칸에서 떼면 click 은 칸이 아니라 글자판에 떨어져 여기로 안 옴
     ao.onkeydown = (e) => {
       const b = e.target.closest && e.target.closest(".ws-cell"); if (!b) return;
       const all = [...ao.querySelectorAll(".ws-cell")], i = all.indexOf(b);
       const j = { ArrowLeft: i - 1, ArrowRight: i + 1, ArrowUp: i - SIZE, ArrowDown: i + SIZE, Home: 0, End: all.length - 1 }[e.key];
       if (j == null) return; e.preventDefault(); if (all[j]) all[j].focus();
     };
+    $("#app").classList.add("ws-big"); // 휴대폰: 글자판 여섯 줄과 아래 단추가 한 화면에 들어오게 판을 높이고 안내 글을 줄임(css/app.css)
     paint();
   }
   function review(q) {
@@ -161,7 +165,7 @@
     groupOk: (g) => unitsOf(g.c).filter((u) => isQuiz(u) && okName(u.n) && nameCount[u.n] === 1).length >= 4,
     cleanup() {
       const ao = $("#ansOpts"); ao.onclick = ao.onkeydown = ao.onpointerdown = ao.onpointerup = ao.onpointercancel = null; ao.innerHTML = "";
-      drag = null; gTags.querySelectorAll(".where-pin").forEach((e) => e.remove());
+      drag = null; gTags.querySelectorAll(".where-pin").forEach((e) => e.remove()); $("#app").classList.remove("ws-big");
       st = null; if (M) home = { x: 0, y: 0, width: M.w, height: M.h };
     },
     note: (log) => (log.length ? "장마다 찾은 이름: " + log.map((l, i) => `${i + 1}장 ${l.sub ? `${l.sub.ok}/${l.sub.n}` : "-"}`).join(" · ") : ""),

@@ -25,6 +25,8 @@
       return { key: u.c, name, codes: [u.c], x: u.x, y: u.y, nb: u.nb, area: r.km2 || null, pop: r.pop || null, solo: nameCount[u.n] === 1, g: u.g, grp: groupBy[u.g].n };
     });
   }
+  // 두 대륙에 걸치거나 나누는 기준이 여러 가지인 나라(js/more.js 의 「어느 대륙일까」와 같은 목록): 소속 문장으로 내지 않음
+  const SPLIT = new Set(["RUS", "TUR", "KAZ", "AZE", "GEO", "ARM", "EGY", "CYP", "PAN", "TTO", "IDN", "TLS", "PNG"]);
   const pick = (a) => a[(Math.random() * a.length) | 0];
   const DIRS = { n: "북쪽", s: "남쪽", e: "동쪽", w: "서쪽" }, OPP = { n: "s", s: "n", e: "w", w: "e" };
   // 문장 하나 만들기. 못 만들면 null
@@ -63,7 +65,7 @@
       return null;
     }
     if (kind === "belong") {
-      const P = I.filter((i) => i.grp && i.solo); if (!P.length) return null;
+      const P = I.filter((i) => i.grp && i.solo && !SPLIT.has(i.key)); if (!P.length) return null;
       for (let t = 0; t < 30; t++) {
         const a = pick(P);
         if (truth) return { a, b: null, truth, cat: M.groupName, text: `${eun(a.name)} ${groupBy[a.g].n}에 있어요.`, ex: `${eun(a.name)} ${groupBy[a.g].n}에 있어요.` };
@@ -108,9 +110,9 @@
   function ask(q) {
     $("#pName").classList.add("long"); $("#pName").classList.remove("mid");
     const ao = $("#ansOpts"); $("#ansBox").hidden = false; $("#ansType").hidden = true; ao.hidden = false;
-    ao.innerHTML = `<button type="button" class="ox-btn o" data-v="1" aria-label="○ 맞아요"><b aria-hidden="true">○</b><span>맞아요</span></button><button type="button" class="ox-btn x" data-v="0" aria-label="✕ 아니에요"><b aria-hidden="true">✕</b><span>아니에요</span></button>`;
+    ao.innerHTML = `<button type="button" class="ox-btn o" data-v="1" aria-label="○ 맞아요"><b class="ox-ring" aria-hidden="true"></b><span>맞아요</span></button><button type="button" class="ox-btn x" data-v="0" aria-label="✕ 아니에요"><b aria-hidden="true">${icon("x")}</b><span>아니에요</span></button>`;
     ao.onclick = (e) => { const b = e.target.closest(".ox-btn"); if (b && !b.disabled) choose(b.dataset.v === "1"); }; // 보기 칸은 여러 게임이 같이 쓰니 문제마다 다시 검
-    fitHome();
+    $("#triesT").textContent = "기회는 한 번이에요"; fitHome();
   }
   // 모르겠어요: 답을 보여 주고 0점
   function skip() {
