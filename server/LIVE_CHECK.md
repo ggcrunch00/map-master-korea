@@ -38,7 +38,7 @@ MMK_SUPABASE_URL="https://<프로젝트>.supabase.co" MMK_SUPABASE_KEY="sb_publi
 | ③ | SQL·학교 목록 올린 뒤 | 공개용 키를 `Authorization: Bearer` 에 실어도 받는지(2) | 🤝 |
 | ④ | ③ 바로 뒤 | 방문자 주소 머리말이 오는지·속일 수 있는지(1) | 🤝 보내기 + 🔑 조회 |
 | ⑤ | ④ 뒤 | Security Advisor 가 알리는 것(9) | 🔑 |
-| ⑥ | Auth 설정 뒤 | 구글 로그인(8) | 🔑 |
+| ⑥ 구글 로그인 | 12-19 | 됨 | 시험 화면(https://ggcrunch00.github.io/map-master-korea/, test-site 가지)에서 구글 로그인 → 학급 관리 화면, gmail 계정은 '확인 전'으로 잡힘. 학급 만들기(25명)도 됨 |
 | ⑦ | ⑥ 로그인한 채로 | 60명 학급 비밀번호 만들기가 시간 안에 끝나는지(6) | 🔑 |
 | ⑧ | ⑦ 뒤 | 접속기록의 주소가 진짜 방문자 주소인지(11) | 🔑 |
 | ⑨ | ⑧ 뒤 | 저절로 나가기 때 서버 쪽 로그아웃이 듣는지(10) | 🔑 |
@@ -239,7 +239,7 @@ curl -sI "$SITE/index.html"    | grep -i -E "^(cache-control|etag|age|cf-cache-s
 | ③ Bearer 공개용 키 | 12-19 | 됨 | 가) 200 `bad, left 4` / 나) 200 `bad, left 4`(번호가 달라 따로 셈). 화면 고칠 것 없음 |
 | ④ 방문자 주소 | 12-19 | 됨(작업 세션에서) | 보낸 4번이 모두 보낸 쪽 진짜 주소로 적힘(작업 세션은 나가는 주소가 여러 개라 4줄). `203.0.113.9` 없음 → X-Forwarded-For 첫 칸은 못 속임. 가짜 `CF-Connecting-IP` 는 앞단이 403 으로 막음. 선생님 컴퓨터에서 한 번 더 하면 좋음(주소 한 줄로 모이는지) |
 | ⑤ Security Advisor | | | 뜬 줄 |
-| ⑥ 구글 로그인 | | | |
+| ⑥ 구글 로그인 | 12-19 | 됨 | 시험 화면(https://ggcrunch00.github.io/map-master-korea/, test-site 가지)에서 구글 로그인 → 학급 관리 화면, gmail 계정은 '확인 전'으로 잡힘. 학급 만들기(25명)도 됨 |
 | ⑦ 60명 학급 | | | 만들기 _초 / 새로 _초 |
 | ⑧ 접속기록 주소 | | | |
 | ⑨ 서버 쪽 로그아웃 | | | 세션 수 전→후 |
