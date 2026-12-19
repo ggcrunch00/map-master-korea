@@ -49,21 +49,32 @@ const PORT = process.env.MMK_PORT || 8140, U = `http://localhost:${PORT}/index.h
   must((await p.$$("#pinView .pin-card")).length === 26, "만든 뒤 카드 26장");
   // 14번이 한 판 해 둔 것처럼(기록 있음)
   await p.evaluate(async () => { const B = ACCOUNT.backend, c = (await B.classes())[0]; B._set(`st.${c.code}-14`, { last: "2026-12-18", days: {} }); });
-  // 2-가) 학생 목록에서 한 명씩 빼고 더하기
-  const yes = () => p.once("dialog", (d) => { asked1 = d.message(); d.accept(); });
-  let asked1 = "";
+  // 2-가) 학생 목록에서 한 명씩 삭제·추가(확인은 화면 안의 창: 처음 초점은 '취소')
+  const askTxt = async () => (await p.textContent(".ask-box")).replace(/\s+/g, " ");
   await p.click('.cls [data-act="roster"]'); await p.waitForTimeout(700);
-  must((await p.inputValue("#rAddIn")) === "27" && /다음 번호: 27/.test(await p.textContent(".r-gap")), "더하기 칸의 처음 값은 다음 번호(27)");
-  yes(); await p.click('.roster [data-out="5"]'); await p.waitForTimeout(1000);
-  must(/5번을 학급에서 뺄까요/.test(asked1) && /들어올 수 없게 돼요/.test(asked1), "기록 없는 번호를 뺄 때 물음: " + asked1);
-  must(/5번을 뺐어요. 이제 25명/.test(await p.textContent("#pinNew")) && !(await p.$('.roster [data-out="5"]')) && (await p.$$("#pinView .pin-card")).length === 25, "빼면 목록과 카드에서 사라지고 알려 줌");
+  must(!!(await p.$("#rAdd[hidden]")) && !!(await p.$("#rAddOpen")), "추가 칸은 처음엔 접혀 있고 '학생 추가' 단추만 보임");
+  await p.click("#rAddOpen"); await p.waitForTimeout(200);
+  must((await p.inputValue("#rAddIn")) === "27" && /다음 번호: 27/.test(await p.textContent(".r-gap")), "추가 칸의 처음 값은 다음 번호(27)");
+  await p.click("#rAddNo"); await p.waitForTimeout(200);
+  must(!!(await p.$("#rAdd[hidden]")), "취소하면 다시 접힘");
+  await p.click('.roster [data-out="5"]'); await p.waitForTimeout(300);
+  let t = await askTxt();
+  must(/5번 학생을 삭제할까요/.test(t) && /되돌릴 수 없어요/.test(t) && /들어온 적이 없어요/.test(t), "기록 없는 번호를 삭제할 때 물음: " + t);
+  must((await p.evaluate(() => document.activeElement && document.activeElement.id)) === "askNo", "처음 초점은 취소");
+  await p.keyboard.press("Enter"); await p.waitForTimeout(500);
+  must(!(await p.$(".ask-box")) && !!(await p.$('.roster [data-out="5"]')), "Enter(취소)로는 삭제되지 않음");
+  await p.click('.roster [data-out="5"]'); await p.waitForTimeout(300); await p.click("#askYes"); await p.waitForTimeout(1000);
+  must(/5번을 삭제했어요. 이제 25명/.test(await p.textContent("#pinNew")) && !(await p.$('.roster [data-out="5"]')) && (await p.$$("#pinView .pin-card")).length === 25, "삭제하면 목록과 카드에서 사라지고 알려 줌");
+  await p.click("#rAddOpen"); await p.waitForTimeout(200);
   must(/비어 있는 번호: 5/.test(await p.textContent(".r-gap")), "빈 번호를 알려 줌");
   await p.fill("#rAddIn", "3"); await p.click("#rAddGo"); await p.waitForTimeout(400);
-  must(/3번은 이미 있어요/.test(await p.textContent("#rMsg")), "이미 있는 번호는 더하지 않고 알려 줌");
+  must(/3번은 이미 있어요/.test(await p.textContent("#rMsg")), "이미 있는 번호는 추가하지 않고 알려 줌");
   await p.fill("#rAddIn", "5, 31~32"); await p.click("#rAddGo"); await p.waitForTimeout(1000);
-  must(/5, 31~32번을 더했어요/.test(await p.textContent("#pinNew")) && !!(await p.$('.roster [data-out="31"]')) && (await p.$$("#pinView .pin-card")).length === 28, "더하면 목록에 생기고 새 카드가 나옴");
-  yes(); await p.click('.roster [data-out="14"]'); await p.waitForTimeout(1000);
-  must(/14번의 기록/.test(asked1) && /모두 지워져요/.test(asked1), "기록 있는 번호를 뺄 때는 지워진다고 물음: " + asked1);
+  must(/5, 31~32번을 추가했어요/.test(await p.textContent("#pinNew")) && !!(await p.$('.roster [data-out="31"]')) && (await p.$$("#pinView .pin-card")).length === 28, "추가하면 목록에 생기고 새 카드가 나옴");
+  await p.click('.roster [data-out="14"]'); await p.waitForTimeout(300);
+  t = await askTxt();
+  must(/14번의 기록/.test(t) && /모두 지워져요/.test(t), "기록 있는 번호를 삭제할 때는 지워진다고 물음: " + t);
+  await p.click("#askNo"); await p.waitForTimeout(300);
   // 다음 차례(한꺼번에 고치기)를 위해 1~26 으로 되돌리고 14번 기록을 다시 두고, 쪽을 새로 열어 카드를 비움
   await p.evaluate(async () => { const B = ACCOUNT.backend, c = (await B.classes())[0]; await B.setNums(c.code, Array.from({ length: 26 }, (_, i) => i + 1)); B._set("st." + c.code + "-14", { last: "2026-12-18", days: {} }); });
   p.on("dialog", (d) => { if (d.type() === "beforeunload") d.accept(); });
@@ -79,9 +90,9 @@ const PORT = process.env.MMK_PORT || 8140, U = `http://localhost:${PORT}/index.h
   await p.fill("#numIn", "1~4, 여섯"); await p.waitForTimeout(200);
   must(/알아볼 수 없는 것: 여섯/.test(await p.textContent("#numPrev")) && (await p.isDisabled("#numGo")), "알아볼 수 없는 글은 알려 주고 막음");
   await p.fill("#numIn", "1~4, 6~13, 31~43"); await p.waitForTimeout(200);
-  let asked = ""; p.once("dialog", (d) => { asked = d.message(); d.accept(); });
-  await p.click("#numGo"); await p.waitForTimeout(1200);
-  must(/5, 14~26번을 뺄까요/.test(asked) && /14번의 기록이 모두 지워져요/.test(asked), `빼기 전에 물음 → ${asked}`);
+  await p.click("#numGo"); await p.waitForTimeout(400);
+  const asked = await askTxt(); await p.click("#askYes"); await p.waitForTimeout(1200);
+  must(/5, 14~26번을 삭제할까요/.test(asked) && /14번의 기록\(경험치·도전과제·올린 판\)이 모두 지워져요/.test(asked), `삭제 전에 물음 → ${asked}`);
   const nums = await p.$$eval("#pinView .pin-card", (a) => a.map((c) => +c.textContent.match(/번호 ?(\d+)/)[1]).sort((x, y) => x - y));
   must(JSON.stringify(nums) === JSON.stringify([31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43]), `카드: 새 번호 카드만 → ${nums}`);
   must(!!(await p.$('.roster [data-out="43"]')) && !(await p.$('.roster [data-out="14"]')), "고친 뒤 학생 목록으로 돌아와 새 번호가 보임");
