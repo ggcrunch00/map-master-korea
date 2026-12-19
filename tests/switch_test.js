@@ -32,6 +32,8 @@ const GAMES = [
   ["#label?atlas=korea&lv=1", "lab"], ["#label?atlas=world&lv=2&grp=af", "lab"], ["#label?atlas=dong11&lv=1", "lab"],
   // 12-19 짝 맞추기(카드 칸·지도 칠을 남기는 게임). 자세한 점검은 tests/pair_test.js
   ["#pair?atlas=korea&lv=1", "pair"], ["#pair?atlas=world&with=flag&grp=eu", "pair"],
+  // 12-19 지도 빙고·땅따먹기 대결(보기 칸·지도 칠·두 팀 표시를 남기는 게임). 자세한 점검은 tests/bingo_test.js·land_test.js
+  ["#bingo?atlas=korea&lv=2&grp=41", "bingo"], ["#land?atlas=korea&lv=2&grp=43", "land"],
 ];
 const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 (async () => {
@@ -82,6 +84,15 @@ const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) {
       } else if (kind === "colr") { // 풀이기의 답대로 색을 고르고 곳마다 눌러 한 장을 다 칠함
         const plan = await p.evaluate(() => { const { s, k } = cur().colr, sol = window.ENGINES.color.solve(s, k); return s.nodes.map((n) => [n.codes[0], sol.get(n.key)]); });
         for (const [c, i] of plan) { await p.click(`#ansOpts .colr-btn[data-i="${i}"]`); await clickUnit(c); await p.waitForTimeout(40); }
+      } else if (kind === "bingo") { // 불린 곳의 칸을 차례로 누름(빙고가 되면 끝)
+        for (let k = 0; k < 400; k++) { const at = await p.evaluate(() => { const s = ENG().st; return busy || !s ? -2 : s.lock ? -1 : s.board.indexOf(s.calls[s.ci]); }); if (at === -2) break; if (at < 0) { await p.waitForTimeout(100); continue; } await p.click(`.bingo-cell[data-i="${at}"]`, { force: true }); await p.waitForTimeout(50); }
+      } else if (kind === "land") { // 두 팀이 번갈아 고를 수 있는 땅을 지도에서 누르고 이름을 맞힘
+        for (let k = 0; k < 600; k++) {
+          const c = await p.evaluate(() => { const s = ENG().st; return busy || !s ? "" : s.lock ? "-" : ENG().canPick(s.t)[0].codes[0]; }); if (!c) break; if (c === "-") { await p.waitForTimeout(100); continue; }
+          await p.evaluate(() => fitHome()); if (!(await clickUnit(c))) errs.push(`${vw} 누를 자리를 못 찾음 ${c}`); await p.waitForTimeout(60);
+          const key = await p.evaluate(() => ENG().st.pick && ENG().st.pick.key); if (!key) { errs.push(`${vw} 땅이 안 골라짐 ${c}`); break; }
+          await p.click(`#ansOpts .opt[data-k="${key}"]`); await p.waitForTimeout(60);
+        }
       } else if (kind === "pair") { // 짝끼리 차례로 엶
         const by = await p.evaluate(() => { const o = {}; ENG().st.cards.forEach((c, i) => { if (!c.done) (o[c.k] = o[c.k] || []).push(i); }); return Object.values(o); });
         for (const [i, j] of by) { await p.click(`.pair-card[data-i="${i}"]`); await p.click(`.pair-card[data-i="${j}"]`); await p.waitForTimeout(40); }
@@ -106,7 +117,7 @@ const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) {
         const sc0 = await p.textContent("#score");
         await solve(kind); await p.waitForTimeout(250);
         const fb = kind === "rush" ? ((await p.textContent("#score")) !== sc0 ? "맞아요(점수 오름)" : "점수 그대로") : await p.textContent("#feedback");
-        if (/맞아요|딱 맞았|찾았어요|도착|100점|가까워요|모두 찾았어요/.test(fb)) okN++; else { errs.push(`${vw} ${h} 문제 ${i + 1}: 정답을 눌렀는데 '${fb.slice(0, 50)}' (앞 게임 ${prev})`); await p.screenshot({ path: `${OUT}/sw_${vw}_${h.replace(/\W+/g, "_")}_${i}.png` }); }
+        if (/맞아요|딱 맞았|찾았어요|도착|100점|가까워요|모두 찾았어요|이겼어요|비겼어요|빙고!/.test(fb)) okN++; else { errs.push(`${vw} ${h} 문제 ${i + 1}: 정답을 눌렀는데 '${fb.slice(0, 50)}' (앞 게임 ${prev})`); await p.screenshot({ path: `${OUT}/sw_${vw}_${h.replace(/\W+/g, "_")}_${i}.png` }); }
         // 다음 문제로
         for (let t = 0; t < 30; t++) { const s = await st(); if (s.next) { await p.click("#nextBtn"); break; } if (s.qi !== s0.qi || !s.on) break; await p.waitForTimeout(120); }
         await p.waitForTimeout(150);
