@@ -357,3 +357,4 @@ body[data-screen="play"] .util .icon-btn::before, body[data-screen="fill"] .util
 .ask-input { width: 100%; margin: 4px 0 16px; }
 textarea.ask-input { resize: vertical; font: inherit; }
 .ask-acts .go { font-size: 1.125rem; padding: 10px 22px; margin-bottom: 0; }
+@media (max-width: 760px) { .ask-box { width: 100vw; max-width: 100vw; } .ask-in { padding-bottom: max(18px, env(safe-area-inset-bottom)); } }
