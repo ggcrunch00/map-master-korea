@@ -268,8 +268,8 @@
       </form>
       <p class="acct-h">내 학급 <small>${list.length}개</small></p>
       ${list.length ? `<ul class="cls-list">${list.map((c) => `<li class="cls" data-c="${esc(c.code)}"><div><b>${esc(c.label)}</b><small>${esc(clsMeta(c))}</small></div><span class="cls-code" title="학급 코드">${esc(c.code)}</span>
-        <div class="row"><button class="ghost sm" data-act="roster">${icon("users")}학급 기록</button><button class="ghost sm" data-act="board">${icon("trophy")}순위표</button><button class="ghost sm" data-act="pins">${icon("key")}비밀번호 새로</button>
-          <button class="ghost sm" data-act="nums">${icon("user-plus")}번호 고치기</button><button class="ghost sm" data-act="edit">${icon("pencil-simple")}고치기</button><button class="ghost sm" data-act="del" aria-label="${esc(c.label)} 지우기">${icon("trash")}지우기</button></div></li>`).join("")}</ul>` : '<p class="hint">아직 만든 학급이 없어요.</p>'}
+        <div class="row"><button class="ghost sm" data-act="roster">${icon("users")}학생 목록</button><button class="ghost sm" data-act="board">${icon("trophy")}순위표</button><button class="ghost sm" data-act="pins">${icon("key")}비밀번호 새로</button>
+          <button class="ghost sm" data-act="edit">${icon("pencil-simple")}고치기</button><button class="ghost sm" data-act="del" aria-label="${esc(c.label)} 지우기">${icon("trash")}지우기</button></div></li>`).join("")}</ul>` : '<p class="hint">아직 만든 학급이 없어요.</p>'}
       <div id="clsView"></div>
       <div id="pinView"></div>
       <p class="acct-note">${icon("info")}번호가 누구인지는 선생님 명렬표에만 적어 두세요. 화면과 서버에는 번호만 남아요. 순위표는 학급·학교 단위만 보여 주고 학생 개인 순위는 없어요.</p>
@@ -318,7 +318,6 @@
         if (!confirm(`${c.label} 학생 ${c.size}명(${fmtNums(numsOf(c))}번)의 비밀번호를 모두 새로 만들까요?\n예전 비밀번호로는 들어올 수 없게 돼요.`)) return;
         const r = await B().resetPins(c.code); keepPins([{ cls: c, pins: r.pins }]); return paintPins(true);
       }
-      if (a === "nums") return await showNums(c);
       if (a === "edit") return showEdit(c);
       if (a === "del" && confirm(`${c.label}(${c.code}) 학급과 학생 기록을 모두 지울까요? 되돌릴 수 없어요.`)) { await B().deleteClass(c.code); paintTeacher(); }
     } catch (e) { alert(say(e)); }
@@ -362,19 +361,23 @@
   addEventListener("beforeunload", (e) => { if (pend.length) { e.preventDefault(); e.returnValue = ""; } });
   // 번호 고치기: 번호 목록을 적으면 그대로 맞춰요(서버 setNums). 여학생 1~13·남학생 31~43, 전출한 5번 빼기 같은 학급을 위해.
   //   새로 생기는 번호는 새 비밀번호 카드가 나오고, 빠지는 번호는 그 번호의 기록을 지워요(되돌릴 수 없어서 기록이 있는 번호는 따로 알려요)
+  // 들고 있던 비밀번호 카드 가운데 빠진 번호의 것은 버려요
+  function dropPins(code, removed) {
+    pend.forEach((x) => { if (x.cls.code === code) (removed || []).forEach((n) => delete x.pins[n]); });
+    pend = pend.filter((x) => Object.keys(x.pins).length);
+  }
   async function showNums(c) {
     const v = $("#clsView"), cur = numsOf(c);
     let rec = null; // 기록이 있는 번호들(학급 기록을 못 불러오면 모름)
     try { rec = new Set((await B().roster(c.code)).filter((r) => r.last || r.prog).map((r) => Math.floor(+r.num))); } catch {}
-    const room = 60 - cur.length, top = cur.length ? cur[cur.length - 1] : 0;
-    v.innerHTML = `<form class="cls-view acct-form" id="numForm"><p class="acct-h">${esc(c.label)} 번호 고치기 <small>지금 ${cur.length}명 · ${esc(fmtNums(cur))}번</small></p>
+    v.innerHTML = `<form class="cls-view acct-form" id="numForm"><p class="acct-h">${esc(c.label)} 번호 한꺼번에 고치기 <small>지금 ${cur.length}명 · ${esc(fmtNums(cur))}번</small></p>
+      <p class="hint"><button class="link-btn" type="button" id="numBack">${icon("arrow-left")}학생 목록으로</button> 한두 명은 학생 목록에서 빼고 더하는 것이 쉬워요.</p>
       <label class="field"><span class="label">학생 번호 <small>쉼표로 나누고, 이어지는 번호는 1~13 처럼 써요</small></span>
         <textarea class="text-in" id="numIn" rows="2" spellcheck="false" autocomplete="off">${esc(fmtNums(cur))}</textarea></label>
       <p class="hint">예: 여학생 1~13번, 남학생 31~43번이고 5번이 전학 갔으면 <b>1~4, 6~13, 31~43</b> 처럼 적어요. 1번부터 99번까지, 한 학급 60명까지예요.</p>
       <div class="num-prev" id="numPrev" aria-live="polite"></div>
       <p class="feedback" id="numMsg" aria-live="polite"></p>
       <button class="go" id="numGo">${icon("check")}번호 고치기</button>
-      ${room > 0 && top < 99 ? `<div class="acct-row num-add"><label class="field"><span class="label">맨 뒤(${top + 1}번부터)에 더하기</span><input class="text-in" id="addN" type="number" inputmode="numeric" min="1" max="${Math.min(room, 99 - top)}" value="1"></label><button class="ghost" type="button" id="addGo">${icon("user-plus")}더하기</button></div>` : ""}
     </form>`;
     const diff = () => {
       const { nums, bad } = parseNums($("#numIn").value), add = nums.filter((n) => !cur.includes(n)), del = cur.filter((n) => !nums.includes(n));
@@ -407,17 +410,13 @@
         const r = await B().setNums(c.code, d.nums);
         const got = Object.keys(r.pins || {}).length;
         // 들고 있던 비밀번호 카드 가운데 빠진 번호의 것은 버려요(그 번호로는 이제 못 들어와요)
-        pend.forEach((x) => { if (x.cls.code === c.code) (r.removed || []).forEach((n) => delete x.pins[n]); }); pend = pend.filter((x) => Object.keys(x.pins).length);
+        dropPins(c.code, r.removed);
         if (got) keepPins([{ cls: r.cls, pins: r.pins }]);
-        await paintTeacher(); if (got) paintPins(true);
+        await paintTeacher(); await showRoster(r.cls); if (got) paintPins(true);
         note(`${r.cls.label} 번호를 고쳤어요`, `${r.cls.size}명 · ${fmtNums(numsOf(r.cls))}번`, "check");
       } catch (err) { msg.className = "feedback no"; msg.textContent = say(err); $("#numGo").disabled = false; }
     };
-    if ($("#addGo")) $("#addGo").onclick = async () => {
-      const max = Math.min(room, 99 - top), n = Math.max(1, Math.min(max, Math.floor(+$("#addN").value) || 1));
-      try { const r = await B().addStudents(c.code, n); keepPins([r]); await paintTeacher(); paintPins(true); }
-      catch (err) { $("#numMsg").className = "feedback no"; $("#numMsg").textContent = say(err); }
-    };
+    $("#numBack").onclick = () => showRoster(c).catch((e) => alert(say(e)));
     v.scrollIntoView({ block: "start", behavior: "smooth" });
   }
   function showEdit(c) {
@@ -440,21 +439,63 @@
   }
   async function showRoster(c) {
     const rows = await B().roster(c.code), N = PROG.ACH.length;
+    const cur = rows.map((r) => Math.floor(+r.num)).filter((n) => n >= 1 && n <= 99).sort((a, b) => a - b), top = cur.length ? cur[cur.length - 1] : 0;
+    const gaps = Array.from({ length: top }, (_, i) => i + 1).filter((n) => !cur.includes(n)); // 가장 큰 번호 앞의 빈 번호
     // 학생 기록(prog)은 학생 기기가 올린 값이라 믿지 않아요: 숫자는 숫자로 바꿔서만 쓰고, 글은 그대로 화면에 넣지 않아요
     const cnt = (x) => { const n = Math.floor(+x); return Number.isFinite(n) && n > 0 ? Math.min(n, 1e9) : 0; };
     const row = (r) => {
       const p = r.prog && typeof r.prog === "object" ? r.prog : null, num = cnt(r.num), lock = r.locked ? `<span class="tag-lock">${icon("lock-simple")}잠김</span>` : "";
-      const btn = `<button class="link-btn" data-n="${num}">새 비밀번호</button>`, wipe = `<button class="link-btn" data-wipe="${num}">지우기</button>`;
-      if (!p) return `<tr class="none"><td>${num}</td><td colspan="4">아직 안 들어옴 ${lock}</td><td>${btn}</td><td>${r.last ? wipe : ""}</td></tr>`;
+      const btn = `<button class="link-btn" data-n="${num}">새 비밀번호</button>`, wipe = `<button class="link-btn" data-wipe="${num}">지우기</button>`, out = `<button class="link-btn out" data-out="${num}" data-rec="${r.last || p ? 1 : 0}" aria-label="${num}번 학급에서 빼기">빼기</button>`;
+      if (!p) return `<tr class="none"><td>${num}</td><td colspan="4">아직 안 들어옴 ${lock}</td><td>${btn}</td><td>${r.last ? wipe : ""}</td><td>${out}</td></tr>`;
       const L = PROG.levelOf(cnt(p.xp)), ach = p.ach && typeof p.ach === "object" ? Math.min(Object.keys(p.ach).length, N) : 0;
-      return `<tr><td>${num}</td><td>Lv ${cnt(L.lv)} <small>${esc(PROG.titleOf(L.lv).replace(" 탐험가", ""))}</small> ${lock}</td><td>${cnt(p.plays)}</td><td>${ach} / ${N}</td><td>${/^\d{4}-\d{2}-\d{2}$/.test(r.last || "") ? r.last.slice(5).replace("-", ".") : "-"}</td><td>${btn}</td><td>${wipe}</td></tr>`;
+      return `<tr><td>${num}</td><td>Lv ${cnt(L.lv)} <small>${esc(PROG.titleOf(L.lv).replace(" 탐험가", ""))}</small> ${lock}</td><td>${cnt(p.plays)}</td><td>${ach} / ${N}</td><td>${/^\d{4}-\d{2}-\d{2}$/.test(r.last || "") ? r.last.slice(5).replace("-", ".") : "-"}</td><td>${btn}</td><td>${wipe}</td><td>${out}</td></tr>`;
     };
     const v = $("#clsView");
-    v.innerHTML = `<div class="cls-view"><p class="acct-h">${esc(c.label)} 학급 기록</p>
+    v.innerHTML = `<div class="cls-view"><p class="acct-h">${esc(c.label)} 학생 목록 <small>${cur.length}명 · ${esc(fmtNums(cur))}번</small></p>
       <p class="pin-new" id="pinNew" aria-live="polite" hidden></p>
-      <div class="tbl-wrap"><table class="roster"><thead><tr><th>번호</th><th>레벨</th><th>판</th><th>도전과제</th><th>마지막</th><th>비밀번호</th><th>기록</th></tr></thead><tbody>${rows.map(row).join("")}</tbody></table></div>
+      <div class="tbl-wrap"><table class="roster"><thead><tr><th>번호</th><th>레벨</th><th>판</th><th>도전과제</th><th>마지막</th><th>비밀번호</th><th>기록</th><th>학생</th></tr></thead><tbody>${rows.map(row).join("")}</tbody></table></div>
+      <form class="r-add" id="rAdd" autocomplete="off">
+        <label class="field"><span class="label">학생 더하기 <small>번호를 적어요. 여러 명은 44~46 이나 5, 44 처럼</small></span>
+          <input class="text-in" id="rAddIn" inputmode="text" maxlength="60" value="${top < 99 ? top + 1 : ""}" ${cur.length >= 60 ? "disabled" : ""}></label>
+        <button class="ghost" id="rAddGo" ${cur.length >= 60 ? "disabled" : ""}>${icon("user-plus")}더하기</button>
+      </form>
+      <p class="hint r-gap">${cur.length >= 60 ? "한 학급은 60명까지라 더 더할 수 없어요." : gaps.length ? `비어 있는 번호: <b>${esc(fmtNums(gaps))}</b> · 다음 번호: <b>${top + 1}</b>` : `다음 번호: <b>${top + 1}</b>`} <button class="link-btn" type="button" id="rBulk">여러 번호 한꺼번에 고치기</button></p>
+      <p class="feedback" id="rMsg" aria-live="polite"></p>
       <p class="hint">학생이 나가기를 누르거나 판이 끝날 때 기록이 올라와요. ‘잠김’은 비밀번호를 여러 번 틀려 잠깐 막힌 번호예요(새 비밀번호를 만들면 풀려요).</p>
-      <p class="hint">‘지우기’는 그 번호의 기록(경험치·도전과제·올린 판)을 서버에서 모두 지워요. 보호자가 지워 달라고 하거나, 전학 간 번호를 새 학생에게 줄 때 써요.</p></div>`;
+      <p class="hint">‘지우기’는 그 번호의 기록(경험치·도전과제·올린 판)을 서버에서 모두 지워요. 보호자가 지워 달라고 하거나, 전학 간 번호를 새 학생에게 줄 때 써요.</p>
+      <p class="hint">‘빼기’는 전학 간 학생처럼 그 번호를 학급에서 없애요. 기록도 함께 지워지고 그 번호로는 들어올 수 없어요. 잘못 뺐으면 같은 번호를 다시 더하면 돼요(기록은 돌아오지 않아요).</p></div>`;
+    // 목록을 바꾼 뒤: 학급 줄(학생 수)과 이 목록을 새로 그리고 알림을 보여 줘요
+    const redo = async (r, html) => {
+      dropPins(c.code, r.removed);
+      const got = Object.keys(r.pins || {}).length; if (got) keepPins([{ cls: r.cls, pins: r.pins }]);
+      await paintTeacher(); await showRoster(r.cls); paintPins();
+      const box = $("#pinNew"); if (box) { box.hidden = false; box.innerHTML = html; }
+    };
+    v.querySelectorAll("[data-out]").forEach((b) => (b.onclick = async () => {
+      const n = +b.dataset.out, rec = b.dataset.rec === "1";
+      if (cur.length <= 1) return alert("학생이 한 명뿐이라 뺄 수 없어요. 학급을 없애려면 ‘지우기’를 눌러요.");
+      if (!confirm(`${n}번을 학급에서 뺄까요?\n${rec ? `${n}번의 기록(경험치·도전과제·올린 판)이 모두 지워져요. 되돌릴 수 없어요.` : "그 번호로는 들어올 수 없게 돼요."}`)) return;
+      try {
+        if (ACCOUNT.me && ACCOUNT.me.uid === `${c.code}-${n}`) await ACCOUNT.logout(); // 이 기기에서 그 번호로 들어와 있으면 먼저 내보내요
+        const r = await B().setNums(c.code, cur.filter((x) => x !== n));
+        await redo(r, `${icon("check")}${esc(c.label)} <b>${n}번</b>을 뺐어요. 이제 ${r.cls.size}명이에요.`);
+      } catch (e) { alert(say(e)); }
+    }));
+    $("#rAdd").onsubmit = async (e) => {
+      e.preventDefault();
+      const msg = $("#rMsg"), bad = (t) => { msg.className = "feedback no"; msg.textContent = t; };
+      const d = parseNums($("#rAddIn").value), add = d.nums.filter((n) => !cur.includes(n)), dup = d.nums.filter((n) => cur.includes(n));
+      if (d.bad.length) return bad(`알아볼 수 없는 것: ${d.bad.slice(0, 5).join(" ")} · 번호는 1번부터 99번까지예요.`);
+      if (!d.nums.length) return bad("더할 번호를 적어 주세요.");
+      if (!add.length) return bad(`${fmtNums(dup)}번은 이미 있어요.`);
+      if (cur.length + add.length > 60) return bad(`한 학급은 60명까지예요. 지금 ${cur.length}명이라 ${60 - cur.length}명까지 더할 수 있어요.`);
+      try {
+        $("#rAddGo").disabled = true;
+        const r = await B().setNums(c.code, cur.concat(add));
+        await redo(r, `${icon("check")}${esc(c.label)}에 <b>${esc(fmtNums(add))}번</b>을 더했어요${dup.length ? ` (${esc(fmtNums(dup))}번은 이미 있어서 그대로 뒀어요)` : ""}. 새 비밀번호는 아래 비밀번호 카드에 있어요.`);
+      } catch (err) { bad(say(err)); $("#rAddGo").disabled = false; }
+    };
+    $("#rBulk").onclick = () => showNums(c).catch((e) => alert(say(e)));
     v.querySelectorAll("[data-n]").forEach((b) => (b.onclick = async () => {
       const n = +b.dataset.n;
       if (!confirm(`${n}번 비밀번호를 새로 만들까요? 예전 비밀번호로는 들어올 수 없게 돼요.`)) return;

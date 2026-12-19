@@ -234,5 +234,12 @@
 .num-add-l { color: var(--ok); }
 .num-del-l { color: var(--ink); }
 .num-bad { color: var(--bad); font-weight: 700; }
-.num-add { align-items: end; border-top: 1.5px dashed var(--panel-line); padding-top: 12px; }
-.num-add .field { flex: 1; }
+/* 학생 목록에서 더하기·빼기(js/me.js 의 showRoster) */
+.r-add { display: flex; gap: 10px; align-items: end; border-top: 1.5px dashed var(--panel-line); padding-top: 12px; }
+.r-add .field { flex: 1; min-width: 0; }
+.r-add .ghost { flex: none; }
+.r-gap { overflow-wrap: anywhere; }
+.r-gap .link-btn { margin-left: 6px; }
+.roster .link-btn.out { color: var(--bad); }
+#rMsg:empty { display: none; }
+#numBack .ic { width: 14px; height: 14px; vertical-align: -2px; margin-right: 3px; fill: currentColor; }
