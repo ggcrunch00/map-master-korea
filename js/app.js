@@ -13,14 +13,32 @@ const el = (t, a = {}) => { const e = document.createElementNS(NS, t); for (cons
 let M = null, unitBy = {}, groupBy = {}, groupByName = {}, nameCount = {}, members = {};
 const isQuiz = (x) => x.quiz !== false; // 세계 지도에는 문제로 내지 않는 작은 곳·속령이 있음
 
+// 못 불러왔을 때의 「다시 시도」(13번 ③): 실패하면 약속(Promise)을 거부하지 않고 기다려요. 「다시 시도」를 눌러 불러오면 그때 이어서 풀려
+//   → 부른 쪽(openGame·setAtlas…)이 그대로 이어 가요. 화면을 바꾸거나(show) 다른 지도를 불러 달라고 하면 기다리던 것은 버려요(나간 화면에 뒤늦게 그리지 않게).
+//   첫 화면에서 불리는 코드는 지도(M)가 없을 때도 돌아야 하는 규칙(DEVNOTES 8절)대로, 여기서는 M 을 읽지 않아요.
+let loadRetry = null;
+function loadFailPaint(fail) {
+  $("#loading").querySelector(".boot-bar").hidden = fail; $("#loadingTip").hidden = fail; $("#loadRetry").hidden = !fail;
+}
+function loadGiveUp() { if (!loadRetry) return; loadRetry = null; loadFailPaint(false); $("#loading").hidden = true; }
+$("#loadRetry").onclick = () => { if (loadRetry) loadRetry(); };
 function loadAtlas(id) {
   if (window.ATLAS && window.ATLAS[id]) return Promise.resolve(window.ATLAS[id]);
-  $("#loadingMsg").textContent = "지도를 불러오는 중이에요"; $("#loadingTip").textContent = pickTip().t; $("#loading").hidden = false;
-  return new Promise((ok, fail) => {
-    const s = document.createElement("script"); s.src = id.startsWith("dong") ? `data/dong/${id.slice(4)}.js` : `data/${id}.js`;
-    s.onload = () => { $("#loading").hidden = true; ok(window.ATLAS[id]); };
-    s.onerror = () => { [$("#loadingMsg"), $("#bootMsg")].forEach((m) => m && (m.textContent = "지도를 불러오지 못했어요. 새로고침해 주세요.")); fail(); };
-    document.head.appendChild(s);
+  return new Promise((ok) => {
+    const src = id.startsWith("dong") ? `data/dong/${id.slice(4)}.js` : `data/${id}.js`;
+    const attempt = () => {
+      loadRetry = attempt; loadFailPaint(false);
+      $("#loadingMsg").textContent = "지도를 불러오는 중이에요"; $("#loadingTip").textContent = pickTip().t; $("#loading").hidden = false;
+      const s = document.createElement("script"); s.src = src;
+      s.onload = () => { if (loadRetry === attempt) loadRetry = null; $("#loading").hidden = true; ok(window.ATLAS[id]); };
+      s.onerror = () => {
+        s.remove(); if (loadRetry !== attempt) return; // 그 사이 다른 것을 불러 달라고 했으면 그쪽이 맡아요
+        [$("#loadingMsg"), $("#bootMsg")].forEach((m) => m && (m.textContent = "지도를 불러오지 못했어요. 인터넷을 확인하고 「다시 시도」를 눌러 주세요.")); loadFailPaint(true);
+        const rb = $("#loadRetry"); if (document.body.dataset.screen !== "home") rb.focus({ preventScroll: true });
+      };
+      document.head.appendChild(s);
+    };
+    attempt();
   });
 }
 async function useAtlas(id) {
@@ -1360,6 +1378,7 @@ document.querySelectorAll(".sheet-box").forEach((d) => {
 });
 ACCOUNT.on(() => { if (document.body.dataset.screen === "home") { paintHero(); paintTabs(); } });
 function show(id) {
+  loadGiveUp(); // 지도를 못 불러와 「다시 시도」를 기다리던 중에 화면을 바꾸면 그 기다림은 버려요
   if (window.EDIT && EDIT.on && id !== "edit") EDIT.close();
   ["home", "setup", "play", "fill", "result", "edit"].forEach((s) => ($("#" + s).hidden = s !== id));
   document.body.dataset.screen = id; // 화면마다 배치가 다름(css/shell.css)
@@ -1367,17 +1386,46 @@ function show(id) {
   if (id !== "home") requestAnimationFrame(refit); // 진행판 크기가 바뀌면 지도 비율도 다시
 }
 
+// 판이 길어 아래에 더 있을 때 알리는 그림자(13번 ⑤): 판(#panel)이 스크롤되고 끝까지 안 갔으면 panel.dataset.more 를 "bar"(아래에 단추 줄 .start-bar 가 붙어 있음: 그 줄 위쪽에 그림자)
+//   또는 "edge"(판 아래 가장자리 안쪽에 그림자)로. 끝까지 가거나 내용이 다 보이면 지워요. 그림은 css/shell.css 의 box-shadow(그라디언트 아님).
+//   스크롤·크기·내용이 바뀔 때마다 부르되 한 프레임에 한 번만 셈해요.
+(() => {
+  const panel = $("#panel"); let raf = 0;
+  const paint = () => {
+    raf = 0;
+    const more = panel.scrollHeight - panel.clientHeight - panel.scrollTop > 6;
+    const bar = [...panel.querySelectorAll(".start-bar")].some((b) => b.offsetParent !== null);
+    const v = more ? (bar ? "bar" : "edge") : "";
+    if ((panel.dataset.more || "") !== v) panel.dataset.more = v;
+  };
+  const ask = () => { if (!raf) raf = requestAnimationFrame(paint); };
+  panel.addEventListener("scroll", ask, { passive: true });
+  new ResizeObserver(ask).observe(panel);
+  new MutationObserver(ask).observe(panel, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "class", "style", "open"] });
+  window.addEventListener("resize", ask);
+  ask();
+})();
 // 글자·화면 설정(KRDS 방식): 글자 크기 5단계, 선명한 화면. 이 기기에 기억
-const view = { z: store.get("zoom", 1), c: store.get("contrast", "normal") };
+// 전자칠판 같은 큰 화면(폭 1600px·높이 900px 이상)에서는 판과 글자가 작아 보여서, 사용자가 글자 크기를 고른 적이 없을 때만 저절로 1.3배(디자인 제안 2).
+//   view.z 는 '고른 값'(없으면 null)이고, 실제로 쓰는 배율은 zoomNow(). 고르면(보통 포함) 그 값이 우선이고, 「저절로」를 누르면 고른 값을 지워 다시 자동으로 돌아와요.
+const BIG_SCREEN = matchMedia("(min-width: 1600px) and (min-height: 900px)"), AUTO_ZOOM = 1.3;
+const view = { z: store.get("zoom", null), c: store.get("contrast", "normal") };
+const zoomAuto = () => view.z == null && BIG_SCREEN.matches;
+const zoomNow = () => (view.z == null ? (BIG_SCREEN.matches ? AUTO_ZOOM : 1) : +view.z || 1);
 function paintView() {
-  UIZ = +view.z || 1;
-  document.documentElement.style.setProperty("--ui-zoom", view.z);
+  UIZ = zoomNow();
+  document.documentElement.style.setProperty("--ui-zoom", UIZ);
   document.documentElement.dataset.contrast = view.c;
-  $("#sizeOpts").querySelectorAll("button").forEach((b) => b.setAttribute("aria-checked", String(+b.dataset.z === +view.z)));
+  $("#sizeOpts").querySelectorAll("button").forEach((b) => {
+    if (b.dataset.z === "auto") { b.hidden = !BIG_SCREEN.matches; b.setAttribute("aria-checked", String(zoomAuto())); }
+    else b.setAttribute("aria-checked", String(!zoomAuto() && +b.dataset.z === UIZ));
+  });
+  $("#zoomAutoNote").hidden = !zoomAuto();
   $("#contrastOpts").querySelectorAll("button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.c === view.c)));
   refit(); // 진행판 폭이 바뀌면 지도 비율도 다시
   fitOpts();
 }
+BIG_SCREEN.addEventListener("change", () => paintView()); // 창 크기를 바꿔 큰 화면이 되거나 벗어날 때(고른 값이 없을 때만 배율이 달라져요)
 // 보기 단추 칸(#ansOpts)은 두 칸이 기본. 글자를 키웠거나 화면이 좁아 긴 이름이 칸을 넘치면 한 줄에 하나씩(.one).
 // 글자 수로 어림하지 않고 그려진 폭으로 잼 → 보기 내용·글자 크기·화면 폭이 바뀔 때마다 다시 봄.
 // (ResizeObserver 로 이 칸을 지켜보면 .one 이 높이를 바꿔 스스로를 다시 부르므로, 창 크기 변화와 내용 변화만 봄)
@@ -1392,7 +1440,11 @@ function openView(open) {
   if (open) $("#sizeOpts [aria-checked=true]")?.focus();
 }
 $("#viewBtn").onclick = () => openView($("#viewPop").hidden);
-$("#sizeOpts").onclick = (e) => { const b = e.target.closest("button"); if (b) { view.z = +b.dataset.z; store.set("zoom", view.z); paintView(); } };
+$("#sizeOpts").onclick = (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.z === "auto") { view.z = null; store.del("zoom"); } else { view.z = +b.dataset.z; store.set("zoom", view.z); }
+  paintView();
+};
 $("#contrastOpts").onclick = (e) => { const b = e.target.closest("button"); if (b) { view.c = b.dataset.c; store.set("contrast", view.c); paintView(); } };
 document.addEventListener("click", (e) => { if (!$("#viewPop").hidden && !e.target.closest("#viewPop, #viewBtn")) openView(false); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#viewPop").hidden) { openView(false); $("#viewBtn").focus(); } });

@@ -43,12 +43,13 @@
   <button class="icon-btn text" id="viewBtn" aria-label="글자 크기·화면 설정" title="글자 크기·화면" aria-expanded="false" aria-controls="viewPop"><span class="vb-ga" aria-hidden="true">가</span><span class="vb-lb">글자</span></button>
   <button class="icon-btn" id="soundBtn" aria-label="소리 설정" title="소리" aria-expanded="false" aria-controls="soundPop"><svg class="ic" aria-hidden="true"><use id="soundIcon" href="#i-speaker-high"/></svg></button>
   <div class="view-pop" id="viewPop" role="dialog" aria-label="글자 크기·화면 설정" hidden>
-    <div><p class="label" id="sizeL">글자 크기</p><div class="opts" id="sizeOpts" role="radiogroup" aria-labelledby="sizeL">
+    <div><p class="label" id="sizeL">글자 크기</p><p class="pop-note" id="zoomAutoNote" hidden>큰 화면이라 저절로 크게 했어요. 아래에서 바꿀 수 있어요.</p><div class="opts" id="sizeOpts" role="radiogroup" aria-labelledby="sizeL">
       <button class="radio" role="radio" data-z="0.9">작게</button>
       <button class="radio" role="radio" data-z="1">보통</button>
       <button class="radio" role="radio" data-z="1.12">조금 크게</button>
       <button class="radio" role="radio" data-z="1.25">크게</button>
       <button class="radio" role="radio" data-z="1.4">가장 크게</button>
+      <button class="radio" role="radio" data-z="auto" hidden>저절로(큰 화면)</button>
     </div></div>
     <div><p class="label" id="contrastL">화면</p><div class="opts" id="contrastOpts" role="radiogroup" aria-labelledby="contrastL">
       <button class="radio" role="radio" data-c="normal">기본</button>
@@ -176,7 +177,6 @@
       </div>
       <div class="bar" id="progBar"><i id="prog"></i></div>
       <div class="pips" id="pips" aria-hidden="true" hidden></div>
-      <p class="streak" id="streak" hidden></p>
       <div class="prompt" aria-live="polite">
         <p class="sub" id="pSub"></p>
         <p class="name" id="pName"></p>
@@ -264,17 +264,21 @@
         <div class="rlist" id="review"></div>
         <p class="review-ex" id="reviewEx"></p>
       </div>
-      <button class="go" id="againBtn">다시 하기</button>
-      <div class="row">
-        <button class="ghost" id="retryWrongBtn">틀린 곳만</button>
-        <button class="ghost" id="homeBtn">게임 목록</button>
+      <!-- 결과의 단추 줄: 설정 화면의 시작 단추 줄(.start-bar)처럼 판 아래에 붙어 늘 보이고, 위의 내용이 그 위에서 스크롤돼요. 주홍은 「다시 하기」 하나 -->
+      <div class="start-bar result-bar">
+        <button class="go" id="againBtn">다시 하기</button>
+        <div class="row">
+          <button class="ghost" id="retryWrongBtn">틀린 곳만</button>
+          <button class="ghost" id="homeBtn">게임 목록</button>
+        </div>
       </div>
     </section>
   </aside>
 
   <main class="stagewrap">
     <svg id="map" role="application" aria-label="지도. 화살표 키로 표시를 옮기고 Enter로 골라요. 더하기·빼기 키로 확대·축소해요"></svg>
-    <div class="loading" id="loading" role="status" hidden><div class="loading-card"><div class="boot-bar" aria-hidden="true"><i></i></div><p id="loadingMsg">지도를 불러오는 중이에요</p><p class="loading-tip" id="loadingTip"></p></div></div>
+    <p class="streak" id="streak" hidden></p>
+    <div class="loading" id="loading" role="status" hidden><div class="loading-card"><div class="boot-bar" aria-hidden="true"><i></i></div><p id="loadingMsg">지도를 불러오는 중이에요</p><p class="loading-tip" id="loadingTip"></p><button class="ghost" id="loadRetry" type="button" hidden>다시 시도</button></div></div>
     <div class="legend" id="legend" hidden>
       <span><i class="k-ok"></i>○ 한 번에</span>
       <span><i class="k-mid"></i>△ 두세 번 만에</span>

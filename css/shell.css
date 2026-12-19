@@ -40,6 +40,7 @@
 .loading-card p { margin: 0; font-weight: 700; }
 .loading-card .loading-tip { font-weight: 400; color: var(--muted); line-height: 1.55; word-break: keep-all; font-size: var(--fs-2); }
 .loading-card .boot-bar { width: 100%; }
+.loading-card #loadRetry { pointer-events: auto; width: 100%; min-height: 44px; margin-bottom: var(--sp-1); } /* 못 불러왔을 때만 보이는 「다시 시도」: 지도 위 덮개는 누름을 지나 보내지만 이 단추는 받아요 */
 
 /* ── 오른쪽 위: 글자·화면, 소리 ── */
 .util { position: fixed; z-index: 50; top: max(10px, env(safe-area-inset-top, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); display: flex; gap: var(--sp-2); }
@@ -194,6 +195,12 @@ body { background: var(--sea); }
 .start-bar .best { text-align: center; }
 .start-bar .best:empty { display: none; }
 
+/* 판이 길어 아래에 더 있을 때의 옅은 그림자(13번 ⑤, js/app.js 의 panel.dataset.more). 그라디언트 대신 box-shadow 로: 단추 줄이 붙은 화면은 그 줄 위쪽으로 번지는 그림자,
+   그 밖의 화면은 판 아래 가장자리 안쪽 그림자. 끝까지 스크롤하면 data-more 가 비어서 사라져요 */
+.panel[data-more="bar"] .start-bar { box-shadow: 0 -8px 8px -8px rgb(0 0 0 / .4); }
+.panel[data-more="edge"] { box-shadow: inset 0 -12px 8px -8px rgb(0 0 0 / .26); }
+@media (min-width: 761px) { .panel[data-more="edge"] { box-shadow: var(--sh-2), inset 0 -12px 8px -8px rgb(0 0 0 / .26); } }
+
 /* 눌리는 단추 */
 .go { border-radius: var(--r-lg); box-shadow: var(--sh-1-accent); transition: transform .08s, box-shadow .08s; margin-bottom: var(--sp-1); }
 .go:hover:not(:disabled) { filter: none; background: color-mix(in srgb, var(--accent) 92%, #000); }
@@ -235,7 +242,8 @@ body { background: var(--sea); }
 .pips i.late { background: var(--mid); }
 .pips i.miss { background: repeating-linear-gradient(45deg, var(--bad-hatch) 0 2px, var(--bad-soft) 2px 5px); }
 .pips i.now { background: var(--ink); }
-.streak { margin: calc(-1 * var(--sp-1)) 0 calc(-1 * var(--sp-1)); display: inline-flex; align-items: center; gap: var(--sp-1); align-self: flex-start; background: var(--mid-bg); color: var(--mid-ink); border-radius: var(--r-pill); padding: var(--sp-1) var(--sp-3) var(--sp-1) var(--sp-2); font-weight: 700; font-size: var(--fs-2); }
+/* 3번 넘게 연속으로 한 번에 맞히면 뜨는 띠: 진행판 안에 두면 판이 늘어 휴대폰에서 지도가 움찔하므로(13번 ②) 지도 칸 위 왼쪽 위에 겹쳐 띄워요. 자리를 차지하지 않고 누름도 지나가요 */
+.streak { position: absolute; z-index: 3; top: var(--sp-3); left: var(--sp-3); margin: 0; pointer-events: none; display: inline-flex; align-items: center; gap: var(--sp-1); background: var(--mid-bg); color: var(--mid-ink); border: 2px solid color-mix(in srgb, var(--mid) 70%, var(--panel)); border-radius: var(--r-pill); padding: var(--sp-1) var(--sp-3) var(--sp-1) var(--sp-2); font-weight: 700; font-size: var(--fs-2); box-shadow: var(--sh-1); }
 .streak .ic { color: var(--mid-ink); width: 18px; height: 18px; }
 .streak.in { animation: streak-in .4s ease-out; }
 @keyframes streak-in { from { transform: scale(.7); opacity: 0; } }
@@ -258,8 +266,44 @@ body { background: var(--sea); }
 /* PC·태블릿: 진행판을 지도 위에 뜬 판으로 */
 @media (min-width: 761px) {
   .app { grid-template-columns: minmax(calc(314px * var(--ui-zoom)), min(calc(374px * var(--ui-zoom)), 46vw)) 1fr; }
-  .panel { z-index: 2; align-self: start; margin: var(--sp-3) 0 var(--sp-3) var(--sp-3); max-height: calc(100dvh - 28px); border: 2px solid var(--ink); border-radius: var(--r-lg); box-shadow: var(--sh-2); padding-top: var(--sp-4); padding-bottom: var(--sp-4); }
+  .panel { z-index: 2; align-self: start; margin: var(--sp-3) 0 var(--sp-3) var(--sp-3); max-height: calc((100dvh - 4px) / var(--ui-zoom) - 2 * var(--sp-3)); border: 2px solid var(--ink); border-radius: var(--r-lg); box-shadow: var(--sh-2); padding-top: var(--sp-4); padding-bottom: var(--sp-4); }
   body[data-screen="play"] .util, body[data-screen="fill"] .util { top: 14px; right: 14px; }
+}
+
+/* 세로로 든 태블릿(폭 761~1100px, 세로가 긴 화면)에서 놀이 중(문제·결과)에는 휴대폰처럼 지도를 위에, 판을 아래에 두되 더 넓게(디자인 제안 1).
+   컴퓨터 배치를 그대로 받으면 지도 칸이 폭 446px 띠가 되어 우리나라가 400px 남짓으로 그려지고 시군구 192곳이 24px 보다 작았어요.
+   설정 화면은 일부러 뺐어요: 단계·문제 수까지 목록이 길어 판을 아래로 내리면 판이 지도를 덮고 목록이 잘려요(컴퓨터 배치 그대로 두면 판 안에서 스크롤). 
+   배치가 바뀌어도 지도 크기 맞춤은 본체의 ResizeObserver(refit)가 지도 칸 크기를 보고 다시 맞추므로 따로 부를 것이 없어요. */
+@media (min-width: 761px) and (max-width: 1100px) and (orientation: portrait) {
+  body:is([data-screen="play"], [data-screen="fill"], [data-screen="result"]) .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  body:is([data-screen="play"], [data-screen="fill"], [data-screen="result"]) .stagewrap { order: 1; }
+  body:is([data-screen="play"], [data-screen="fill"], [data-screen="result"]) .panel { order: 2; align-self: auto; margin: calc(-1 * var(--sp-4)) 0 0; border: 0; border-top: 2px solid var(--ink); border-radius: var(--r-lg) var(--r-lg) 0 0; box-shadow: none;
+    max-height: calc(46dvh / var(--ui-zoom)); padding: var(--sp-5) max(var(--sp-4), env(safe-area-inset-right, 0px)) max(var(--sp-3), env(safe-area-inset-bottom, 0px)) max(var(--sp-4), env(safe-area-inset-left, 0px)); gap: var(--sp-3); }
+  /* 보기 단추·그래프·사진이 있는 문제는 판을 더 높게(글자를 키워도 화면의 70%를 넘지 않게) */
+  body:is([data-screen="play"], [data-screen="fill"], [data-screen="result"]) .play-mode.has-opts .panel { max-height: min(56dvh, calc(70dvh / var(--ui-zoom))); }
+  body:is([data-screen="play"], [data-screen="fill"], [data-screen="result"]) .zoom { bottom: 28px; } /* 아래 판이 지도를 16px 덮으므로 그만큼 올림 */
+  body:is([data-screen="play"], [data-screen="fill"], [data-screen="result"]) .legend { bottom: 28px; }
+  body:is([data-screen="play"], [data-screen="fill"], [data-screen="result"]) .play-mode .sheet-handle { display: block; position: absolute; top: 0; left: 50%; transform: translateX(-50%); width: 72px; height: 22px; border: 0; background: none; padding: 0; }
+  body:is([data-screen="play"], [data-screen="fill"], [data-screen="result"]) .sheet-handle::before { content: ""; display: block; width: 40px; height: 5px; border-radius: var(--r-pill); background: var(--panel-line); margin: 0 auto; }
+  body:is([data-screen="play"], [data-screen="fill"], [data-screen="result"]) .play-mode.sheet-min .panel { max-height: none; overflow: hidden; }
+  body:is([data-screen="play"], [data-screen="fill"], [data-screen="result"]) .play-mode.sheet-min .panel > :not(.sheet-handle):not(section), body:is([data-screen="play"], [data-screen="fill"], [data-screen="result"]) .play-mode.sheet-min section > :not(.prompt) { display: none !important; }
+  /* 결과의 단추 줄(.result-bar)도 판 아래에 붙이는 값을 이 판의 안쪽 여백(아래 sp-3)에 맞춤 */
+  body:is([data-screen="play"], [data-screen="fill"], [data-screen="result"]) .start-bar { bottom: calc(-1 * max(var(--sp-3), env(safe-area-inset-bottom, 0px))); margin: 0 calc(-1 * var(--sp-4)) calc(-1 * max(var(--sp-3), env(safe-area-inset-bottom, 0px))); padding: var(--sp-2) var(--sp-4) max(var(--sp-3), env(safe-area-inset-bottom, 0px)); }
+  /* 판이 넓어 점수판은 한 줄로 얇게 */
+  body:is([data-screen="play"], [data-screen="fill"], [data-screen="result"]) .play-mode .hud small { display: none; }
+  body:is([data-screen="play"], [data-screen="fill"], [data-screen="result"]) .play-mode .hud { padding: var(--sp-1); }
+  body:is([data-screen="play"], [data-screen="fill"], [data-screen="result"]) .play-mode .hud strong { font-size: var(--fs-3); }
+}
+
+/* 사진 놀이(js/photo.js, 디자인 제안 4): 휴대폰·세로 태블릿에서는 사진이 330×118px 가로 띠로 잘려 보였어요. 지도는 답한 뒤에야 쓰이므로
+   문제를 푸는 동안(#app.photo-big)은 판을 높여 지도를 접고, 사진을 판 폭 가득 3:2 로 보여 줘요(원본이 640px 폭이라 더 크게 늘이지는 않고 가운데에 둬요).
+   지도로 답하는 놀이(문제로 찾기의 역사 문제 등)는 지도가 꼭 필요해서 이 표시를 달지 않아요. 사진 출처 글은 그대로 사진 아래에 보여요 */
+@media (max-width: 760px), (min-width: 761px) and (max-width: 1100px) and (orientation: portrait) {
+  #app.photo-big .pphoto img, #app.photo-big .pphoto.small img { width: 100%; max-width: 640px; height: auto; aspect-ratio: 3 / 2; margin-inline: auto; object-fit: contain; }
+  #app.photo-big.play-mode .panel { max-height: min(90dvh, calc(90dvh / var(--ui-zoom))); }
+  #app.photo-big #tries { display: none; }
+  #app.photo-big .pphoto.small img { aspect-ratio: 5 / 2; } /* 시대 고르기는 보기가 일곱이라(사진 아래 보기 4줄) 사진을 5:2 로 낮춰 단추까지 한 화면에 */
+  #app.photo-big .zoom, #app.photo-big .legend { display: none; } /* 접힌 지도 칸은 확대 단추 줄보다 낮아 글자·소리 단추와 겹쳐요 */
 }
 
 /* 휴대폰 */
@@ -304,7 +348,7 @@ body { background: var(--sea); }
      지도를 보고 보기를 고르는 놀이(칠한 곳 이름 맞히기 등)를 풀 수 없음. 글자를 키워도 판이 화면의 80%를 넘지 않게 묶고, 넘치면 판 안에서 스크롤.
      문제 카드 안에 그림(모양·그래프·사진)이 있는 놀이는 지도를 안 봐도 되므로 예전처럼 둠(app.js 의 has-opts 조건과 같은 표시) */
   .play-mode.has-opts .panel { max-height: min(66dvh, calc(80dvh / var(--ui-zoom))); }
-  .play-mode.has-opts .panel:has(#pName svg, #pPhoto:not([hidden])) { max-height: 66dvh; }
+  .play-mode.has-opts:not(.photo-big) .panel:has(#pName svg, #pPhoto:not([hidden])) { max-height: 66dvh; } /* 사진 놀이를 푸는 동안(.photo-big)은 아래 「사진 놀이」 규칙이 판을 더 높여요 */
   .play-mode .ans-box { margin-top: var(--sp-2); }
   .play-mode .opt { min-height: 44px; padding: var(--sp-2); }
   .play-mode .opt.ord { padding: var(--sp-2) var(--sp-2); }
@@ -318,6 +362,7 @@ body { background: var(--sea); }
   .boot-bar i { animation: none; width: 100%; opacity: .5; }
   .card, .go, .ghost, .opt { transition: none; }
   .prompt.in, .streak.in, .hud strong.bump, .rstar.on { animation: none; }
+  .pop { display: none; } /* 정답 때 떠오르는 「+100」: js/app.js 의 popScore 도 이 설정이면 아예 만들지 않아요(13번 ④). 앱 안의 「동작 줄이기」 설정은 없어서 기기 설정만 따라요 */
 }
 
 /* ── 성장: 레벨 칩·내 기록 창·로그인 창 (js/progress.js, js/me.js) ── */
@@ -347,6 +392,8 @@ body { background: var(--sea); }
 .ach-toast { position: fixed; z-index: 90; left: 0; right: 0; margin: 0 auto; width: max-content; top: max(14px, env(safe-area-inset-top, 0px)); transform: translateY(-140%); display: flex; align-items: center; gap: var(--sp-2);
   background: var(--ink); color: var(--panel); border-radius: var(--r-lg); padding: var(--sp-2) var(--sp-4) var(--sp-2) var(--sp-2); box-shadow: var(--sh-3); transition: transform .35s cubic-bezier(.2,.8,.2,1); max-width: calc(100vw - 32px); }
 .ach-toast.show { transform: translateY(0); }
+/* 휴대폰: 오른쪽 위 「가」·소리 단추 줄 바로 아래로 내려 겹치지 않게(13번 ①). 숨어 있을 때도 그 줄 밑이 아니라 화면 위쪽 밖으로 */
+@media (max-width: 760px) { .ach-toast { top: calc(max(10px, env(safe-area-inset-top, 0px)) + 60px); transform: translateY(calc(-100% - 80px)); } .ach-toast.show { transform: translateY(0); } }
 .ach-toast small { display: block; font-size: var(--fs-1); opacity: .8; }
 .ach-toast b { font-size: var(--fs-3); }
 .ach-ic { width: 40px; height: 40px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--chip); color: var(--muted); }

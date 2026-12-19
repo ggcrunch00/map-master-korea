@@ -69,6 +69,7 @@ document.addEventListener("DOMContentLoaded", () => {
     ask(q) {
       const era = ask() === "era";
       showPhoto(q.ph.id, { name: era });
+      $("#app").classList.add("photo-big"); // 휴대폰·세로 태블릿: 지도는 답과 상관없으니 접고 사진을 판 폭 가득 3:2 로(css/shell.css). 답하면 풀어서 지도에 그 자리를 보여 줘요
       $("#pPhoto").classList.toggle("small", era); // 보기가 일곱이라 휴대폰에서는 사진을 작게
       $("#pName").classList.toggle("mid", era && q.ph.k.length > 8);
       $("#pAsk").textContent = era ? "사진 속 장소·유물은 어느 시대와 관련 있을까요?" : "알맞은 이름을 골라요. 답하면 지도에 그 자리가 나와요.";
@@ -85,6 +86,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const r = era ? ERAS.indexOf(q.era) : c.opts.indexOf(q.k), ok = i === r, near = era && i != null && Math.abs(i - r) === 1;
       $("#ansOpts").querySelectorAll(".opt").forEach((b) => { b.disabled = true; if (+b.dataset.i === r) b.classList.add("right"); else if (+b.dataset.i === i) b.classList.add("wrong"); });
       photoCap(q.id, true);
+      $("#app").classList.remove("photo-big"); // 답했으니 지도를 다시 펴서 그 자리를 보여 줌
       if (!era) this.mark(c);
       const p = at(q); tag(q.k, p.x, p.y, ok ? "ok" : "bad"); setVB(); ok ? sfx.ok() : sfx.no();
       endRound({ pts: ok ? 100 : near ? 30 : 0, ok, tries: ok ? 0 : near ? 1 : 3, badge: ok ? null : near ? ["late", "△ 바로 옆 시대"] : ["miss", "✕ 틀림"],
@@ -92,7 +94,7 @@ document.addEventListener("DOMContentLoaded", () => {
     },
     skip() { this.answer(null); },
     review(q) { clearMap(); const p = this.mark(q); tag(q.ph.k, p.x, p.y, "ok"); setVB(); },
-    cleanup() { showPhoto(null); },
+    cleanup() { showPhoto(null); $("#app").classList.remove("photo-big"); },
     legend: '<span><i class="k-here"></i>사진 속 장소</span>',
     how: "역사의 현장 사진을 보고 이름(보기 넷) 또는 시대(일곱 시대)를 골라요. 답하면 지도에 그 자리가 나오고 해설이 나와요. 시대 고르기에서 바로 옆 시대를 고르면 점수를 조금 받아요. 사진을 누르면 크게 볼 수 있어요.",
   };

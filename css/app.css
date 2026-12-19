@@ -34,6 +34,8 @@
   /* 글자 8단계. 13px(fs-1)은 이름표처럼 한두 낱말에만. 문장으로 읽는 글은 fs-2(16px) 이상에 줄 간격 --lh-text */
   --fs-1: 0.8125rem; --fs-2: 1rem; --fs-3: 1.125rem; --fs-4: 1.25rem; --fs-5: 1.5rem; --fs-6: 1.75rem; --fs-7: 2.25rem; --fs-8: 3rem;
   --lh-text: 1.5;
+  /* 누름 영역 최소 크기(디자인 제안 5): 눌리는 것은 가로·세로 모두 이 값 이상. 보이는 모양이 이보다 작으면 투명 ::before 로 넓히고, 칩·단추는 높이를 이 값으로 맞춰요 */
+  --tap: 44px;
   /* 그림자 3단계: 1 눌리는 아랫변(단추·타일), 2 떠 있는 판(진행판·팁), 3 위로 뜬 창·알림. 1 은 바탕에 맞춰 색만 다른 짝이 있고 -down 은 누른 모양 */
   --sh-1: 0 3px 0 var(--edge); --sh-1-down: 0 1px 0 var(--edge);
   --sh-1-accent: 0 4px 0 var(--accent-deep); --sh-1-accent-down: 0 1px 0 var(--accent-deep);
@@ -270,10 +272,10 @@ button:disabled { opacity: 0.45; cursor: default; }
   .stagewrap { order: 1; }
   .panel {
     order: 2; z-index: 2; border-right: 0; border-radius: var(--r-lg) var(--r-lg) 0 0; box-shadow: none; margin-top: calc(-1 * var(--sp-4));
-    max-height: 58dvh; padding-top: var(--sp-5); padding-bottom: max(var(--sp-3), env(safe-area-inset-bottom, 0px));
+    max-height: calc(58dvh / var(--ui-zoom)); padding-top: var(--sp-5); padding-bottom: max(var(--sp-3), env(safe-area-inset-bottom, 0px));
     padding-right: max(var(--sp-4), env(safe-area-inset-right, 0px)); padding-left: max(var(--sp-4), env(safe-area-inset-left, 0px)); gap: var(--sp-3);
   }
-  .play-mode .panel { max-height: 48dvh; gap: var(--sp-2); }
+  .play-mode .panel { max-height: calc(48dvh / var(--ui-zoom)); gap: var(--sp-2); } /* zoom 안의 dvh 는 배율을 받아서(DEVNOTES 10-1) 나눔 */
   .play-mode .sheet-handle { display: block; position: absolute; top: 0; left: 50%; transform: translateX(-50%); width: 72px; height: 22px; border: 0; background: none; padding: 0; }
   .sheet-handle::before { content: ""; display: block; width: 40px; height: 5px; border-radius: var(--r-pill); background: var(--panel-line); margin: 0 auto; }
   /* 접으면 문제 카드(또는 입력 칸)만 */
@@ -498,7 +500,7 @@ h1, h2, h3, .prompt .name { text-wrap: balance; }
 .lightbox[open] { display: flex; align-items: center; justify-content: center; }
 .lightbox::backdrop { background: rgb(10 14 18 / .88); }
 .lightbox figure { margin: 0; padding: 56px var(--sp-4) var(--sp-4); display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); max-width: 100%; max-height: 100%; cursor: zoom-out; }
-.lightbox img { display: block; max-width: min(100%, 960px); max-height: calc(100dvh - 140px); width: auto; height: auto; object-fit: contain; border-radius: var(--r-md); box-shadow: var(--sh-3); background: #222; }
+.lightbox img { display: block; max-width: min(100%, 640px); max-height: calc(100dvh - 140px); width: auto; height: auto; object-fit: contain; border-radius: var(--r-md); box-shadow: var(--sh-3); background: #222; }
 .lightbox figcaption { color: #f2f2f2; font-size: var(--fs-2); line-height: 1.5; text-align: center; max-width: 720px; word-break: keep-all; }
 .lightbox figcaption b { display: block; font-size: var(--fs-3); margin-bottom: var(--sp-1); }
 .lightbox figcaption a { color: #cfe3ff; }
