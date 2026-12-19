@@ -347,8 +347,8 @@ pg_dump "<이음 문자열>" --schema=mmk --no-owner --no-privileges -f mmk_$(da
 
 **12-19 시험 프로젝트 결과**(자세한 것은 [LIVE_CHECK.md 결과 표](LIVE_CHECK.md#결과-적는-표)):
 
-- **됨**: `ko-x-icu` 정렬 규칙, 서버 기록 설정 기본값·시간 제한(anon 3초·authenticated 8초), 공개용 키를 Bearer 에도 싣는 꼴(apikey 만도 됨), 방문자 주소 머리말(함수까지 오고, X-Forwarded-For 첫 칸으로 못 속임, 가짜 CF-Connecting-IP 는 403). SQL 01~05·학교 목록이 오류 없이 올라감.
-- **아직**: Security Advisor, 구글 로그인, 60명 학급 시간, 접속기록 주소, 서버 쪽 로그아웃, 계정 지우기, 함수 목록 다시 읽기·화면 캐시, Table Editor 의 reports.
+- **됨**: `ko-x-icu` 정렬 규칙, 서버 기록 설정 기본값·시간 제한(anon 3초·authenticated 8초), 공개용 키를 Bearer 에도 싣는 꼴(apikey 만도 됨), 방문자 주소 머리말(함수까지 오고, X-Forwarded-For 첫 칸으로 못 속임, 가짜 CF-Connecting-IP 는 403), 구글 로그인(GitHub Pages 시험 화면), 60명 학급 만들기(약 2초), 접속기록의 주소(진짜 방문자 주소). SQL 01~05·학교 목록이 오류 없이 올라감.
+- **아직**: Security Advisor, 서버 쪽 로그아웃(30분), 계정 지우기, 함수 목록 다시 읽기·화면 캐시, Table Editor 의 reports, '비밀번호 새로' 시간.
 
 ## 참고한 문서(2026-12-15 에 읽음)
 
