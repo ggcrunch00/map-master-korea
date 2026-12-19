@@ -47,7 +47,7 @@
 ## 새 게임을 넣을 때
 
 1. `DEVNOTES.md` 의 「확인 목록」을 먼저 읽어요.
-2. 엔진은 `js/<이름>.js`, 등록은 `js/app.js` 의 `GAMES`·`GICON`·`ready` 에 해요. 주소로 받는 새 설정 값은 `PRESET_OK` 에 넣어요.
+2. 엔진은 `js/<이름>.js`, 등록은 `js/app.js` 의 `GAMES`·`GICON`·`ready` 에 해요. 주소로 받는 새 설정 값은 `PRESET_OK` 에 넣어요. 서버가 받는 게임 이름(`server/sql/02_functions.sql` 의 `mmk.games()`)에도 id 를 더해요.
 3. 시험을 `tests/<이름>_test.js` 로 만들고, `tests/switch_test.js` 의 게임 목록에도 넣어요.
 4. `README.md` 의 게임 목록과 `DEVNOTES.md` 의 시험 표·새로 배운 점을 고쳐요.
 

@@ -156,21 +156,23 @@ const play = (o) => Object.assign({ id: "server-test-" + String(++seq).padStart(
   const dup = play({ game: "spot" }); const d1 = await rpc("mmk_play", { token: T, play: dup }), d2 = await rpc("mmk_play", { token: T, play: Object.assign({}, dup, { ok: 1, first: 1 }) });
   eq("같은 id 를 다시 올리면 처음 값 그대로, 한 번만 셈", [d1.ok, d2.ok, await one(`select jsonb_build_array(n, xp) from mmk.days where code = '${c}' and num = 1 and day = '2026-12-23'`)], [{ xp: 170, day: "2026-12-23" }, { xp: 170, day: "2026-12-23" }, [2, 340]]);
   const inv = [{ n: 1001, ok: 0, first: 0, ms: 864e5 }, { ok: 11 }, { first: 11 }, { ok: 5, first: 6 }, { ms: 2999 }, { ms: 60000.5 }, { ms: -1 }, { ms: 864e5 + 1 }, { n: -1 }, { lv: 10 }, { lv: 1.5 }, { at: "2026" }, { at: null }, { quit: "false" }, { retry: 0 }, { team: null }, { daily: "x" },
-    { g: "11" }, { g: [11] }, { u: ["<b>"] }, { u: ["1234567890123"] }, { g: Array(301).fill("11") }, { id: "short" }, { id: "a".repeat(65) }, { id: 12345678901234567890 }, { game: "Find" }, { game: "" }, { kind: "pos1" }, { atlas: "korea!" }, { atlas: null },
+    { g: "11" }, { g: [11] }, { u: ["<b>"] }, { u: ["1234567890123"] }, { g: Array(301).fill("11") }, { id: "short" }, { id: "a".repeat(65) }, { id: 12345678901234567890 }, { game: "Find" }, { game: "" }, { game: "nogame" }, { kind: "pos1" }, { atlas: "korea!" }, { atlas: null },
     { fill: { found: 1, total: 0 }, n: 0, ok: 0, first: 0 }, { fill: { found: 5, total: 4 }, n: 0, ok: 0, first: 0 }, { fill: { found: 1, total: 4 } }, { fill: { found: 100, total: 230 }, n: 0, ok: 0, first: 0, ms: 29999 }, { fill: [] , n: 0, ok: 0, first: 0 }, { fill: "x" }, { n: "10" }];
   const got = []; for (const o of inv) got.push(E(await send(o)));
+  { const src = fs.readFileSync(path.join(__dirname, "../../js/app.js"), "utf8"), a = src.indexOf("const GAMES = ["), b = src.indexOf("\n];", a);
+    eq("서버가 받는 게임 이름 = js/app.js 의 GAMES", (await one("select mmk.games()")).slice().sort(), [...src.slice(a, b).matchAll(/\{ id: "([a-z0-9]+)"/g)].map((m) => m[1]).sort()); }
   eq("꼴이 틀린 판은 모두 거절", got, inv.map(() => "invalid"));
   for (const k of ["id", "at", "game", "kind", "atlas", "lv", "n", "ok", "first", "quit", "retry", "team", "daily", "ms", "g", "u"]) { const p = play({}); delete p[k]; eq(`빠진 값(${k})`, E(await rpc("mmk_play", { token: T, play: p })), "invalid"); }
   eq("판이 객체가 아님", [E(await rpc("mmk_play", { token: T, play: [] })), E(await rpc("mmk_play", { token: T, play: null })), E(await rpc("mmk_play", { token: T, play: "x" }))], ["invalid", "invalid", "invalid"]);
   eq("거절된 판은 세지 않음", await one(`select n from mmk.days where code = '${c}' and num = 1 and day = '2026-12-23'`), 2);
-  eq("끝난 때: 이틀 넘게 옛날·미래는 받은 날로, 어제는 어제로", [(await send({ game: "g1", at: NOW - 3 * 864e5 })).ok.day, (await send({ game: "g2", at: NOW + 120000 })).ok.day, (await send({ game: "g3", at: 1e30 })).ok.day, (await send({ game: "g4", at: NOW - 864e5 })).ok.day, (await send({ game: "g5", at: NOW + 30000 })).ok.day], ["2026-12-23", "2026-12-23", "2026-12-23", "2026-12-22", "2026-12-23"]);
-  await send({ game: "g6", g: ["11", "zz", "26"], u: ["11110", "99999"] }); await send({ game: "g7", atlas: "world", g: ["as", "xx"], u: ["KOR", "ZZZ"] }); await send({ game: "g8", atlas: "dong11", g: ["11"], u: ["11110"] });
+  eq("끝난 때: 이틀 넘게 옛날·미래는 받은 날로, 어제는 어제로", [(await send({ game: "latlon", at: NOW - 3 * 864e5 })).ok.day, (await send({ game: "memory", at: NOW + 120000 })).ok.day, (await send({ game: "nbr", at: 1e30 })).ok.day, (await send({ game: "fill", at: NOW - 864e5 })).ok.day, (await send({ game: "shape", at: NOW + 30000 })).ok.day], ["2026-12-23", "2026-12-23", "2026-12-23", "2026-12-22", "2026-12-23"]);
+  await send({ game: "where", g: ["11", "zz", "26"], u: ["11110", "99999"] }); await send({ game: "cho", atlas: "world", g: ["as", "xx"], u: ["KOR", "ZZZ"] }); await send({ game: "flagpick", atlas: "dong11", g: ["11"], u: ["11110"] });
   eq("맞힌 곳은 진짜 있는 코드만, 우리나라·세계 지도만 모음", await one(`select jsonb_build_array(kg, ku, wg, wu) from mmk.students where code = '${c}' and num = 1`), [["11", "26"], ["11110"], ["as"], ["KOR"]]);
   await cfg("plays_per_day", 3); const T2 = (await login(c, 2, A.pins[2])).ok.token;
   eq("하루에 올릴 수 있는 판 수", [E(await send({}, T2)), E(await send({}, T2)), E(await send({}, T2)), (await send({}, T2)).err.code], ["ok", "ok", "ok", "limit"]);
   await cfg("plays_per_day", 300);
   await cfg("teacher_plays_per_day", 2); await exec("delete from mmk.rate where k like 'tp:%';");
-  eq("한 선생님 학급 전체의 하루 판 수", [E(await send({ game: "t1" }, T2)), E(await send({ game: "t2" }, T2)), E(await send({ game: "t3" }, T2))], ["ok", "ok", "limit"]);
+  eq("한 선생님 학급 전체의 하루 판 수", [E(await send({ game: "flag" }, T2)), E(await send({ game: "capital" }, T2)), E(await send({ game: "rush" }, T2))], ["ok", "ok", "limit"]);
   await cfg("teacher_plays_per_day", 30000); await exec("delete from mmk.rate where k like 'tp:%';");
   // 판 경험치: 화면(js/progress.js 의 xpOf)과 서버(mmk.play_xp)가 끝자리까지 같은지 4,000판
   const src = fs.readFileSync(path.join(__dirname, "../../js/progress.js"), "utf8"), m = src.match(/function xpOf\(i, ctx\) \{[\s\S]*?\n  \}\n/);
@@ -201,31 +203,32 @@ const play = (o) => Object.assign({ id: "server-test-" + String(++seq).padStart(
   eq("256KB 넘는 묶음", (await push(T, { big: "가".repeat(100000) }, 1)).err, { code: "limit", msg: "기록이 너무 커서 올리지 못했어요." });
   eq("거절된 묶음은 저장되지 않음", [(await pull(T)).bundle.secret, (await pull(T)).rev], [1, 1]);
   await cfg("class_bundle_kb", 1); await push(T2, { x: "a".repeat(600) }, 0);
-  eq("학급 전체 묶음 크기 상한", [E(await push(T, { x: "a".repeat(600) }, 1)), (await push(T, { x: "a".repeat(200) }, 1)).ok], ["limit", { rev: 2 }]);
+  eq("학급 전체 묶음 크기 상한", [E(await push(T, { x: "a".repeat(600) }, 1)), (await push(T, { prog: { xp: 5 }, x: "a".repeat(200) }, 1)).ok], ["limit", { rev: 2 }]);
   await cfg("class_bundle_kb", 3072); await push(T, { prog: { xp: 5 }, secret: 1 }, 2);
   // 둘이 같은 base 로 동시에 올리면 하나만 됨: psql 두 개로 진짜 동시에(앞 것이 트랜잭션을 1초 쥐고 있는 동안 뒤 것이 들어옴)
   if (process.env.MMK_DB) {
     const { spawn } = require("child_process"), db = process.env.MMK_DB;
     const psql = (q) => new Promise((res) => { const cmd = `psql -X -q -At -d ${db}`, ps = process.getuid && process.getuid() === 0 ? spawn("su", ["postgres", "-c", cmd], { cwd: "/tmp" }) : spawn("sh", ["-c", cmd]); let out = ""; ps.stdout.on("data", (d) => (out += d)); ps.stderr.on("data", (d) => (out += d)); ps.on("close", () => res(out.trim())); ps.stdin.end(q); });
     const r0 = (await pull(T)).rev, now = `select set_config('mmk.test_now', '${NOW}', false) is null;`;
-    const [ra, rb] = await Promise.all([psql(`${now} begin; select mmk.push('${T}', '{"from":"a"}', ${r0}); select pg_sleep(1); commit;`),
-      new Promise((r) => setTimeout(r, 300)).then(() => psql(`${now} select mmk.push('${T}', '{"from":"b"}', ${r0});`))]);
+    const [ra, rb] = await Promise.all([psql(`${now} begin; select mmk.push('${T}', '{"from":"a","prog":{"xp":5}}', ${r0}); select pg_sleep(1); commit;`),
+      new Promise((r) => setTimeout(r, 300)).then(() => psql(`${now} select mmk.push('${T}', '{"from":"b","prog":{"xp":5}}', ${r0});`))]);
     const ja = JSON.parse(ra.split("\n").filter((l) => l.startsWith("{"))[0] || "null"), jb = JSON.parse(rb.split("\n").filter((l) => l.startsWith("{"))[0] || "null");
-    eq("같은 base 로 동시에 올리면 하나만 되고 뒤의 것은 stale(앞 것을 실어 줌)", [ja, jb, await pull(T)], [{ ok: { rev: r0 + 1 } }, { err: { code: "stale", bundle: { from: "a" }, rev: r0 + 1 } }, { bundle: { from: "a" }, rev: r0 + 1 }]);
+    eq("같은 base 로 동시에 올리면 하나만 되고 뒤의 것은 stale(앞 것을 실어 줌)", [ja, jb, await pull(T)], [{ ok: { rev: r0 + 1 } }, { err: { code: "stale", bundle: { from: "a", prog: { xp: 5 } }, rev: r0 + 1 } }, { bundle: { from: "a", prog: { xp: 5 } }, rev: r0 + 1 }]);
     await push(T, { prog: { xp: 5 }, secret: 1 }, r0 + 1);
   } else ok("동시에 올리기 시험은 MMK_DB 가 있어야 해요(server/test/run.sh 가 넣어 줌)", false);
   // 경험치가 줄어드는 올리기(server/CONTRACT.md): 판 번호가 맞아도 들어온 묶음의 경험치(prog.xp)가 저장된 것보다 작으면 stale 과 똑같이(아무것도 안 바꾸고 지금 서버 것을 실어 줌).
-  //   두 쪽 모두 0 이상 정수로 읽힐 때만 견주고, 읽을 수 없으면(빈 기록·이상한 꼴) 예전처럼 받아요
+  //   저장된 쪽을 0 이상 정수로 읽을 수 없으면(빈 기록) 받고, 읽을 수 있는데 들어온 쪽이 없거나 꼴이 틀리면 stale
   { const r = (await pull(T)).rev, XB = { prog: { xp: 900, plays: 3 }, dex: ["k"] };
     eq("경험치가 늘거나 같으면 받음", [(await push(T, XB, r)).ok, (await push(T, XB, r + 1)).ok], [{ rev: r + 1 }, { rev: r + 2 }]);
     const stX = { code: "stale", bundle: XB, rev: r + 2 };
     eq("판 번호가 맞아도 경험치가 줄면 stale(지금 서버 것을 실어 줌), 아무것도 안 바뀜",
       [(await push(T, { prog: { xp: 899, plays: 9 } }, r + 2)).err, (await push(T, { prog: { xp: 0 }, dex: ["k", "z"] }, r + 2)).err, await pull(T)], [stX, stX, { bundle: XB, rev: r + 2 }]);
     eq("합친 것(경험치가 큰 쪽)은 다시 올리면 받음", (await push(T, { prog: { xp: 900, plays: 9 }, dex: ["k", "z"] }, r + 2)).ok, { rev: r + 3 });
-    eq("경험치를 0 이상 정수로 읽을 수 없으면 견주지 않고 받음(들어온 쪽·저장된 쪽)",
-      [(await push(T, { prog: { xp: "1" } }, r + 3)).ok, (await push(T, { prog: { xp: 3 } }, r + 4)).ok, (await push(T, { dex: [] }, r + 5)).ok, (await push(T, { prog: { xp: 2 } }, r + 6)).ok,
-       (await push(T, { prog: { xp: -1 } }, r + 7)).ok, (await push(T, { prog: { xp: 1.5 } }, r + 8)).ok, (await push(T, { prog: [1] }, r + 9)).ok, (await push(T, { prog: { xp: 5 }, secret: 1 }, r + 10)).ok],
-      [{ rev: r + 4 }, { rev: r + 5 }, { rev: r + 6 }, { rev: r + 7 }, { rev: r + 8 }, { rev: r + 9 }, { rev: r + 10 }, { rev: r + 11 }]); }
+    const st3 = { code: "stale", bundle: { prog: { xp: 900, plays: 9 }, dex: ["k", "z"] }, rev: r + 3 };
+    eq("저장된 쪽에 경험치가 있으면, 들어온 쪽에 경험치가 없거나 꼴이 틀려도 stale(prog 가 빠진 묶음이 기록을 덮지 못하게)",
+      [(await push(T, { prog: { xp: "1" } }, r + 3)).err, (await push(T, { dex: [] }, r + 3)).err, (await push(T, { prog: [1] }, r + 3)).err, (await push(T, { prog: { xp: -1 } }, r + 3)).err, (await push(T, { prog: { xp: 1.5 } }, r + 3)).err, (await push(T, {}, r + 3)).err],
+      [st3, st3, st3, st3, st3, st3]);
+    eq("그 뒤 경험치가 큰 묶음은 받음(저장된 쪽이 빈 기록일 때 받는 것은 아래 기록 지우기 뒤에서 봐요)", [(await push(T, { prog: { xp: 950 } }, r + 3)).ok], [{ rev: r + 4 }]); }
   // 판 번호가 생기기 전부터 있던 줄(묶음 있음·판 번호 0): 01_schema.sql 의 올려 두기 문장을 다시 돌리면 1 이 되고, base 0·없음으로는 덮어쓰지 못함(stale 로 합치기)
   //   (화면 파일이 SQL 보다 먼저 올라가 옛 서버의 받기 답을 '빈 묶음·0'으로 읽은 기기가, SQL 이 올라온 뒤 base 0 으로 올려 기록을 통째로 바꾼 적이 있어요)
   { const up = (fs.readFileSync(path.join(__dirname, "../sql/01_schema.sql"), "utf8").match(/^update mmk\.students set bundle_rev = 1 where bundle_rev = 0 and bundle is not null;$/m) || [])[0];
@@ -240,7 +243,7 @@ const play = (o) => Object.assign({ id: "server-test-" + String(++seq).padStart(
     eq("옛 줄을 올려 둔 뒤에는 base 0·없음으로 덮어쓰지 못하고 stale(지금 서버 것을 실어 줌)", [(await push(T2, { prog: { xp: 50 } }, 0)).err, (await push(T2, { prog: { xp: 50 } }, null)).err, await pull(T2)], [st, st, { bundle: OLD, rev: 1 }]); }
   await cfg("push_per_h", 2); await exec("delete from mmk.rate where k like 'push:%';");
   const r2 = (await pull(T2)).rev;
-  eq("묶음 올리기 횟수", [E(await push(T2, {}, r2)), E(await push(T2, {}, r2 + 1)), E(await push(T2, {}, r2 + 2))], ["ok", "ok", "limit"]);
+  eq("묶음 올리기 횟수", [E(await push(T2, { prog: { xp: 999999 } }, r2)), E(await push(T2, { prog: { xp: 999999 } }, r2 + 1)), E(await push(T2, { prog: { xp: 999999 } }, r2 + 2))], ["ok", "ok", "limit"]);
   await cfg("push_per_h", 240);
   await cfg("pull_per_h", 2); await exec("delete from mmk.rate where k like 'pull:%';");
   eq("묶음 받기 횟수", [E(await rpc("mmk_pull", { token: T2 })), E(await rpc("mmk_pull", { token: T2 })), E(await rpc("mmk_pull", { token: T2 }))], ["ok", "ok", "limit"]);
@@ -249,11 +252,11 @@ const play = (o) => Object.assign({ id: "server-test-" + String(++seq).padStart(
   eq("학급 기록 보기 횟수", [E(await rpc("mmk_roster", { code: c }, t1)), E(await rpc("mmk_roster", { code: c }, t1))], ["ok", "limit"]);
   await cfg("teacher_read_per_h", 600); await exec("delete from mmk.rate where k like 'tr:%';");
   const ro = (await rpc("mmk_roster", { code: c }, t1)).ok;
-  eq("학급 기록에는 prog 만(다른 키는 안 줌)·마지막 날", [ro[0], ro[2]], [{ num: 1, prog: { xp: 5 }, last: "2026-12-23", locked: false }, { num: 3, prog: null, last: null, locked: false }]);
+  eq("학급 기록에는 prog 만(다른 키는 안 줌)·마지막 날", [ro[0], ro[2]], [{ num: 1, prog: { xp: 950 }, last: "2026-12-23", locked: false }, { num: 3, prog: null, last: null, locked: false }]);
 
   // ── 바. 순위표에 누가 보이는가(진짜 서버만의 규칙) ──
   // 같은 학교: A(확인된 선생님, 3명 참여) · V2(같은 선생님, 1명만 참여) · U(확인 전 선생님 t2, 3명 참여)
-  const three = async (K, n, o) => { for (let i = 1; i <= n; i++) { const t = (await login(K.cls.code, i, K.pins[i])).ok.token; await send(Object.assign({ game: "bd" }, o), t); } };
+  const three = async (K, n, o) => { for (let i = 1; i <= n; i++) { const t = (await login(K.cls.code, i, K.pins[i])).ok.token; await send(Object.assign({ game: "hot" }, o), t); } };
   await exec("delete from mmk.rate;"); await three(A, 3);
   const V2 = (await mk(t1, { name: "2", size: 4 })).ok, Uc = (await mk(t2, { name: "7", size: 3 })).ok; await three(V2, 1); await three(Uc, 3);
   const vA = async (q) => (await rpc("mmk_board", { token: T, q })).ok, tU = (await login(Uc.cls.code, 1, Uc.pins[1])).ok.token, tV2 = (await login(V2.cls.code, 1, V2.pins[1])).ok.token;
@@ -264,7 +267,7 @@ const play = (o) => Object.assign({ id: "server-test-" + String(++seq).padStart(
   eq("학생이 볼 때는 참여가 3명 못 되는 내 학급 줄도 가림(우리 반 합 − 내가 보탠 것 = 짝의 점수가 되지 않게)", [sV.label, sV.per, sV.xp, sV.joined, sV.rank, sV.low], ["5학년 2반", null, null, 1, null, true]);
   const tV = (await rpc("mmk_board", { token: null, q: { view: "school", code: V2.cls.code } }, t1)).ok.rows.find((r) => r.me);
   eq("선생님이 자기 학급으로 보면 내 학급 줄은 그대로(등수는 없음)", [tV.label, tV.per, tV.xp, tV.joined, tV.rank, tV.low], ["5학년 2반", 42.5, 170, 1, null, true]);
-  eq("확인 전 학급 쪽에서는 자기 학급 + 확인된 학급이 보임", (await rpc("mmk_board", { token: tU, q: { view: "school" } })).ok.rows.map((r) => [r.label, r.me]), [["5학년 1반", false], ["5학년 7반", true], ["5학년 2반", false], ["5학년 3반", false]]); // 3반은 같은 선생님(t2)의 다른 학급
+  eq("확인 전 학급 쪽에서는 같은 선생님의 학급만 보임(확인된 남의 학급도 안 보임)", (await rpc("mmk_board", { token: tU, q: { view: "school" } })).ok.rows.map((r) => [r.label, r.me]), [["5학년 7반", true], ["5학년 3반", false]]); // 3반은 같은 선생님(t2)의 다른 학급
   const all1 = await vA({ view: "schools" });
   eq("학교 순위에는 확인된 선생님의 학급 중 3명부터 함께한 학급만(5명 못 되면 순위 밖, 점수 가림)", [all1.total, all1.rows, all1.mine && [all1.mine.name, all1.mine.joined, all1.mine.classes, all1.mine.per, all1.mine.rank]], [0, [], [S.name, 3, 1, null, null]]);
   await exec(`update mmk.teachers set verified = true where uid = (select teacher from mmk.classes where code = '${Uc.cls.code}');`);
@@ -293,7 +296,7 @@ const play = (o) => Object.assign({ id: "server-test-" + String(++seq).padStart(
   eq("기록 지우기: 판·날짜별 모음·횟수·첫 도전·세션이 모두 사라지고 2번은 그대로", [await rowsOf(1), await rowsOf(2)], [[0, 0, 0, 0, 0], r2b]);
   eq("기록 지우기: 묶음·맞힌 곳·마지막 날도 비우고 세대 번호 +1", await one(`select jsonb_build_array(bundle, bundle_bytes, last_day, kg, ku, wg, wu, gen) from mmk.students where code = '${c}' and num = 1`), [null, 0, null, [], [], [], [], 1]);
   const a1n = await login(c, 1, cl.pin);
-  eq("기록 지우기: 옛 토큰은 끝, 옛 비밀번호도 끝, 새 비밀번호로 들어오면 세대 번호 1·판 번호는 이어서 +1", [E(await rpc("mmk_pull", { token: T1x })), E(await rpc("mmk_push", { token: T1x, bundle: { prog: { xp: 999 } }, base: revB })), E(await rpc("mmk_play", { token: T1x, play: play({ game: "old" }) })), cl.pin === A.pins[1] ? "bad" : E(await login(c, 1, A.pins[1])), /^\d{4}$/.test(cl.pin), a1n.ok && a1n.ok.gen, (await rpc("mmk_pull", { token: a1n.ok.token })).ok],
+  eq("기록 지우기: 옛 토큰은 끝, 옛 비밀번호도 끝, 새 비밀번호로 들어오면 세대 번호 1·판 번호는 이어서 +1", [E(await rpc("mmk_pull", { token: T1x })), E(await rpc("mmk_push", { token: T1x, bundle: { prog: { xp: 999 } }, base: revB })), E(await rpc("mmk_play", { token: T1x, play: play({ game: "route" }) })), cl.pin === A.pins[1] ? "bad" : E(await login(c, 1, A.pins[1])), /^\d{4}$/.test(cl.pin), a1n.ok && a1n.ok.gen, (await rpc("mmk_pull", { token: a1n.ok.token })).ok],
     ["auth", "auth", "auth", "bad", true, 1, { bundle: null, rev: revB + 1 }]);
   eq("기록 지우기 뒤: 옛 기기가 아는 판 번호로는 못 올림(stale)", [(await rpc("mmk_push", { token: a1n.ok.token, bundle: { prog: { xp: 999 } }, base: revB })).err, E(await rpc("mmk_push", { token: a1n.ok.token, bundle: {}, base: revB + 1 }))], [{ code: "stale", bundle: null, rev: revB + 1 }, "ok"]);
   const xpA = (await rpc("mmk_board", { token: null, q: { view: "class", code: c } }, t1)).ok;
@@ -324,7 +327,7 @@ const play = (o) => Object.assign({ id: "server-test-" + String(++seq).padStart(
   const tlogAll = await one("select count(*) from mmk.tlog");
 
   // ── 사. 선생님 탈퇴·학급 지우기·치우기 ──
-  const t3 = await teacher("park@school.test"), Z = (await mk(t3, { name: "9" })).ok, tz = (await login(Z.cls.code, 1, Z.pins[1])).ok.token; await send({ game: "zz" }, tz); await seqOf(Z.cls.code, 2, 2);
+  const t3 = await teacher("park@school.test"), Z = (await mk(t3, { name: "9" })).ok, tz = (await login(Z.cls.code, 1, Z.pins[1])).ok.token; await send({ game: "climate" }, tz); await seqOf(Z.cls.code, 2, 2);
   const cnt = (code) => one(`select jsonb_build_array((select count(*) from mmk.classes where code = '${code}'), (select count(*) from mmk.students where code = '${code}'), (select count(*) from mmk.sessions where code = '${code}'), (select count(*) from mmk.plays where code = '${code}'), (select count(*) from mmk.days where code = '${code}'), (select count(*) from mmk.login_fail where code = '${code}'))`);
   eq("탈퇴 전", await cnt(Z.cls.code), [1, 3, 1, 1, 1, 1]);
   eq("선생님 탈퇴: 학급·학생·세션·판·잠금 기록과 로그인 계정까지 지워짐", [(await rpc("mmk_teacher_delete", {}, t3)).ok, await cnt(Z.cls.code), await one("select count(*) from auth.users where email = 'park@school.test'"), await one("select count(*) from mmk.teachers"), (await rpc("mmk_teacher", {}, t3)).ok], [{ account: true }, [0, 0, 0, 0, 0, 0], 0, 2, { signedIn: false }]);

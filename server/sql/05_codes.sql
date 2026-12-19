@@ -1,5 +1,7 @@
 -- 자동으로 만든 파일(tools/server/codes.js). 직접 고치지 마세요.
 -- 우리나라 2026-07-01: 시도 16 · 시군구 230 / 세계 Natural Earth 5.2 (한국 시각판): 대륙 7 · 나라 242
+-- 한 거래로 묶어요(중간에 실패하면 코드표가 빈 채로 남지 않게)
+begin;
 delete from mmk.codes;
 insert into mmk.codes (atlas, t, c) values
 ('korea','g','11'),
@@ -497,3 +499,4 @@ insert into mmk.codes (atlas, t, c) values
 ('world','u','HUN'),
 ('world','u','IOA'),
 ('world','u','HKG');
+commit;

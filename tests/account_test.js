@@ -442,9 +442,9 @@ const OUT = process.argv[2] || require('fs').mkdtempSync(require('path').join(re
    const r7 = await A.evaluate(async (u) => {
      const B = ACCOUNT.backend, real = B.push, { bundle, rev } = await B.pull(u), cur = bundle.prog.xp;
      const t = async (b, base) => { try { return await B.push(u, b, base); } catch (e) { return { code: e.code, xp: e.bundle && e.bundle.prog && e.bundle.prog.xp, rev: e.rev }; } };
-     const direct = [await t({ ...bundle, prog: { ...bundle.prog, xp: cur - 1 } }, rev), await t(bundle, rev), await t({ ...bundle, prog: { ...bundle.prog, xp: '5' } }, rev + 1), await t(bundle, rev + 2)];
+     const direct = [await t({ ...bundle, prog: { ...bundle.prog, xp: cur - 1 } }, rev), await t(bundle, rev), await t({ ...bundle, prog: { ...bundle.prog, xp: '5' } }, rev + 1), await t(bundle, rev + 1)];
      // 맞는 base 로 경험치가 줄어든 사본(아직 못 찾은 틈으로 생겼다고 치고)을 올림 → stale → 합쳐(큰 쪽) 다시 올림
-     localStorage.setItem('mmk.u.' + u + '.prog', JSON.stringify({ ...bundle.prog, xp: 40, ach: { ...bundle.prog.ach, low7: 1 } })); localStorage.setItem('mmk.dirty.' + u, '1'); localStorage.setItem('mmk.base.' + u, String(rev + 3));
+     localStorage.setItem('mmk.u.' + u + '.prog', JSON.stringify({ ...bundle.prog, xp: 40, ach: { ...bundle.prog.ach, low7: 1 } })); localStorage.setItem('mmk.dirty.' + u, '1'); localStorage.setItem('mmk.base.' + u, String(rev + 2));
      const f = await ACCOUNT.flush(), after = JSON.parse(localStorage.getItem('mmk.mock.data.' + u));
      const flow = { f, srv: after.prog.xp, low7: !!after.prog.ach.low7, dirty: localStorage.getItem('mmk.dirty.' + u), dev: PROG.load().xp };
      // 올릴 때마다 서버 경험치가 더 커져 있으면(다른 기기가 계속 올리는 것처럼) 세 번 밀린 뒤 못 올린 표시를 남기고 멈춤
@@ -455,7 +455,8 @@ const OUT = process.argv[2] || require('fs').mkdtempSync(require('path').join(re
    }, X1);
    console.log('고침 ⑦ 경험치가 줄어드는 올리기:', JSON.stringify(r7));
    const d7 = r7.direct;
-   ok(d7[0].code === 'stale' && d7[0].xp === r7.cur && d7[0].rev === r7.rev && d7[1].rev === r7.rev + 1 && d7[2].rev === r7.rev + 2 && d7[3].rev === r7.rev + 3, '고침 ⑦: 서버 흉내는 판 번호가 맞아도 경험치가 줄면 stale(같거나 크면·읽을 수 없으면 받음)');
+   ok(d7[0].code === 'stale' && d7[0].xp === r7.cur && d7[0].rev === r7.rev && d7[1].rev === r7.rev + 1 && d7[2].code === 'stale' && d7[2].xp === r7.cur && d7[2].rev === r7.rev + 1 && d7[3].rev === r7.rev + 2, '고침 ⑦: 서버 흉내는 판 번호가 맞아도 경험치가 줄거나 없으면(꼴이 틀리면) stale, 같거나 크면 받음');
+   ok(await A.evaluate(() => [ACCOUNT.merge({ prog: 'x' }, { prog: { xp: 5 } }), ACCOUNT.merge({ prog: null }, { prog: { xp: 5 } }), ACCOUNT.merge({ prog: { xp: 7 } }, { prog: 'x' })].map((m) => m.prog && m.prog.xp).join() === '5,5,7'), '고침 ⑦: 이 기기 prog 가 망가졌으면 서버 prog 를 씀(서버가 경험치 없는 묶음을 받지 않아도 끝내 못 올리는 일이 없게)');
    ok(r7.flow.f === true && r7.flow.srv === r7.cur && r7.flow.low7 && !r7.flow.dirty && r7.flow.dev === r7.cur, '고침 ⑦: 경험치가 줄어든 사본을 맞는 base 로 올려도 서버는 줄지 않고 합쳐서 올라감');
    ok(r7.three.f3 === false && r7.three.calls === 3 && r7.three.dirty === '1' && r7.three.again === true && !r7.three.dirty2, '고침 ⑦: 세 번 밀리면 못 올린 표시를 남기고 멈춤(다음에 올라감)');
    await logout(A); await ctx.close(); }

@@ -17,6 +17,9 @@ if (bad.length) { console.error("계약서의 코드 꼴([A-Za-z0-9_-]{1,12})에
 const A = box.window.ATLAS;
 console.log(`-- 자동으로 만든 파일(tools/server/codes.js). 직접 고치지 마세요.
 -- 우리나라 ${A.korea.ver}: 시도 ${A.korea.groups.length} · 시군구 ${A.korea.units.length} / 세계 ${A.world.ver}: 대륙 ${A.world.groups.length} · 나라 ${A.world.units.length}
+-- 한 거래로 묶어요(중간에 실패하면 코드표가 빈 채로 남지 않게)
+begin;
 delete from mmk.codes;
 insert into mmk.codes (atlas, t, c) values`);
 console.log(rows.map((r) => "(" + r.map(q).join(",") + ")").join(",\n") + ";");
+console.log("commit;");

@@ -198,8 +198,10 @@
       ${bar(r.after, up || reduce() ? pct(r.after) : pct(r.before))}
       <p class="xp-parts">${r.parts.map(([t, v]) => (v == null ? esc(t) : `${esc(t)} +${v}`)).join(" · ")} · ${nextText(r.after)}</p>`;
     if (!up && !reduce()) requestAnimationFrame(() => requestAnimationFrame(() => { const i = box.querySelector(".xpbar i"); if (i) i.style.width = pct(r.after) + "%"; }));
-    if (tierUp) setTimeout(() => showTier(tierOf(r.after.lv)), 900);
-    r.ach.forEach((a, k) => setTimeout(() => toast(a), (tierUp ? 2600 : 600) + k * 1400));
+    // 늦게 뜨는 창·알림은 그동안 결과 화면을 떠났으면 띄우지 않아요(다시 하기를 바로 누르면 새 판 위에 창이 떠 누름을 막았어요)
+    const still = () => document.body.dataset.screen === "result" && box.isConnected && !box.hidden;
+    if (tierUp) setTimeout(() => { if (still()) showTier(tierOf(r.after.lv)); }, 900);
+    r.ach.forEach((a, k) => setTimeout(() => { if (still()) toast(a); }, (tierUp ? 2600 : 600) + k * 1400));
   }
   // 새 단계에 올랐을 때: 배지를 크게 보여 주는 창(닫기 단추·바깥·Esc 로 닫힘)
   function showTier(t) {
@@ -234,7 +236,7 @@
   }
   // 시험 운영 기간 안내(js/config.js 의 testUntil 까지만 보임)
   function testNote() {
-    const until = (window.MMK_CONFIG || {}).testUntil; if (!until || day() > until) return "";
+    const until = (window.MMK_CONFIG || {}).testUntil; if (typeof until !== "string" || !/^\d{4}-\d\d-\d\d$/.test(until) || day() > until) return "";
     const [y, m, d] = until.split("-").map(Number);
     return `<p class="me-note test">${icon("flask")}지금은 시험 운영 기간이에요(${y}년 ${m}월 ${d}일까지). 가장 높은 단계는 ‘지도 마스터’(레벨 ${MAX_LV})예요. 시험 기간이 끝나면 레벨이나 단계가 더 생길 수도 있어요.</p>`;
   }
