@@ -42,10 +42,14 @@ const PORT = process.env.MMK_PORT || 8140, SERVER = process.env.MMK_SERVER || ''
     const setMs = async (ms) => { NOW = ms; if (SV) await fetch(SV + '/_test/now', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ms }) }); };
     const setNow = (s) => setMs(at(s));
     B._now = () => NOW; await setNow('2026-11-25');
-    if (SV) { // 선생님 로그인(전자우편으로 받은 숫자). school.test 는 시험용 '확인된 도메인'
-      const mail = 'board-test@school.test'; await B.teacherSignIn(mail);
-      const code = (await (await fetch(SV + '/_test/otp?email=' + encodeURIComponent(mail))).json()).code;
-      eq('선생님 로그인', await B.teacherVerify(mail, code), { signedIn: true, verified: true });
+    if (SV) { // 선생님 로그인(구글 로그인 흉내): 구글이 돌려주는 code 를 받아 주소에 붙이고 teacherFinish 로 마무리. school.test 는 시험용 '확인된 도메인'
+      const b64u = (u8) => btoa(String.fromCharCode(...u8)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      const v = b64u(crypto.getRandomValues(new Uint8Array(48))), ch = b64u(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v))));
+      const code = (await (await fetch(SV + '/_test/code?email=board-test@school.test&challenge=' + ch)).json()).code;
+      sessionStorage.setItem('mmk.tpkce', JSON.stringify({ v, keep: false, at: Date.now() }));
+      history.replaceState(null, '', location.pathname + '?code=' + code + location.hash);
+      eq('선생님 로그인', await B.teacherFinish(), { signedIn: true, verified: true });
+      ok('주소에 code 가 남지 않음', !/code=/.test(location.search));
     } else await B.demoBoard(false);
     await SCHOOL.load();
     const pick = (q) => { const s = SCHOOL.search(q).rows[0]; return { id: s.id, name: s.name, sido: s.sido, sgg: s.sgg }; };

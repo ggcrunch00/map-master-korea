@@ -17,17 +17,17 @@
    │  ① 화면 파일(HTML·JS·지도)         ② 기록·로그인
    ▼                                     ▼
 정적 호스팅(Cloudflare Pages 권장)      Supabase (서울 리전)
-   dist/ 폴더를 올림                      ├─ Auth: 선생님 전자우편 6자리 숫자
+   dist/ 폴더를 올림                      ├─ Auth: 선생님 구글 로그인
                                           ├─ Data API: public.mmk_* 함수 20개
                                           └─ PostgreSQL: 비공개 스키마 mmk
                                                 ▲
-                                   ③ 선생님 로그인 메일: 직접 고른 SMTP 서비스
+                                   ③ 선생님 로그인: 구글(OAuth 클라이언트)
 ```
 
 | 준비물 | 왜 |
 |---|---|
 | Supabase 계정(2단계 인증 켜기) | 서버. 무료 요금제로 시작할 수 있어요(한계는 [8. 운영](#8-운영)) |
-| 메일 보내기(SMTP) 서비스 계정과 보내는 주소 | Supabase 기본 메일은 **프로젝트 팀원 주소로만, 한 시간에 2통**이라 실제로는 못 써요 |
+| 구글 계정(Google Cloud Console 에서 OAuth 클라이언트를 만들 수 있는) | 선생님 구글 로그인에 써요(4번) |
 | Cloudflare 계정(또는 Netlify) | 화면 파일을 올리고 보안 머리말을 붙여요. GitHub Pages 는 머리말을 못 붙여요 |
 | 이 저장소, Python 3, Node | 배포본 만들기·점검 |
 
@@ -91,30 +91,39 @@ Supabase 의 PostgreSQL 에는 ICU 가 들어 있다고 알고 있지만 **직�
 
 ## 4. 로그인(Auth) 설정
 
-선생님만 Supabase Auth 로 로그인해요(전자우편으로 받은 6자리 숫자). 학생은 Auth 를 쓰지 않아요.
+선생님만 Supabase Auth 로 **구글 계정**으로 로그인해요(12-19에 전자우편 6자리 숫자에서 바꿈). 학생은 Auth 를 쓰지 않아요.
+메일을 보내지 않으니 SMTP·메일 템플릿은 필요 없어요. Email 로그인은 켜 둬도 되고 꺼도 돼요(화면이 쓰지 않아요). **Google 만 켜도 돼요.**
+
+**가. 구글 쪽(Google Cloud Console)**
+
+1. 새 프로젝트를 만들어요(이미 쓰는 프로젝트가 있으면 그것).
+2. Google Auth Platform(또는 APIs & Services) > **OAuth 동의 화면**: User Type **External**, 앱 이름(예: 지도 마스터 코리아), 사용자 지원 이메일, 개발자 연락처 이메일을 넣어요. 범위는 기본(email·profile·openid)이면 돼요.
+3. 사용자 인증 정보 > **OAuth 클라이언트 ID 만들기** > 유형 **웹 애플리케이션**.
+4. **승인된 리디렉션 URI** 에 `https://<프로젝트 주소>.supabase.co/auth/v1/callback` 을 넣어요(Supabase 의 Google 설정 칸에 그대로 적혀 있어요).
+5. 만들어지는 **Client ID** 와 **Client Secret** 을 복사해 둬요(Secret 은 저장소·채팅에 올리지 않아요).
+6. 동의 화면을 '테스트' 상태로 두면 등록한 테스트 사용자만 들어와요. 선생님들이 쓰기 전에 **'프로덕션으로 게시'** 해요(email·profile 범위만 쓰면 따로 심사가 없어요).
+
+**나. Supabase 쪽**
 
 | 어디 | 무엇을 | 왜 |
 |---|---|---|
-| Authentication > Sign In / Providers > Email | Email 켜기, **Confirm email 켜기**, Email OTP 길이 6, **Email OTP Expiration 600초** | 전자우편을 확인한 사람만 선생님으로 쳐요(`email_confirmed_at`). 기본 1시간은 길어요 |
+| Authentication > Sign In / Providers > **Google** | 켜기, Client ID·Client Secret 붙여 넣기, **Skip nonce checks 는 끄기**(기본) | 선생님 로그인 길 |
+| Authentication > **URL Configuration** | **Site URL** 을 올린 주소로, **Redirect URLs** 에 올린 화면 주소를 **그대로**(주소+경로, 예 `https://example.pages.dev/`)넣기. 시험 화면을 쓰면 그 주소도 | 화면은 `주소+경로` 로 돌아오라고 요청해요. 목록에 없으면 Supabase 가 Site URL 로 보내 로그인이 끝나지 않아요 |
+| Authentication > Sign In / Providers | **Allow new users to sign up** 은 켜 두기 | 구글 로그인은 처음 들어올 때 사용자를 만들어요. 가입을 닫으면 새 선생님이 못 들어와요 |
 | 같은 곳 | **Allow anonymous sign-ins 끄기**(기본 꺼짐) | 익명 사용자는 어차피 선생님 함수가 거절하지만, 쓸 일이 없어요 |
-| Authentication > Emails(템플릿) | **Magic Link** 와 **Confirm signup** 두 템플릿 모두 링크(`{{ .ConfirmationURL }}`)를 빼고 `{{ .Token }}` 을 넣기 | 화면은 숫자만 받아요. 메일 보안 검사기가 링크를 먼저 눌러 써 버리는 일도 피해요 |
-| Authentication > Emails > SMTP Settings | 직접 고른 SMTP 서비스 넣기(보내는 주소·이름 포함) | 기본 메일은 팀원 주소로만·시간당 2통. 무료 요금제에서 2026-06-03 뒤에 만든 프로젝트는 기본 메일을 쓰는 동안 템플릿도 못 고쳐요 |
-| Authentication > Rate Limits | 메일 보내기 한도(직접 SMTP 를 켜면 시간당 30통부터)를 쓰임새에 맞게 | 연수 때 선생님 수십 명이 한꺼번에 가입하면 모자랄 수 있어요 |
-| Authentication > URL Configuration | Site URL 을 올린 주소로 | 숫자 로그인에는 쓰이지 않지만 기본값(localhost)을 남겨 두지 않아요 |
+| Authentication > Rate Limits | 쓰임새에 맞게(구글 로그인은 메일 한도와 무관) | |
 | Attack Protection(CAPTCHA) | **켜지 않기** | 화면이 아직 CAPTCHA 토큰을 보내지 않아서, 켜면 선생님 로그인이 막혀요 |
 
-템플릿 예(두 템플릿에 같은 내용):
-
-```html
-<h2>지도 마스터 코리아 · 선생님 로그인</h2>
-<p>아래 숫자를 화면에 넣어 주세요. 10분 동안만 쓸 수 있어요.</p>
-<p style="font-size:28px;letter-spacing:4px"><b>{{ .Token }}</b></p>
-<p>요청한 적이 없다면 이 편지는 지워 주세요.</p>
-```
+- 구글이 확인한 주소(`email_verified`)만 `email_confirmed_at` 이 채워져요. 서버 함수는 그 값이 있는 사용자만 선생님으로 쳐요(server/sql/02_functions.sql). 서버 SQL 은 바꿀 것이 없어요.
+- 구글이 이름·프로필 사진을 `auth.users` 의 `raw_user_meta_data` 에 넣어 줘요. 우리는 **전자우편 주소만** 써요(PRIVACY.md).
+- 화면은 PKCE 방식이에요: 구글로 갈 때 `code_challenge` 만 보내고, 돌아올 때 주소의 1회용 `?code=` 를 `code_verifier` 와 함께 POST 본문으로 보내 세션을 받아요. 토큰은 주소에 실리지 않고, `?code=` 는 읽자마자 주소창에서 지워요.
+- 학교 구글 계정(Workspace)은 학교 관리자가 '외부 앱 접근'을 막아 둘 수 있어요. 그러면 화면이 안내하는 대로 개인 구글 계정으로 들어와요(그 학급은 '확인 전'이라 학교 순위에는 들어가지 않아요. 5번 참고).
+- 구글 로그인 창으로 이동하는 것은 페이지 이동이라 보안 머리말(CSP)의 `connect-src` 와 무관하고, `form-action 'none'` 도 폼 제출만 막아서 그대로 둬도 돼요.
+- 올린 화면의 **미리보기 창(iframe) 안에서는 구글 로그인이 열리지 않아요**(구글이 틀 안 로그인을 막아요). 올린 주소를 새 탭으로 열어 확인해요.
 
 **시험 운영 동안은 가입을 닫아 두는 방법도 있어요.** Authentication > Sign In / Providers 의 "Allow new users to sign up"을 끄고,
 쓸 선생님만 Authentication > Users 에서 손으로 넣어요(Auto Confirm 켜고). 그러면 모르는 사람이 선생님 계정을 만들 수 없어요.
-※ 이렇게 넣은 사용자가 숫자 로그인으로 잘 들어오는지는 실제 서버에서 확인해야 해요.
+※ **구글 로그인과 함께 쓸 때 주의**: 가입을 닫으면 처음 들어오는 선생님은 구글로도 못 들어와요. 미리 손으로 넣은 사용자(같은 전자우편)만 들어올 수 있어요. 잘 되는지는 실제 서버에서 확인해야 해요(LIVE_CHECK ⑥).
 
 ## 5. 확인된 선생님
 
@@ -212,7 +221,7 @@ H=(-H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H "Content-Type: applicati
 
 **라. 끝에서 끝까지**
 
-- [ ] 선생님: 전자우편 넣기 → 메일로 숫자 6자리 → 로그인. 틀린 숫자는 거절
+- [ ] 선생님: '구글로 로그인' → 구글 계정 고르기 → 돌아와 학급 관리가 열림(주소에 `code=` 가 남지 않음). 로그인 창에서 취소하면 안내
 - [ ] 학급 만들기(학교 찾기 포함) → 비밀번호 카드가 보임. **60명 학급**도 만들기·'비밀번호 새로'가 몇 초 안에 끝남(시간 제한 8초)
 - [ ] 다른 기기에서 학생 로그인 → 한 판 → 선생님 '학생 목록'에 보임 → 순위표에 숫자가 오름
 - [ ] 틀린 비밀번호 5번 → 잠김 안내 → 선생님이 '새 비밀번호' → 바로 풀림
@@ -278,7 +287,7 @@ pg_dump "<이음 문자열>" --schema=mmk --no-owner --no-privileges -f mmk_$(da
 
 - 화면에 들어간 공개용 키는 공개돼도 돼요. 그래도 바꾸고 싶으면 새 키로 배포본을 다시 만들어 올린 뒤 옛 키를 없애요.
 - 예전 방식의 `anon`·`service_role` 키는 없어질 예정이에요(2026년 말이라는 글과 2027년 초라는 글이 있어요 — 확인 필요). 새 프로젝트는 Publishable key 를 쓰면 영향이 없어요.
-- Supabase·Cloudflare·SMTP 계정에는 모두 2단계 인증을 켜요. 함께 관리하는 사람은 꼭 필요한 만큼만.
+- Supabase·Cloudflare·Google Cloud 계정에는 모두 2단계 인증을 켜요. 함께 관리하는 사람은 꼭 필요한 만큼만.
 
 **새 학년도.** 학급은 만든 지 550일이 지나면 저절로 통째로 지워져요(`keep_class_days`). 3월에는 새 학급을 만들고, 지난 학급은 선생님이 '지우기'로 바로 지우는 것을 권해요.
 처리방침에 "학년도가 끝나면 지운다"고 적었다면 그대로 해야 해요. 학년 말에 할 일은 [PRIVACY.md 8번](PRIVACY.md#8-보관-기간과-지우기)에 있어요.
@@ -330,7 +339,7 @@ pg_dump "<이음 문자열>" --schema=mmk --no-owner --no-privileges -f mmk_$(da
 | SQL 을 바꾼 뒤 PostgREST 가 함수 목록을 저절로 다시 읽는지, 학생 기기가 새 화면 파일을 바로 받는지 | 12-17 고침을 올리는 사이 올리기 실패가 길어질 수 있음 | 8번 올리는 차례 |
 | 시간 제한(로그인 없는 요청 3초·로그인한 요청 8초) 안에 60명 학급의 비밀번호 해시 만들기가 끝나는지 | 로컬에서는 1초 안쪽 | 라 |
 | 서버 기록 설정 기본값 | 비밀번호가 기록에 남지 않게 | 마 |
-| 대시보드에서 손으로 넣은 사용자의 숫자 로그인 | 가입을 닫아 두는 운영 | 4번 |
+| 구글 로그인(처음 들어오는 선생님의 사용자 만들기) | 가입을 닫아 두면 새 선생님이 못 들어와요(미리 넣은 사용자만) | 4번 |
 | Security Advisor 가 무엇을 알리는지 | 뜻한 것과 아닌 것을 가리기 | 사 |
 | 선생님 저절로 나가기 때 서버 쪽 로그아웃(`/auth/v1/logout?scope=local`)이 듣는지 | 안 들어도 이 기기의 로그인 정보는 지워져요. 서버의 접속 토큰은 길어도 1시간 뒤 끝남 | 라 |
 | 접속기록의 인터넷 주소가 진짜 방문자 주소인지 | 방문자 주소 머리말과 같은 문제 | 다·라 |
@@ -339,11 +348,11 @@ pg_dump "<이음 문자열>" --schema=mmk --no-owner --no-privileges -f mmk_$(da
 **12-19 시험 프로젝트 결과**(자세한 것은 [LIVE_CHECK.md 결과 표](LIVE_CHECK.md#결과-적는-표)):
 
 - **됨**: `ko-x-icu` 정렬 규칙, 서버 기록 설정 기본값·시간 제한(anon 3초·authenticated 8초), 공개용 키를 Bearer 에도 싣는 꼴(apikey 만도 됨), 방문자 주소 머리말(함수까지 오고, X-Forwarded-For 첫 칸으로 못 속임, 가짜 CF-Connecting-IP 는 403). SQL 01~05·학교 목록이 오류 없이 올라감.
-- **아직**: Security Advisor, 숫자 로그인, 60명 학급 시간, 접속기록 주소, 서버 쪽 로그아웃, 계정 지우기, 함수 목록 다시 읽기·화면 캐시, Table Editor 의 reports.
+- **아직**: Security Advisor, 구글 로그인, 60명 학급 시간, 접속기록 주소, 서버 쪽 로그아웃, 계정 지우기, 함수 목록 다시 읽기·화면 캐시, Table Editor 의 reports.
 
 ## 참고한 문서(2026-12-15 에 읽음)
 
-- Supabase 문서: API keys, Securing your API, Row Level Security, Database functions, Auth(Email OTP·Rate limits·SMTP·Email templates·Sessions), Cron, Platform(Regions·Backups·Pausing·Logs), Pricing — https://supabase.com/docs
+- Supabase 문서: API keys, Securing your API, Row Level Security, Database functions, Auth(Login with Google·Redirect URLs·PKCE·Rate limits·Sessions), Cron, Platform(Regions·Backups·Pausing·Logs), Pricing — https://supabase.com/docs
 - PostgREST 문서(함수 부르기·요청 머리말·오류) — https://docs.postgrest.org
 - PostgreSQL 문서(pgcrypto·CREATE FUNCTION·Row Security·runtime-config-logging) — https://www.postgresql.org/docs/
 - Cloudflare Pages: Headers(`_headers`) — https://developers.cloudflare.com/pages/configuration/headers/

@@ -29,10 +29,11 @@ let NOW = Date.parse("2026-12-16T03:00:00Z"); // 수요일 낮 12시(한국)
 const clock = async (ms) => { NOW = ms; await post("/_test/now", { ms }); };
 const tick = (s) => clock(NOW + s * 1000);
 const cfg = (k, v) => exec(`update mmk.cfg set v = ${+v} where k = '${k}';`);
-async function teacher(email) {
-  await post("/auth/v1/otp", { email });
-  const code = (await (await fetch(U + "/_test/otp?email=" + encodeURIComponent(email))).json()).code;
-  const s = (await post("/auth/v1/verify", { email, token: code, type: "email" })).j;
+async function teacher(email) { // 구글 로그인 흉내(PKCE): code 를 받아 verifier 와 함께 세션으로 바꿈
+  const v = require("crypto").randomBytes(48).toString("base64url"), ch = require("crypto").createHash("sha256").update(v).digest("base64url");
+  const r = await fetch(U + "/auth/v1/authorize?provider=google&code_challenge_method=s256&code_challenge=" + ch + "&_email=" + encodeURIComponent(email) + "&redirect_to=" + encodeURIComponent("http://localhost:8140/"), { redirect: "manual" });
+  const code = new URL(r.headers.get("location")).searchParams.get("code");
+  const s = (await post("/auth/v1/token?grant_type=pkce", { auth_code: code, code_verifier: v })).j;
   return { bearer: s.access_token };
 }
 let seq = 0;

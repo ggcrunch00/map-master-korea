@@ -229,12 +229,12 @@ Period = { kind: "week", from: "2026-12-14", to: "2026-12-20", left: 6, back: 0 
 
 ## 선생님
 
-실제 서버는 선생님이 전자우편으로 받은 6자리 숫자로 로그인해요. 시험용은 로그인이 없어요(이 기기에서 만든 학급이 곧 내 학급).
+실제 서버는 선생님이 구글 계정으로 로그인해요(PKCE: 구글로 이동했다가 `?code=` 를 달고 돌아오면 마무리). 시험용은 로그인이 없어요(이 기기에서 만든 학급이 곧 내 학급).
 
 ```
 teacher()                     → { signedIn, email?, verified?, mock? }
-teacherSignIn(email)          → { sent: true }                 // 전자우편으로 6자리 숫자 보냄
-teacherVerify(email, otp, keep?) → { signedIn: true, verified }   // keep: 이 기기에서 로그인 유지(안 고르면 창을 닫을 때 풀림). caps.teacherKeep 이 false 면 무시
+teacherSignIn(keep?)          → { redirect: true }             // 구글 로그인 주소로 이 탭을 이동시킴(돌아오면 페이지가 새로 열림). keep: 이 기기에서 로그인 유지(안 고르면 창을 닫을 때 풀림). caps.teacherKeep 이 false 면 무시. 실제 서버만
+teacherFinish()               → null | { signedIn: true, verified }   // 돌아온 페이지에서 한 번: 주소에 code·error 가 없으면 null, 있으면 주소에서 지우고 세션으로 바꿈(실패하면 오류). 실제 서버만
 teacherSignOut()              → void
 teacherTouch()                → void                           // 선생님 화면(학급 관리)을 쓰고 있다고 알림. 저절로 나가기 시계를 되돌림. 실제 서버만(동기 함수)
 teacherDelete()               → void                           // 탈퇴: 내 학급·학생 기록과 로그인 계정(전자우편)까지 서버에서 지움. 실제 서버만

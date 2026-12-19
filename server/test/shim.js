@@ -6,7 +6,7 @@
 //   · 요청마다 트랜잭션을 열고 역할을 anon / authenticated 로 바꾼 뒤(request.jwt.claims·request.headers 도 넣고) public.mmk_* 함수를 불러요.
 //   · 본문(JSON)의 키 = 함수 인자 이름. 형 변환은 json_to_record 로(PostgREST 와 같은 방식).
 //   · 권한이 없으면 401/403, 없는 함수면 404, 값이 틀리면 400.
-// 시험용 길(/_test/…): 시계 옮기기, 보낸 6자리 숫자 보기, SQL 돌리기. 127.0.0.1 에서만 들어요.
+// 시험용 길(/_test/…): 시계 옮기기, 다음 구글 로그인의 계정 정하기, SQL 돌리기. 127.0.0.1 에서만 들어요.
 "use strict";
 const http = require("http"), { spawn } = require("child_process"), crypto = require("crypto");
 const arg = (k, d) => { const i = process.argv.indexOf("--" + k); return i > 0 ? process.argv[i + 1] : d; };
@@ -40,7 +40,8 @@ const psql = Psql();
 const pgErr = (out) => { const m = out.match(/(?:ERROR|FATAL):\s+(\w{5}):\s+(.*)/); return m ? { code: m[1], message: m[2] } : null; };
 
 let CLOCK = null; // 시험용 시계(ms). null 이면 진짜 시각
-const OTP = new Map(), ACCESS = new Map(), REFRESH = new Map();
+const CODES = new Map(); let NEXT_EMAIL = null; // 구글 로그인 흉내: 1회용 code → { challenge, email }
+const ACCESS = new Map(), REFRESH = new Map();
 const rnd = (n) => crypto.randomBytes(n).toString("hex");
 const uidOf = (email) => { const h = crypto.createHash("md5").update("mmk-test:" + email).digest("hex"); return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`; };
 function session(uid, email) {
@@ -79,6 +80,7 @@ const srv = http.createServer(async (req, res) => {
     let raw = ""; for await (const c of req) { raw += c; if (raw.length > 2e6) return send(413, { message: "본문이 너무 커요" }); }
     let body = {}; if (raw) { try { body = JSON.parse(raw); } catch { return send(400, { code: "PGRST102", message: "Empty or invalid json" }); } }
     if (u.pathname.startsWith("/_test/")) return await testApi(u, body, send);
+    if (req.method === "GET" && u.pathname === "/auth/v1/authorize") return authorize(u, res); // 브라우저가 이동해 오는 길이라 apikey 머리말이 없어요
     if (req.headers.apikey !== KEY) return send(401, { message: "Invalid API key", hint: "apikey 머리말이 없거나 틀려요" });
     const bearer = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
     if (u.pathname.startsWith("/auth/v1/")) return await auth(u, body, bearer, send);
@@ -106,20 +108,24 @@ const srv = http.createServer(async (req, res) => {
   } catch (e) { console.error(e); send(500, { message: String(e && e.message || e) }); }
 });
 
+// 구글 로그인 흉내: 구글 화면 없이 바로 redirect_to 로 ?code= 를 붙여 돌려보내요. 계정은 _email 이나 /_test/email 로 정한 것, 없으면 teacher@school.test
+function authorize(u, res) {
+  const to = u.searchParams.get("redirect_to"), ch = u.searchParams.get("code_challenge");
+  if (u.searchParams.get("provider") !== "google" || !to || !ch || u.searchParams.get("code_challenge_method") !== "s256") { res.writeHead(400, { "Content-Type": "application/json", ...CORS }); return res.end(JSON.stringify({ code: 400, msg: "bad authorize request" })); }
+  const email = String(u.searchParams.get("_email") || NEXT_EMAIL || "teacher@school.test").toLowerCase(); NEXT_EMAIL = null;
+  const code = rnd(16); CODES.set(code, { challenge: ch, email, at: Date.now() });
+  const back = new URL(to); back.searchParams.set("code", code);
+  res.writeHead(302, { Location: back.toString(), "Cache-Control": "no-store" }); res.end();
+}
+
 async function auth(u, body, bearer, send) {
-  const email = String(body.email || "").trim().toLowerCase(), p = u.pathname.slice("/auth/v1/".length);
-  if (p === "otp") {
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return send(400, { code: 400, error_code: "validation_failed", msg: "Unable to validate email address: invalid format" });
-    const old = OTP.get(email);
-    if (old && Date.now() - old.at < 60000) return send(429, { code: 429, error_code: "over_email_send_rate_limit", msg: "For security purposes, you can only request this after 60 seconds." });
-    OTP.set(email, { code: String(crypto.randomInt(0, 1000000)).padStart(6, "0"), at: Date.now() });
-    return send(200, {});
-  }
-  if (p === "verify") {
-    const o = OTP.get(email);
-    if (!o || body.type !== "email" || String(body.token) !== o.code || Date.now() - o.at > 3600e3) return send(403, { code: 403, error_code: "otp_expired", msg: "Token has expired or is invalid" });
-    OTP.delete(email);
-    const uid = uidOf(email);
+  const p = u.pathname.slice("/auth/v1/".length);
+  if (p === "token" && u.searchParams.get("grant_type") === "pkce") {
+    const c = CODES.get(String(body.auth_code || "")); CODES.delete(String(body.auth_code || "")); // 한 번 쓰면 사라짐
+    const ver = String(body.code_verifier || "");
+    if (!c || Date.now() - c.at > 600e3) return send(400, { code: 400, error_code: "flow_state_not_found", msg: "invalid flow state, no valid flow state found" });
+    if (ver.length < 43 || crypto.createHash("sha256").update(ver).digest("base64url") !== c.challenge) return send(400, { code: 400, error_code: "bad_code_verifier", msg: "code challenge does not match previously saved code verifier" });
+    const email = c.email, uid = uidOf(email);
     const out = await psql(`insert into auth.users (id, email, email_confirmed_at) values ('${uid}', ${lit(email)}, now()) on conflict (id) do update set email_confirmed_at = coalesce(auth.users.email_confirmed_at, now());`);
     if (pgErr(out)) return send(500, { msg: out });
     return send(200, session(uid, email));
@@ -141,7 +147,11 @@ async function auth(u, body, bearer, send) {
 async function testApi(u, body, send) {
   const p = u.pathname.slice("/_test/".length);
   if (p === "now") { CLOCK = body.ms == null ? null : +body.ms; return send(200, { ms: CLOCK }); }
-  if (p === "otp") { const o = OTP.get(String(u.searchParams.get("email") || "").toLowerCase()); return send(o ? 200 : 404, o ? { code: o.code } : {}); }
+  if (p === "email") { NEXT_EMAIL = String(body.email || "").trim().toLowerCase() || null; return send(200, {}); } // 다음 구글 로그인의 계정
+  if (p === "code") { // 화면 이동 없이 code 만 받기(시험용): ?challenge=&email=
+    const code = rnd(16); CODES.set(code, { challenge: String(u.searchParams.get("challenge") || ""), email: String(u.searchParams.get("email") || "teacher@school.test").toLowerCase(), at: Date.now() });
+    return send(200, { code });
+  }
   if (p === "expire") { for (const s of ACCESS.values()) s.exp = 0; return send(200, {}); } // 선생님 토큰이 끝난 것처럼
   if (p === "unconfirmed") { // 전자우편을 확인하지 않은 사용자(이런 사용자는 선생님 함수를 쓸 수 없어야 함)
     const email = String(body.email || "").toLowerCase(), uid = uidOf(email);

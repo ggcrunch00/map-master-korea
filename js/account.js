@@ -376,8 +376,6 @@
 
     // ── 선생님 ── (시험용은 로그인이 없음: 이 기기에서 만든 학급이 곧 내 학급)
     async teacher() { return { signedIn: true, verified: true, mock: true }; },
-    async teacherSignIn() { return { sent: true }; },
-    async teacherVerify() { return { signedIn: true, verified: true }; },
     async teacherSignOut() {},
     async teacherDelete() {}, // 실제 서버에만 있음(선생님 탈퇴)
     _school(s) {

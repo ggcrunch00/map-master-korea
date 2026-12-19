@@ -173,32 +173,37 @@
   // 학급 관리 창을 만지는 동안에는 '쓰는 중'으로 침
   ["pointerdown", "keydown"].forEach((t) => $("#acctBox").addEventListener(t, () => { if (view === "teacher" && B().teacherTouch) B().teacherTouch(); }, { capture: true, passive: true }));
   const caps = () => B().caps || {};
-  // 실제 서버: 전자우편으로 받은 6자리 숫자로 로그인(시험용은 로그인 없음)
-  function paintSignIn(email) {
+  // 실제 서버: 구글 계정으로 로그인(시험용은 로그인 없음). err: 구글에서 돌아왔는데 마치지 못했을 때 보일 글
+  function paintSignIn(err) {
     const body = $("#acctBody"), idle = caps().teacherIdleMin || 0;
     body.innerHTML = `${tabs()}
       <form class="acct-form" id="tForm" autocomplete="off">
         <p class="acct-h">선생님 로그인</p>
-        ${tLeft && !email ? `<p class="acct-note t-idle" role="status">${icon("clock")}학급 관리를 ${tLeft}분 동안 쓰지 않아 로그인이 저절로 풀렸어요. 다시 로그인해 주세요.</p>` : ""}
-        ${email ? `<p class="hint"><b>${esc(email)}</b>(으)로 6자리 숫자를 보냈어요. 몇 분 안에 오지 않으면 스팸함을 살펴보세요.</p>
-          <label class="field"><span class="label">받은 6자리 숫자</span><input class="text-in code-in" id="tOtp" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code" required></label>
-          ${caps().teacherKeep === false ? "" : '<label class="check"><input type="checkbox" id="tKeep"><span>이 기기에서 로그인 유지<small>내 컴퓨터일 때만 켜세요. 끄면 이 창을 닫을 때 로그인이 풀려요</small></span></label>'}`
-          : `<label class="field"><span class="label">전자우편 주소</span><input class="text-in" id="tMail" type="email" maxlength="120" autocomplete="email" placeholder="학교·교육청 전자우편을 권해요" required></label>`}
-        <p class="feedback" id="tMsg" aria-live="polite"></p>
-        <div class="row"><button class="go">${email ? icon("sign-in") + "들어가기" : icon("envelope-simple") + "숫자 받기"}</button>${email ? '<button class="ghost" type="button" id="tBack">주소 다시 쓰기</button>' : ""}</div>
+        ${tLeft ? `<p class="acct-note t-idle" role="status">${icon("clock")}학급 관리를 ${tLeft}분 동안 쓰지 않아 로그인이 저절로 풀렸어요. 다시 로그인해 주세요.</p>` : ""}
+        ${caps().teacherKeep === false ? "" : '<label class="check"><input type="checkbox" id="tKeep"><span>이 기기에서 로그인 유지<small>내 컴퓨터일 때만 켜세요. 끄면 이 창을 닫을 때 로그인이 풀려요</small></span></label>'}
+        <p class="feedback${err ? " no" : ""}" id="tMsg" aria-live="polite">${err ? esc(err) : ""}</p>
+        <div class="row"><button class="go" id="tGoogle">${icon("sign-in")}구글로 로그인</button></div>
       </form>
-      <p class="acct-note">${icon("shield-check")}비밀번호 없이 전자우편으로 받은 숫자로 들어와요. 교육청·학교 전자우편으로 확인된 선생님의 학급만 ‘학교 순위’에 들어가요(다른 주소로도 학급은 만들고 쓸 수 있어요).${idle ? ` 학급 관리를 ${idle}분 동안 쓰지 않거나 이 창(탭)을 닫으면 로그인이 저절로 풀려요.` : ""}${privacyLink(" ")}</p>`;
+      <p class="acct-note">${icon("shield-check")}구글 계정으로 들어와요. 비밀번호는 우리가 받거나 저장하지 않아요. 교육청·학교 구글 계정으로 확인된 선생님의 학급만 ‘학교 순위’에 들어가요(다른 계정으로도 학급은 만들고 쓸 수 있어요). 학교 계정이 학교 관리자에게 막혀 있으면 개인 구글 계정으로 들어와요.${idle ? ` 학급 관리를 ${idle}분 동안 쓰지 않거나 이 창(탭)을 닫으면 로그인이 저절로 풀려요.` : ""}${privacyLink(" ")}</p>`;
     bindTabs();
-    if (email) $("#tBack").onclick = () => paintSignIn();
     $("#tForm").onsubmit = async (e) => {
       e.preventDefault();
-      const msg = $("#tMsg"), go = $("#tForm .go"); msg.className = "feedback"; msg.textContent = "잠깐만요…"; go.disabled = true;
-      try {
-        if (email) { await B().teacherVerify(email, $("#tOtp").value.trim(), !!($("#tKeep") && $("#tKeep").checked)); tLeft = 0; paintTeacher(); }
-        else { const m = $("#tMail").value.trim(); await B().teacherSignIn(m); paintSignIn(m); }
-      } catch (err) { msg.className = "feedback no"; msg.textContent = say(err); go.disabled = false; }
+      const msg = $("#tMsg"), go = $("#tGoogle"); msg.className = "feedback"; msg.textContent = "구글로 가는 중이에요…"; go.disabled = true;
+      try { await B().teacherSignIn(!!($("#tKeep") && $("#tKeep").checked)); }
+      catch (e2) { msg.className = "feedback no"; msg.textContent = say(e2); go.disabled = false; }
     };
-    setTimeout(() => { const t = $(email ? "#tOtp" : "#tMail"); if (t && !tabKey) t.focus(); }, 50);
+  }
+  // 구글 로그인을 마치고 돌아온 페이지(주소에 ?code= 나 ?error=): 마무리하고 선생님 창을 열어 줘요
+  async function finishTeacher() {
+    let b = null; try { b = B(); } catch {}
+    if (!b || !b.teacherFinish) return;
+    let err = null, r = null;
+    try { r = await b.teacherFinish(); } catch (e) { err = say(e, "구글 로그인을 마치지 못했어요. 다시 해 주세요."); }
+    if (!r && !err) return;
+    tLeft = 0; view = "teacher"; tabKey = false;
+    $("#acctTitle").textContent = "선생님 · 학급 관리";
+    if (err) paintSignIn(err); else paintTeacher();
+    if (!$("#acctBox").open) $("#acctBox").showModal();
   }
   // 쉼표로 나눈 학급 이름들(겹친 것은 한 번만, 한 번에 12개까지, 이름은 12자까지). cut: 넘쳐서 잘린 것이 있는지
   function namesInfo(s) {
@@ -541,5 +546,6 @@
     v.scrollIntoView({ block: "start", behavior: "smooth" });
   }
 
+  finishTeacher();
   window.ME = { openMe, openLogin, paintTeacher, note };
 })();

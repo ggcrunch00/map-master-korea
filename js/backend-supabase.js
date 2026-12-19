@@ -4,9 +4,11 @@
 //
 // 서버와 주고받는 길은 두 가지뿐이에요(Supabase 라이브러리 없이 fetch 로 직접).
 //   · POST {url}/rest/v1/rpc/mmk_…  : 서버 함수(server/sql/03_api.sql). 표를 직접 읽고 쓰는 길은 서버에서 막혀 있어요.
-//   · POST {url}/auth/v1/…          : 선생님 로그인(전자우편으로 받은 6자리 숫자)
+//   · {url}/auth/v1/…               : 선생님 로그인(구글 계정). 구글 로그인 창으로 갔다가 돌아오는 PKCE 방식이에요
+//       (teacherSignIn: 이 탭에서 구글로 이동 → teacherFinish: 돌아온 주소의 ?code= 를 POST 본문으로 보내 세션을 받음)
 // 지키는 것
 //   · 비밀번호·토큰은 주소(URL)에 싣지 않고 늘 POST 본문으로만 보내요(주소는 기록에 남을 수 있어서).
+//     구글에서 돌아올 때 주소에 붙는 1회용 ?code= 만 예외예요. 읽자마자 주소창에서 지우고, 이 탭에 둔 verifier 가 없으면 쓸모없는 값이에요.
 //   · 여기 들어가는 열쇠(anonKey)는 공개용 열쇠예요. 서버 관리 열쇠(service_role·secret)는 절대 넣지 않아요.
 //   · 학생 세션 토큰은 계정 정보(mmk.acct)에, 선생님 세션은 이 탭(sessionStorage)에만 둬요.
 //   · 선생님이 학급 관리를 한동안(js/config.js 의 teacherIdleMin 분, 기본 30) 쓰지 않으면 저절로 나가요.
@@ -58,7 +60,7 @@
     }
     const need = (uid) => { if (!me || me.uid !== uid || !me.token) throw fail("auth", MSG().auth); return me.token; };
 
-    // ── 선생님 세션(전자우편 로그인) ──
+    // ── 선생님 세션(구글 로그인) ──
     const ts = {
       get() { let s = null; try { s = parse(sessionStorage.getItem(TS)) || parse(localStorage.getItem(TS)); } catch {} return s && s.a && s.r ? s : null; },
       set(s) { try { sessionStorage.removeItem(TS); localStorage.removeItem(TS); (s.keep ? localStorage : sessionStorage).setItem(TS, JSON.stringify(s)); } catch {} },
@@ -88,13 +90,13 @@
       document.addEventListener("visibilitychange", () => { if (!document.hidden) idleOut(); });
     }
     const sessOf = (j, old) => ({ a: j.access_token, r: j.refresh_token, x: Date.now() + Math.max(60, +j.expires_in || 3600) * 1000, keep: !!(old && old.keep), since: (old && old.since) || Date.now() });
-    const authSay = (res, j) => {
-      const c = (j && (j.error_code || j.code)) || "";
-      if (res.status === 429 || /rate_limit/.test(c)) return fail("limit", "조금 전에 보냈어요. 1분쯤 뒤에 다시 해 봐 주세요.");
-      if (/otp_expired|invalid_credentials|otp_disabled/.test(c) || res.status === 401 || res.status === 403) return fail("bad", "숫자가 맞지 않거나 시간이 지났어요. 다시 받아 주세요.");
-      if (/validation_failed|email_address_invalid|email_address_not_authorized/.test(c) || res.status === 400 || res.status === 422) return fail("invalid", "전자우편 주소를 다시 살펴봐 주세요.");
+    const authSay = (res) => {
+      if (res.status === 429) return fail("limit", "조금 전에 시도했어요. 1분쯤 뒤에 다시 해 봐 주세요.");
+      if (res.status >= 400 && res.status < 500) return fail("bad", "구글 로그인을 마치지 못했어요. 다시 해 주세요.");
       return fail("net", MSG().net);
     };
+    // PKCE: 무작위 열쇠(verifier)를 이 탭에만 두고, 그것의 SHA-256(challenge)만 구글 로그인 쪽에 보내요
+    const TP = "mmk.tpkce", b64u = (u8) => btoa(String.fromCharCode(...u8)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
     let refreshing = null;
     async function refresh(s) {
       const res = await http("/auth/v1/token?grant_type=refresh_token", { refresh_token: s.r });
@@ -178,21 +180,32 @@
         try { const r = await rpcT("mmk_teacher", {}); if (!r || !r.signedIn) { ts.del(); return { signedIn: false }; } return r; }
         catch (e) { if (e && e.code === "auth") { ts.del(); return { signedIn: false }; } throw e; }
       },
-      async teacherSignIn(email) {
-        email = String(email || "").trim().toLowerCase();
-        if (email.length > 120 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw fail("invalid", "전자우편 주소를 다시 살펴봐 주세요.");
-        const res = await http("/auth/v1/otp", { email, create_user: true });
-        if (!res.ok) { let j = null; try { j = await res.json(); } catch {} throw authSay(res, j); }
-        return { sent: true };
+      // 구글로 로그인하러 가기. keep: 이 기기에서 로그인 유지(내 컴퓨터일 때만, 저절로 나가기를 꺼 둔 배포에서만). 안 고르면 이 탭을 닫을 때 로그인이 풀려요
+      async teacherSignIn(keep) {
+        let v, c;
+        try {
+          v = b64u(crypto.getRandomValues(new Uint8Array(48)));
+          c = b64u(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(v))));
+          sessionStorage.setItem(TP, JSON.stringify({ v, keep: !!keep, at: Date.now() }));
+        } catch { throw fail("net", "이 브라우저에서는 구글 로그인을 쓸 수 없어요. 다른 브라우저로 열어 주세요."); }
+        location.assign(BASE + "/auth/v1/authorize?provider=google&redirect_to=" + encodeURIComponent(location.origin + location.pathname) + "&code_challenge=" + c + "&code_challenge_method=s256");
+        return { redirect: true };
       },
-      // keep: 이 기기에서 로그인 유지(내 컴퓨터일 때만, 저절로 나가기를 꺼 둔 배포에서만). 안 고르면 이 탭을 닫을 때 로그인이 풀려요
-      async teacherVerify(email, otp, keep) {
-        email = String(email || "").trim().toLowerCase(); otp = String(otp || "").trim();
-        if (!/^\d{6,10}$/.test(otp)) throw fail("bad", "받은 숫자를 다시 살펴봐 주세요.");
-        const res = await http("/auth/v1/verify", { email, token: otp, type: "email" });
+      // 구글에서 돌아온 페이지에서 한 번 불러요. 주소에 code·error 가 없으면 null.
+      //   주소의 code·error 는 읽자마자(기다리기 전에) 지워서 기록·새로고침에 남지 않게 해요
+      async teacherFinish() {
+        let q; try { q = new URLSearchParams(location.search); } catch { return null; }
+        const code = q.get("code"), err = q.get("error") || q.get("error_code");
+        if (!code && !err) return null;
+        ["code", "error", "error_code", "error_description"].forEach((k) => q.delete(k));
+        try { const r = q.toString(); history.replaceState(history.state, "", location.pathname + (r ? "?" + r : "") + location.hash); } catch {}
+        let st = null; try { st = parse(sessionStorage.getItem(TP)); sessionStorage.removeItem(TP); } catch {}
+        if (err || !code) throw fail("bad", "구글 로그인을 마치지 못했어요. 다시 해 주세요.");
+        if (!st || !st.v || Date.now() - (st.at || 0) > 10 * 60000) throw fail("bad", "로그인 시간이 지났어요. ‘구글로 로그인’을 다시 눌러 주세요.");
+        const res = await http("/auth/v1/token?grant_type=pkce", { auth_code: String(code), code_verifier: st.v });
         let j = null; try { j = await res.json(); } catch {}
-        if (!res.ok || !j || !j.access_token) throw authSay(res, j);
-        ts.set(sessOf(j, { keep: !!keep && !IDLE })); seen.set();
+        if (!res.ok || !j || !j.access_token) throw authSay(res);
+        ts.set(sessOf(j, { keep: !!st.keep && !IDLE })); seen.set();
         const who = await this.teacher();
         if (!who.signedIn) throw fail("auth", MSG().auth);
         return { signedIn: true, verified: !!who.verified };
