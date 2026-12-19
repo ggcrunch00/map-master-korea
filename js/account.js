@@ -23,7 +23,8 @@
     "bgm", "bgmVol", "tsess", "tSchool", "boardDemo", "boardView", "lastCode", "seen"]);
   // mock.* 서버 흉내 자료, q.<계정> 아직 못 올린 판, dirty.<계정> 아직 못 올린 내 기록 표시, gen.<계정> 이 기기가 아는 기록 세대 번호,
   // base.<계정> 이 기기가 마지막으로 받은(올린) 서버 묶음의 판 번호(rev)
-  const isDevice = (k) => DEVICE.has(k) || k.startsWith("mock.") || k.startsWith("q.") || k.startsWith("dirty.") || k.startsWith("gen.") || k.startsWith("base.");
+  // lastg.<계정> 놀이·설정마다 지난 판의 맞힌 수와 놓친 이름(결과 화면의 '지난번보다', js/progress.js better). 서버로는 올리지 않아요
+  const isDevice = (k) => DEVICE.has(k) || k.startsWith("mock.") || k.startsWith("q.") || k.startsWith("dirty.") || k.startsWith("gen.") || k.startsWith("base.") || k.startsWith("lastg.");
   const ls = {
     get(k) { try { return localStorage.getItem(k); } catch { return null; } },
     set(k, v) { try { localStorage.setItem(k, v); return true; } catch { return false; } },

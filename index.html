@@ -5,9 +5,7 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="icon" href="assets/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="css/fonts.css">
 <link rel="stylesheet" href="css/app.css">
 <link rel="stylesheet" href="css/shell.css">
 <link rel="stylesheet" href="css/social.css">
@@ -42,7 +40,7 @@
 <!-- 글자·화면, 소리: 어느 화면에서나 오른쪽 위 -->
 <div class="util" id="util">
   <button class="icon-btn" id="reportBtn" aria-label="제보하기: 문제가 틀렸거나 게임이 이상하면 알려 주세요" title="제보하기" aria-haspopup="dialog"><svg class="ic" aria-hidden="true"><use href="#i-megaphone-simple"/></svg></button>
-  <button class="icon-btn text" id="viewBtn" aria-label="글자 크기·화면 설정" title="글자 크기·화면" aria-expanded="false" aria-controls="viewPop">가</button>
+  <button class="icon-btn text" id="viewBtn" aria-label="글자 크기·화면 설정" title="글자 크기·화면" aria-expanded="false" aria-controls="viewPop"><span class="vb-ga" aria-hidden="true">가</span><span class="vb-lb">글자</span></button>
   <button class="icon-btn" id="soundBtn" aria-label="소리 설정" title="소리" aria-expanded="false" aria-controls="soundPop"><svg class="ic" aria-hidden="true"><use id="soundIcon" href="#i-speaker-high"/></svg></button>
   <div class="view-pop" id="viewPop" role="dialog" aria-label="글자 크기·화면 설정" hidden>
     <div><p class="label" id="sizeL">글자 크기</p><div class="opts" id="sizeOpts" role="radiogroup" aria-labelledby="sizeL">

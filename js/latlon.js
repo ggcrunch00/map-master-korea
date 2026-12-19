@@ -35,7 +35,7 @@
   function drawGrid() {
     const old = gMain.querySelector(".grid"); if (old) old.remove();
     const g = el("g", { class: "grid" }); gMain.insertBefore(g, gTags);
-    const lab = (t, x, y, anchor) => { const e = el("text", { x, y, "text-anchor": anchor, class: "glab", "data-fs": 12, "data-ay": y, "data-off": 0 }); e.textContent = t; g.append(e); };
+    const lab = (t, x, y, anchor) => { const e = el("text", { x, y, "text-anchor": anchor, class: "glab", "data-fs": 13, "data-ay": y, "data-off": 0 }); e.textContent = t; g.append(e); };
     if (M.geo.proj === "tm") {
       g.append(el("path", { d: M.grat.d, class: "gline g30" })); // 우리나라는 1°마다라 선이 적어서 굵게
       M.grat.labels.forEach((l) => { const p = l.p.find((q) => q[0] > 5 && q[0] < M.w - 5 && q[1] > 5 && q[1] < M.h - 5); if (p) lab(l.t.replace("°N", "°N").replace("°E", "°E"), p[0], p[1], "start"); });

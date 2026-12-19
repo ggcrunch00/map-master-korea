@@ -179,6 +179,62 @@ const PORT = process.env.MMK_PORT || 8140, SERVER = process.env.MMK_SERVER || ''
     eq('학교 순위(지난주 보기): 그 앞 기간이 가려졌으면 성장 없음', await g5({ back: 1 }), [1, 155, 6, null, null]);
     eq('학교 순위(성장 지표): 앞 기간의 성장도 그 앞이 가려졌으면 없어 앞 순위 없음', await g5({ metric: 'grow' }), [1, 140, 6, -0.097, null]);
     eq('학교 순위(지난주·성장 지표): 성장이 없으면 등수 없음', await B.board({ view: 'schools', back: 1, metric: 'grow' }).then((r) => [r.total, r.rows.some((y) => y.name === S5.name), r.mine && [r.mine.rank, r.mine.grow, r.mine.per]]), [0, false, [null, null, 155]]);
+    // ── 순위표 화면(12-19): 우리 반 목표가 맨 먼저, 지난 기간보다 +○○, 학교 순위는 우리 반과 위·아래만 먼저 ──
+    //   학교 S1 에 학급 셋(R1·R2·R3)을 더해 우리 반이 맨 위(A)·가운데(R2)·맨 아래(F)에 오는 학생으로 번갈아 들어가 봐요
+    await setNow('2026-12-16');
+    const R1 = await mk({ school: S1, grade: '6', name: '1', size: 3 }), R2 = await mk({ school: S1, grade: '6', name: '2', size: 3 }), R3 = await mk({ school: S1, grade: '6', name: '3', size: 3 });
+    for (const [K, o] of [[R1, { n: 20, ok: 20, first: 20 }], [R2, {}], [R3, { n: 10, ok: 5, first: 5 }]]) for (let i = 1; i <= 3; i++) await send(K, i, [o]);
+    const S6 = pick('광주'), S7 = pick('세종'), X1 = await mk({ school: S6, grade: '5', name: '1', size: 5 }), X2 = await mk({ school: S7, grade: '5', name: '1', size: 5 });
+    for (const K of [X1, X2]) for (let i = 1; i <= 5; i++) await send(K, i, [{}]);
+    await setNow('2026-12-08'); const T = await mk({ school: null, grade: '4', name: '꿈', size: 3 }); // 지난주 안에 만든 학급(앞 기간이 있어야 견줄 수 있어요)
+    await setNow('2026-12-09'); for (let i = 1; i <= 3; i++) await send(T, i, [{ n: 10, ok: 5, first: 5 }]);
+    await setNow('2026-12-16'); for (let i = 1; i <= 3; i++) await send(T, i, [{}]);
+    const sl = (ms) => new Promise((r) => setTimeout(r, ms)), q1 = (q) => document.querySelector(q), qa = (q) => [...document.querySelectorAll(q)];
+    const who = async (K, num) => { await ACCOUNT.logout().catch(() => {}); if (K) await ACCOUNT.login(K.cls.code, num, K.pins[num]); BOARD.open(); await sl(450); };
+    const rowNames = () => qa('#bdMain .bd-row .bd-name b').map((x) => x.firstChild.textContent.trim());
+    const tab = async (v) => { q1(`#boardBody [data-v="${v}"]`).click(); await sl(450); };
+    const want = async (q, nameOf, pickRows) => { const r = await B.board(q); return pickRows(r.rows).map(nameOf); };
+    const win = (rows) => { if (rows.length <= 3) return rows; const i = rows.findIndex((x) => x.me); return i < 0 ? rows.slice(0, 3) : rows.slice(Math.max(0, i - 1), Math.min(rows.length, i + 2)); };
+    // 1. 열면 우리 반 목표가 맨 먼저(탭도, 첫 카드도)
+    await who(A, 1);
+    ok('학생이 열면 우리 반 탭이 골라져 있음', q1('#boardBody [data-v="class"]').getAttribute('aria-selected') === 'true');
+    ok('우리 반 목표 카드가 기간 줄 바로 다음 첫 카드', q1('#bdMain').children[0].className === 'bd-period' && q1('#bdMain').children[1].className.startsWith('bd-goal') && /우리 반 목표/.test(q1('#bdMain .bd-goal h3').textContent));
+    // 2. 지난 기간보다 +○○(서버가 준 prev.xp 와 견줌). 늘어난 반만 크게, 아니면 안 보임
+    ok('지난주 점수를 가린 반(A: 지난주 한 명)은 +○○ 가 없음', !q1('#bdMain .bd-delta'));
+    await who(T, 1);
+    { const r = await B.board({ view: 'class' }), d = q1('#bdMain .bd-delta'); ok('늘어난 반은 "지난주보다 +○○"가 크게(서버 prev.xp 와 견줌): ' + (d && d.textContent.trim()) + ' / ' + r.xp + ' − ' + r.prev.xp, !!d && r.xp > r.prev.xp && d.querySelector('strong').textContent === '+' + (r.xp - r.prev.xp) && /지난주보다/.test(d.textContent)); }
+    await tab('class'); // (다시 그려도 같음)
+    q1('#boardBody [data-b="1"]').click(); await sl(450);
+    ok('지난 주를 볼 때는 +○○ 가 없거나 "그 앞 주보다"', !q1('#bdMain .bd-delta') || /그 앞 주보다/.test(q1('#bdMain .bd-delta').textContent));
+    // 3. 우리 학교: 우리 반과 위·아래 한 줄씩(맨 위·가운데·맨 아래)
+    const sch = async (K, num, label) => {
+      await who(K, num); await tab('school');
+      const all = await B.board({ view: 'school' }), exp = win(all.rows).map((x) => x.label), meIdx = all.rows.findIndex((x) => x.me);
+      eq(label + ': 처음에는 우리 반과 위·아래 한 줄씩(순위 ' + (meIdx + 1) + '/' + all.rows.length + ')', rowNames(), exp);
+      return { all, shown: rowNames().length, btn: q1('#bdAll') };
+    };
+    let t = await sch(A, 1, '맨 위(5학년 1반)'); ok('맨 위면 우리 반과 아래 한 줄(둘)', t.all.rows[0].me && t.shown === 2 && !!t.btn);
+    t = await sch(R2, 1, '가운데(6학년 2반)'); ok('가운데면 위·우리·아래(셋)', !t.all.rows[0].me && !t.all.rows[t.all.rows.length - 1].me && t.shown === 3 && !!t.btn);
+    t = await sch(F, 1, '맨 아래(5학년 3반)'); ok('맨 아래면 위 한 줄과 우리 반(둘)', t.all.rows[t.all.rows.length - 1].me && t.shown === 2 && !!t.btn);
+    ok('단추 글: 모두 보기', /모두 보기/.test(t.btn.textContent) && t.btn.getAttribute('aria-expanded') === 'false' && t.btn.getBoundingClientRect().height >= 44);
+    q1('#bdAll').click(); await sl(400);
+    eq('모두 보기: 전체 줄', rowNames(), t.all.rows.map((x) => x.label)); ok('펴면 단추가 접기로 바뀜', /접기/.test(q1('#bdAll').textContent) && q1('#bdAll').getAttribute('aria-expanded') === 'true');
+    q1('#bdAll').click(); await sl(400); eq('접기: 다시 우리 반과 위·아래만', rowNames().length, 2);
+    q1('#bdAll').click(); await sl(300); await tab('class'); await tab('school'); eq('다른 탭에 갔다 오면 다시 접힘(앞 상태가 남지 않음)', rowNames().length, 2);
+    // 4. 학교 순위: 우리 학교와 위·아래, 손님은 위에서 세 줄
+    await who(A, 1); await tab('schools'); q1('#bdMain [data-s="all"]') && q1('#bdMain [data-s="all"]').click(); await sl(450);
+    { const r = await B.board({ view: 'schools', scope: 'all' }), exp = win(r.rows).map((x) => x.name); eq('학교 순위(전국): 우리 학교와 위·아래', rowNames(), exp); ok('학교 다섯 곳이면 모두 보기 단추가 있음(' + r.rows.length + '곳)', r.rows.length >= 4 && !!q1('#bdAll')); }
+    await who(null); await sl(200);
+    ok('손님이 열면 학교 순위 탭 + 로그인 안내(우리 반 목표를 볼 수 있어요)', q1('#boardBody [data-v="schools"]').getAttribute('aria-selected') === 'true' && !!q1('#bdMain .bd-login') && /우리 반 목표/.test(q1('#bdMain .bd-login').textContent) && !!q1('#bdLogin'));
+    { const r = await B.board({ view: 'schools', scope: 'all' }); ok('손님은 학교 순위를 위에서 세 줄(우리 학교가 없어서): ' + rowNames().join(','), rowNames().length === Math.min(3, r.rows.length)); }
+    await tab('class'); ok('손님이 우리 반 탭을 누르면 로그인 안내(순위 줄이 아님)', !!q1('#bdMain .bd-empty') && !q1('#bdMain .bd-row') && /로그인하면/.test(q1('#bdMain .bd-empty').textContent));
+    // 5. 반이 하나뿐인 학교(X1: 광주의 학교는 이 학급 하나), 순위표에 안 넣는 학급(C), 학교가 없는 학급(G)
+    await who(X1, 1); await tab('school');
+    ok('반이 하나뿐이면 그 한 줄과 안내(단추 없음): ' + rowNames().join(',') + ' / ' + qa('#bdMain .hint').map((x) => x.textContent).join(' | ').slice(0, 120), rowNames().length === 1 && !q1('#bdAll') && qa('#bdMain .hint').some((x) => /우리 반 하나/.test(x.textContent)));
+    await who(C, 1); await tab('school'); ok('순위표에 안 넣은 학급: 안내만', /넣지 않기로/.test(q1('#bdMain').textContent) && !q1('#bdMain .bd-row'));
+    await tab('class'); ok('순위표에 안 넣은 학급도 우리 반 목표는 맨 먼저(안내 줄은 맨 끝)', !!q1('#bdMain .bd-goal') && !!q1('#bdMain .bd-off') && q1('#bdMain').lastElementChild.classList.contains('bd-off'));
+    await who(G, 1); await tab('school'); ok('학교가 없는 학급: 안내', /학교가 정해져 있지 않아요/.test(q1('#bdMain').textContent));
+    await who(null); q1('#boardBox').close();
     // ── 로그인 잠금 ── (맨 끝에: 시계를 많이 옮김)
     const tryPin = async (K, num, pin) => { try { await B.studentLogin(K.cls.code, num, pin); return 'ok'; } catch (e) { return e.code + (e.left != null ? e.left : '') + (e.wait != null ? e.wait : ''); } };
     const no = (pin) => (pin === '0000' ? '0001' : '0000'), first5 = [];

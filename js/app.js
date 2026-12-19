@@ -48,11 +48,12 @@ function drawAtlas() {
   gUnits = el("g");
   M.units.forEach((u) => { u.el = el("path", { d: u.d, class: "u", "data-c": u.c }); u.bb = null; gUnits.appendChild(u.el); });
   gUnder = el("g", { class: "under" });
-  gMain.append(gUnder, gUnits, el("path", { d: M.uline, class: "uline" }), el("path", { d: M.sline, class: "sline" }));
+  // 해안선(coast)은 땅 '아래'에 깔아요: 굵은 선의 안쪽 절반은 땅이 덮고 바깥 절반만 바다 위에 보여서, 채점 색(초록·노랑·빗금·주홍)을 가리지 않아요. 누름은 받지 않아요(css: pointer-events none)
+  gMain.append(...(M.coast ? [el("path", { d: M.coast, class: "coast" })] : []), gUnder, gUnits, el("path", { d: M.uline, class: "uline" }), el("path", { d: M.sline, class: "sline" }));
   M.marks.forEach((m) => {
     const g = el("g", { class: "mark" });
     g.append(el("circle", { cx: m.x, cy: m.y, r: 4 }));
-    const t = el("text", { x: m.x, y: m.y, "text-anchor": "middle", "data-fs": 11, "data-ay": m.y, "data-off": 9 });
+    const t = el("text", { x: m.x, y: m.y, "text-anchor": "middle", "data-fs": 13, "data-ay": m.y, "data-off": 9 });
     t.textContent = m.n; g.append(t); gMain.append(g);
   });
   gTags = el("g"); gMain.append(gTags);
@@ -68,6 +69,8 @@ let atHome = false; // 지금 화면이 '전체 보기'(fitHome이 맞춘 그대
 // 마지막으로 '여기를 보여 달라'고 한 상자(fitBox 가 받은 범위, 손으로 확대·끌기를 한 뒤의 화면). 지도 칸 크기가 바뀌면 여기서부터 다시 맞춰요(refit).
 // setVB 는 화면 비율에 맞추느라 vb 의 한쪽을 늘리기만 해서, 이미 늘어난 vb 에서 또 맞추면 진행판 높이가 바뀔 때마다 지도가 조금씩 작아졌어요.
 let req = null;
+// 글자 크기 설정(「가」 단추)의 배율. 지도 위 이름표도 같은 배율로 키움(진행판은 css zoom 으로 커짐). paintView()가 바꿔요
+let UIZ = 1; function uiZoom() { return UIZ; }
 const HOME_PAD = 0.03, COVER_GAP = 8; // 전체 보기의 둘레 여백(범위 크기에 대한 비율), 지도 위 단추와 누를 자리 사이에 둘 틈(px)
 function aspect() { const r = svg.getBoundingClientRect(); return r.width / Math.max(1, r.height); }
 function setVB() {
@@ -90,9 +93,9 @@ function setVB() {
   const upp = vb.w / Math.max(1, svg.clientWidth);
   svg.querySelectorAll(".pin").forEach((c) => c.setAttribute("r", c.dataset.r * upp));
   svg.querySelectorAll(".mark text, .tag text, .glab").forEach((t) => {
-    t.setAttribute("font-size", t.dataset.fs * upp);
+    t.setAttribute("font-size", t.dataset.fs * UIZ * upp);
     t.setAttribute("y", t.dataset.ay - t.dataset.off * upp);
-    t.setAttribute("stroke-width", 3 * upp);
+    t.setAttribute("stroke-width", 3 * UIZ * upp);
   });
   svg.querySelectorAll(".mark circle").forEach((c) => { c.setAttribute("r", 4 * upp); c.setAttribute("stroke-width", 1.2 * upp); });
   declutter(upp); paintKb();
@@ -107,7 +110,7 @@ function declutter(upp) {
     for (let k = 0; k < 6; k++) {
       t.setAttribute("y", t.dataset.ay - off * upp); b = t.getBBox();
       if (!boxes.some((o) => b.x < o.x + o.width && o.x < b.x + b.width && b.y < o.y + o.height && o.y < b.y + b.height)) break;
-      off = k === 0 ? -(+t.dataset.fs) - 4 : off - (+t.dataset.fs + 3); // 처음엔 점 아래로, 그래도 겹치면 한 줄씩 더 아래
+      off = k === 0 ? -(+t.dataset.fs * UIZ) - 4 : off - (+t.dataset.fs * UIZ + 3); // 처음엔 점 아래로, 그래도 겹치면 한 줄씩 더 아래
     }
     t.dataset.off = off; boxes.push(b);
   });
@@ -1077,6 +1080,9 @@ function finish(quit) {
   if (!quit && !G.retry) markCourse();
   stampResult(quit || G.team ? null : max ? score / max : 0);
   PROG.paintResult(n ? PROG.game({ ...playInfo(), ms: Math.round(t), n: T.n, ok: T.ok, first: T.first, quit, ...foundOf(log) }) : null);
+  // 지난 판보다 나아진 정도(js/progress.js better): 그만둔 판·틀린 곳만 다시·두 팀 대결·오늘의 문제는 견주지도 저장하지도 않고 앞 글도 비워요
+  { const cmp = !quit && !G.retry && !G.team && !g.daily && n > 0, nm = (l) => String((l.q && (l.q.label || l.q.title)) || "");
+    PROG.better(cmp ? key : null, cmp ? { n: T.n, ok: T.ok, unit: "문제", okNames: log.filter((l) => l.ok).map(nm), missNames: log.filter((l) => !l.ok).map(nm) } : null); }
   const nb = store.get(key, null); $("#rBest").textContent = nb ? `${nb.score}점` : "-";
   const wrong = log.filter((l) => !l.ok || l.tries > 0);
   $("#review").className = "rlist";
@@ -1310,6 +1316,7 @@ function fillEnd(why) {
   stampResult(why === "quit" ? null : F.found / F.items.length);
   PROG.paintResult(PROG.game({ ...playInfo(), ms: Math.round(Math.min(performance.now() - F.t0, F.limit ? F.limit * 1000 : Infinity)), fill: { found: F.found, total: F.items.length }, quit: why === "quit", ok: F.found, first: 0,
     ...(G.lv === 1 ? { g: F.items.filter((it) => it.done).map((it) => unitBy[it.codes[0]].g) } : { u: F.items.filter((it) => it.done && it.codes.length === 1).map((it) => it.codes[0]) }), tot: totOf() }));
+  PROG.better(why === "quit" ? null : bestKey(), why === "quit" ? null : { n: F.items.length, ok: F.found, unit: "곳", okNames: F.items.filter((it) => it.done).map((it) => it.name), missNames: F.items.filter((it) => !it.done).map((it) => it.name) });
   F.on = false; clearInterval(F.timer); $("#fInput").blur();
   const t = Math.min(performance.now() - F.t0, F.limit ? F.limit * 1000 : Infinity);
   const miss = F.items.filter((it) => !it.done);
@@ -1363,6 +1370,7 @@ function show(id) {
 // 글자·화면 설정(KRDS 방식): 글자 크기 5단계, 선명한 화면. 이 기기에 기억
 const view = { z: store.get("zoom", 1), c: store.get("contrast", "normal") };
 function paintView() {
+  UIZ = +view.z || 1;
   document.documentElement.style.setProperty("--ui-zoom", view.z);
   document.documentElement.dataset.contrast = view.c;
   $("#sizeOpts").querySelectorAll("button").forEach((b) => b.setAttribute("aria-checked", String(+b.dataset.z === +view.z)));

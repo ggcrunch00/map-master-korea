@@ -108,7 +108,7 @@
     const upp = vb.w / Math.max(1, svg.clientWidth), cov = mapCovers(), placed = [];
     const over = (a, b, m = 2) => Math.max(0, Math.min(a.right + m, b[2]) - Math.max(a.left - m, b[0])) * Math.max(0, Math.min(a.bottom + m, b[3]) - Math.max(a.top - m, b[1]));
     T.forEach((t) => {
-      const fs = +t.dataset.fs, OFF = [10, -fs - 4, 10 + fs + 3, -2 * fs - 7];
+      const fs = +t.dataset.fs * uiZoom(), OFF = [10, -fs - 4, 10 + fs + 3, -2 * fs - 7];
       let best = null;
       for (const off of OFF) for (const anc of ["middle", "start", "end"]) {
         t.setAttribute("text-anchor", anc); t.setAttribute("y", t.dataset.ay - off * upp);

@@ -33,7 +33,9 @@
   // ── 내 기록 창 ──
   function openMe() {
     const box = $("#meBox"), shown = ACCOUNT.me ? ACCOUNT.me.uid : null; // 이 창이 보여 주는 계정
-    $("#meBody").innerHTML = PROG.sheet() + (privacyLink() ? `<p class="me-note pv">${privacyLink()}</p>` : "");
+    // 창이 열려 있는 채로 다시 그릴 때(다른 탭에서 로그인이 바뀜 등)는 보던 칸(요약·도전 과제·놀이별 기록)을 그대로 둬요
+    $("#meBody").innerHTML = PROG.sheet(box.open ? PROG.sheetTab($("#meBody")) : "sum") + (privacyLink() ? `<p class="me-note pv">${privacyLink()}</p>` : "");
+    PROG.bindSheet($("#meBody"));
     // 누르기 시작할 때 보고 있던 계정을 단추에 적어 둬요. 누르는 사이(pointerdown → click) 다른 탭의 바뀐 세션으로 창이 다시 그려져도 그 계정으로 견줘요
     const btn = $("#acctBtn");
     btn.onpointerdown = () => { btn.dataset.for = shown || "-"; };

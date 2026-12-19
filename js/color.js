@@ -206,7 +206,7 @@
     if (f < 0.2 || f > 0.8) t.setAttribute("text-anchor", f < 0.2 ? "start" : "end");
     // 이름표(점 위쪽)가 지도 위 단추 밑에 깔리면 점 아래쪽에 붙임(휴대폰: 오른쪽 위 글자·소리 단추 바로 아래에 놓이는 경상북도의 울릉군). 아래쪽도 가려지면 그대로 둠
     const r = t.getBoundingClientRect(), cov = mapCovers(), under = (dy) => cov.some((c) => r.left < c[2] && r.right > c[0] && r.top + dy < c[3] && r.bottom + dy > c[1]);
-    const fs = +t.dataset.fs, down = +t.dataset.off + fs + 4; // 아래로 옮기면 글이 내려가는 길이(px): 글 밑줄이 점 위 10px → 점 아래 18px
+    const fs = +t.dataset.fs * uiZoom(), down = +t.dataset.off + fs + 4; // 아래로 옮기면 글이 내려가는 길이(px): 글 밑줄이 점 위 10px → 점 아래 18px
     if (under(0) && !under(down)) t.dataset.off = t.dataset.off0 = -fs - 4;
     return g;
   }

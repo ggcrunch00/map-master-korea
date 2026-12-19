@@ -422,7 +422,7 @@
     lines() {
       const y0 = yOf(0), xs = [xOf(0), xOf(180)];
       gTags.append(el("path", { d: `M${-M.w} ${y0}H${2 * M.w}`, class: "hemi-line" }), ...xs.flatMap((x) => [x - M.w, x, x + M.w]).map((x) => el("path", { d: `M${x} ${-M.h}V${2 * M.h}`, class: "hemi-line" }))); // 지도 끝을 넘어 이어 보여도 선이 끊기지 않게
-      const lab = (t, x, y, anchor) => { const e = el("text", { x, y, class: "glab hemi-lab", "text-anchor": anchor || "start", "data-fs": 12, "data-ay": y, "data-off": 4 }); e.textContent = t; gTags.append(e); };
+      const lab = (t, x, y, anchor) => { const e = el("text", { x, y, class: "glab hemi-lab", "text-anchor": anchor || "start", "data-fs": 13, "data-ay": y, "data-off": 4 }); e.textContent = t; gTags.append(e); };
       lab("적도", M.w * 0.02, y0); lab("본초 자오선(0°)", xs[0] + 4, yOf(66)); lab("180°", xs[1] + 4, yOf(66));
     },
     mark(q) {

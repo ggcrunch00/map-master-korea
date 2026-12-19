@@ -41,15 +41,16 @@
     return `<img class="tier-img ${cls}" src="${f}${size === "s" ? "s" : ""}.webp"${size === "l" ? ` srcset="${f}.webp 1x, ${f}@2x.webp 2x"` : ""} width="${px}" height="${px}" alt="" decoding="async">`;
   };
 
-  // 연속으로 한 날
-  function streak(days) {
-    const has = (d) => days[day(d)] > 0; const d = new Date(); let cur = 0;
-    if (!has(d)) d.setDate(d.getDate() - 1); // 오늘 아직 안 했으면 어제까지 이어진 것을 셈
-    while (has(d)) { cur++; d.setDate(d.getDate() - 1); }
-    // 가장 긴 연속
-    const ks = Object.keys(days).filter((k) => days[k] > 0).sort(); let best = 0, run = 0, prev = null;
-    ks.forEach((k) => { const t = new Date(k + "T00:00:00"); run = prev && (t - prev) / 864e5 === 1 ? run + 1 : 1; best = Math.max(best, run); prev = t; });
-    return { cur, best: Math.max(best, cur) };
+  // 한 날·한 주 세기 (연속을 따지지 않아요: 주말·방학에 쉬어도 깎이지 않게)
+  //   total: 한 판 이상 한 날의 수(이어지지 않아도 됨) · bestWeek: 월~일 한 주 안에 한 날 수의 가장 큰 값 · thisWeek: 이번 주(월~일)에 한 날 수
+  const weekOf = (d) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return day(x); };
+  function dayStats(days) {
+    const wk = {}; let total = 0;
+    Object.keys(days || {}).forEach((k) => {
+      if (!(days[k] > 0) || !/^\d{4}-\d\d-\d\d$/.test(k)) return;
+      total++; const w = weekOf(new Date(k + "T00:00:00")); wk[w] = (wk[w] || 0) + 1;
+    });
+    return { total, bestWeek: Math.max(0, ...Object.values(wk)), thisWeek: wk[weekOf(new Date())] || 0 };
   }
   const cnt = (o) => Object.keys(o || {}).length;
   const kindsTried = (s) => cnt(s.tried);
@@ -65,9 +66,10 @@
     { id: "plays10", grp: "꾸준함", icon: "stack", t: "열 판", d: "놀이를 10판 끝까지 해요", n: 10, val: (s) => s.plays, tier: 1 },
     { id: "plays50", grp: "꾸준함", icon: "stack", t: "쉰 판", d: "놀이를 50판 끝까지 해요", n: 50, val: (s) => s.plays, tier: 2 },
     { id: "plays200", grp: "꾸준함", icon: "stack", t: "이백 판", d: "놀이를 200판 끝까지 해요", n: 200, val: (s) => s.plays, tier: 3 },
-    { id: "days3", grp: "꾸준함", icon: "flame", t: "사흘 연속", d: "3일 동안 날마다 한 판 이상 해요", n: 3, val: (s) => streak(s.days).best, tier: 1 },
-    { id: "days7", grp: "꾸준함", icon: "flame", t: "일주일 연속", d: "7일 동안 날마다 한 판 이상 해요", n: 7, val: (s) => streak(s.days).best, tier: 2 },
-    { id: "days20", grp: "꾸준함", icon: "flame", t: "스무 날 연속", d: "20일 동안 날마다 한 판 이상 해요", n: 20, val: (s) => streak(s.days).best, tier: 3 },
+    // days3·days7·days20 는 예전에 '연속'으로 셌어요. 이미 받은 것은 그대로 남기려고 id 는 그대로 두고(받은 기록 s.ach 는 지워지지 않아요) 셈법만 느슨하게 바꿨어요
+    { id: "days3", grp: "꾸준함", icon: "flame", t: "한 주에 3일", d: "월요일부터 일요일까지 한 주 안에 3일 이상 한 판씩 해요", n: 3, val: (s) => dayStats(s.days).bestWeek, tier: 1 },
+    { id: "days7", grp: "꾸준함", icon: "flame", t: "7일 하기", d: "한 판 이상 한 날이 모두 7일이 돼요. 이어서 하지 않아도 돼요", n: 7, val: (s) => dayStats(s.days).total, tier: 2 },
+    { id: "days20", grp: "꾸준함", icon: "flame", t: "20일 하기", d: "한 판 이상 한 날이 모두 20일이 돼요. 쉬어도 깎이지 않아요", n: 20, val: (s) => dayStats(s.days).total, tier: 3 },
     { id: "daily7", grp: "꾸준함", icon: "calendar-check", t: "오늘의 문제 7번", d: "오늘의 문제를 서로 다른 날 7번 끝내요", n: 7, val: (s) => s.daily, tier: 2 },
     // 정확함
     { id: "perfect", grp: "정확함", icon: "target", t: "모두 한 번에", d: "다섯 문제 넘는 판을 모두 한 번에 맞혀요", n: 1, val: (s) => s.perfect, tier: 1 },
@@ -203,6 +205,43 @@
     if (tierUp) setTimeout(() => { if (still()) showTier(tierOf(r.after.lv)); }, 900);
     r.ach.forEach((a, k) => setTimeout(() => { if (still()) toast(a); }, (tierUp ? 2600 : 600) + k * 1400));
   }
+  // ── 지난 판보다 나아진 정도(결과 화면) ──
+  //  같은 놀이·같은 설정(본체의 bestKey)의 바로 앞 판과 견줘요. 기기에만 저장하고 서버로는 올리지 않아요.
+  //  저장: 기기 키 "lastg.<계정 uid 또는 guest>" 하나에 { 설정 키: { n, ok, miss: [놓친 이름 8개까지], at } } (60가지 설정까지, 오래된 것부터 버림).
+  //   내 기록 키가 아니라 기기 키(js/account.js 의 isDevice)라 서버 묶음에 안 실려요. 계정 uid 를 키에 넣어 같은 기기를 함께 쓰는 친구의 지난 판이 섞이지 않게 해요.
+  //  말하는 법: 나아졌을 때만 말해요. 맞힌 수가 같거나 줄었으면 그 줄은 숨기고, 지난번에 놓쳤다가 이번에 맞힌 것이 있으면 그 줄만 보여 줘요. 첫 판이면 아무것도 안 보여요.
+  //  견주지 않는 판: 그만둔 판·틀린 곳만 다시·두 팀 대결·오늘의 문제(날마다 문제가 달라서)·문제 수가 없는 판. 이런 판은 저장도 안 해요(앞 판의 기록이 그대로).
+  const LAST_KEEP = 60, MISS_KEEP = 8;
+  const lastKey = () => "lastg." + (window.ACCOUNT && ACCOUNT.me ? ACCOUNT.me.uid : "guest");
+  const betterBox = () => {
+    let b = $("#rBetter");
+    if (!b) { const x = $("#rXp"); if (!x) return null; b = document.createElement("div"); b.id = "rBetter"; b.className = "r-better"; b.hidden = true; x.after(b); }
+    return b;
+  };
+  const quote = (a) => a.map((x) => `‘${esc(x)}’`).join("·");
+  // info = { n, ok, okNames: [이번에 맞힌 이름], missNames: [이번에 놓친 이름], unit: "문제" | "곳" } 또는 null(견주지 않는 판). 돌려줌: 보여 준 줄 글(시험용)
+  function better(key, info) {
+    const box = betterBox(); if (box) { box.hidden = true; box.innerHTML = ""; } // 앞 판의 글이 남지 않게 먼저 비움
+    if (!key || !info || !(info.n > 0)) return [];
+    const uk = lastKey(), all = store.get(uk, {}) || {}, prev = all[key], lines = [];
+    const clean = (a) => [...new Set((a || []).map((x) => String(x == null ? "" : x).trim().slice(0, 24)).filter(Boolean))];
+    if (prev && typeof prev === "object") {
+      const was = new Set(Array.isArray(prev.miss) ? prev.miss : []), got = clean(info.okNames).filter((x) => was.has(x)), unit = info.unit || "문제";
+      if (prev.n === info.n && info.ok > prev.ok) lines.push(["trend-up", `지난번보다 ${info.ok - prev.ok}${unit} 더 ${unit === "곳" ? "채웠어요" : "맞혔어요"}`]);
+      if (got.length) {
+        const shown = got.slice(0, 3), more = got.length - shown.length, last = shown[shown.length - 1];
+        const jo = typeof josa === "function" ? josa(more ? "개" : last, "을", "를").slice(String(more ? "개" : last).length) : "를";
+        lines.push(["check-circle", `지난번에 ${unit === "곳" ? "못 채운" : "놓친"} ${quote(shown)}${more ? ` 외 ${more}개` : ""}${jo} 이번엔 ${unit === "곳" ? "채웠어요" : "맞혔어요"}`]);
+      }
+    }
+    // 이번 판을 '지난 판'으로 저장(견주기를 끝낸 뒤에)
+    all[key] = { n: info.n | 0, ok: info.ok | 0, miss: clean(info.missNames).slice(0, MISS_KEEP), at: Date.now() };
+    const ks = Object.keys(all); if (ks.length > LAST_KEEP) ks.sort((x, y) => (all[x].at || 0) - (all[y].at || 0)).slice(0, ks.length - LAST_KEEP).forEach((k) => delete all[k]);
+    store.set(uk, all);
+    if (box && lines.length) { box.hidden = false; box.innerHTML = lines.map(([ic, t]) => `<p>${icon(ic)}<span>${t}</span></p>`).join(""); }
+    return lines.map((l) => l[1].replace(/<[^>]+>/g, ""));
+  }
+
   // 새 단계에 올랐을 때: 배지를 크게 보여 주는 창(닫기 단추·바깥·Esc 로 닫힘)
   function showTier(t) {
     let d = $("#tierBox");
@@ -240,38 +279,89 @@
     const [y, m, d] = until.split("-").map(Number);
     return `<p class="me-note test">${icon("flask")}지금은 시험 운영 기간이에요(${y}년 ${m}월 ${d}일까지). 가장 높은 단계는 ‘지도 마스터’(레벨 ${MAX_LV})예요. 시험 기간이 끝나면 레벨이나 단계가 더 생길 수도 있어요.</p>`;
   }
-  // 내 기록 창(단계 배지·레벨·숫자·도전과제)
-  function sheet() {
-    const s = load(), L = levelOf(s.xp), st = streak(s.days), me = window.ACCOUNT && ACCOUNT.me, t = tierOf(L.lv), nx = TIERS[t];
-    const got = A.filter((a) => s.ach[a.id]).length;
+  // 내 기록 창: 맨 위에 지금 단계(배지)와 '다음 단계까지', 그 아래를 요약 · 도전 과제 · 놀이별 기록 세 칸(탭)으로 나눠요
+  //   세 칸은 모두 한 번에 그려 두고 hidden 으로 가려요(탭을 눌러도 다시 그리지 않아서, 펼친 묶음이 그대로 남아요). 탭 누름은 bindSheet 가 달아요.
+  const ME_TABS = [["sum", "요약"], ["ach", "도전 과제"], ["games", "놀이별 기록"]];
+  const SOON = 3; // 곧 이룰 도전 과제 개수
+  const achState = (a, s) => { const n = goal(a, s), v = Math.min(n, a.val(s)); return { n, v, on: !!s.ach[a.id], r: n > 0 ? v / n : 0 }; };
+  const achCard = (a, s) => {
+    const { n, v, on } = achState(a, s);
+    return `<li class="ach${on ? " on" : ""}"><span class="ach-ic t${a.tier}">${icon(on ? a.icon : "lock-simple")}</span><span class="ach-tx"><b>${esc(a.t)}</b><small>${esc(a.d)}</small>
+      ${on ? `<span class="ach-done">${icon("seal-check")}이뤘어요</span>` : `<span class="ach-prog"><i style="width:${Math.round((v / n) * 100)}%"></i></span><span class="ach-num">${v} / ${n}</span>`}</span></li>`;
+  };
+  // 아직 못 이룬 것 가운데 달성률이 높은 순 SOON 개(같으면 쉬운 것, 원래 차례). 아무것도 못 했으면 쉬운 것부터
+  const soonList = (s) => A.map((a, i) => ({ a, i, ...achState(a, s) })).filter((x) => !x.on).sort((x, y) => y.r - x.r || x.a.tier - y.a.tier || x.i - y.i).slice(0, SOON).map((x) => x.a);
+  const starRow = (n) => `<span class="starrow me-stars" role="img" aria-label="별 ${n}개">${[0, 1, 2].map((i) => icon("star", i < n ? "on" : "")).join("")}</span>`;
+  function panelSum(s, L, t, me) {
+    const dy = dayStats(s.days);
+    return `<div class="me-stats">
+        <div><small>끝까지 한 판</small><strong>${s.plays}</strong></div>
+        <div><small>한 번에 맞힘</small><strong>${s.firsts}</strong></div>
+        <div><small>이번 주에 한 날</small><strong>${dy.thisWeek}일</strong></div>
+        <div><small>해 본 놀이</small><strong>${kindsTried(s)}가지</strong></div>
+      </div>
+      <ol class="tier-row" aria-label="단계 일곱 가지">${TIERS.map(([lv, name], k) => `<li class="${k + 1 <= t ? "on" : "off"}${k + 1 === t ? " cur" : ""}"${k + 1 === t ? ' aria-current="true"' : ""}>${badge(k + 1, "s")}<b>${esc(name.replace(" 탐험가", "").replace("지도 ", ""))}</b><small>Lv ${lv}${k + 1 > t ? '<span class="sr-only"> (아직 못 감)</span>' : ""}</small></li>`).join("")}</ol>
+      <button class="board-link card" id="boardOpen" type="button">${icon("trophy")}<span><b>순위표</b><small>우리 반 목표와 학교 순위를 봐요</small></span>${icon("caret-right")}</button>
+      <p class="me-note">경험치는 맞힌 만큼, 끝까지 하면 조금 더 받아요. 같은 놀이를 하루에 다섯 번째 하면 반만 받으니 여러 놀이를 골고루 해 봐요.</p>
+      ${testNote()}`;
+  }
+  function panelAch(s) {
+    const soon = soonList(s), skip = new Set(soon.map((a) => a.id)), got = A.filter((a) => s.ach[a.id]).length;
     const groups = [...new Set(A.map((a) => a.grp))];
-    const card = (a) => {
-      const n = goal(a, s), v = Math.min(n, a.val(s)), on = !!s.ach[a.id];
-      return `<li class="ach${on ? " on" : ""}"><span class="ach-ic t${a.tier}">${icon(on ? a.icon : "lock-simple")}</span><span class="ach-tx"><b>${esc(a.t)}</b><small>${esc(a.d)}</small>
-        ${on ? `<span class="ach-done">${icon("seal-check")}이뤘어요</span>` : `<span class="ach-prog"><i style="width:${Math.round((v / n) * 100)}%"></i></span><span class="ach-num">${v} / ${n}</span>`}</span></li>`;
-    };
+    return `<h3 class="me-h">도전 과제 <small>${got} / ${A.length}</small></h3>
+      ${soon.length ? `<section class="ach-soon" aria-labelledby="achSoonH"><h4 id="achSoonH">곧 이룰 수 있어요</h4><ul class="ach-list">${soon.map((a) => achCard(a, s)).join("")}</ul></section>` : `<p class="me-note">도전 과제를 모두 이뤘어요. 대단해요!</p>`}
+      <div class="ach-more">${groups.map((g) => {
+        const rest = A.filter((a) => a.grp === g && !skip.has(a.id)); if (!rest.length) return "";
+        return `<details class="ach-grp"><summary><b>${esc(g)}</b><span>${rest.filter((a) => s.ach[a.id]).length} / ${rest.length}</span></summary><ul class="ach-list">${rest.map((a) => achCard(a, s)).join("")}</ul></details>`;
+      }).join("")}</div>`;
+  }
+  // 놀이별 기록: 별(가장 많이 받은 것)·끝까지 한 판·마지막으로 한 날. GAMES·KINDS·ready 는 본체(js/app.js)의 const 라 이름으로 바로 씀
+  function panelGames(s) {
+    if (typeof GAMES === "undefined" || typeof KINDS === "undefined") return "";
+    const rec = store.get("rec", {}) || {}, all = GAMES.filter((g) => ready(g));
+    const plays = (g) => Math.max(+s.tried[g.id] || 0, +(rec[g.id] || {}).plays || 0);
+    const done = all.filter((g) => plays(g) > 0), none = all.filter((g) => !plays(g));
+    const at = (g) => { const t = +(rec[g.id] || {}).at; if (!t) return ""; const d = new Date(t); return `${d.getMonth() + 1}월 ${d.getDate()}일`; };
+    const row = (g) => `<li class="gr-row"><b>${esc(g.title)}</b>${starRow(Math.max(0, Math.min(3, +(rec[g.id] || {}).stars || 0)))}<span class="gr-n">${plays(g)}판${at(g) ? `<small>${at(g)}</small>` : ""}</span></li>`;
+    const open = done.length <= 12 ? " open" : "";
+    const sections = KINDS.map((k) => { const gs = done.filter((g) => g.kind === k.id).sort((x, y) => plays(y) - plays(x)); return gs.length ? `<details class="gr-grp"${open}><summary><b>${esc(k.title)}</b><span>${gs.length}가지 · 별 ${gs.reduce((a, g) => a + (+(rec[g.id] || {}).stars || 0), 0)}개</span></summary><ul class="gr-list">${gs.map(row).join("")}</ul></details>` : ""; }).join("");
+    return `<h3 class="me-h">놀이별 기록 <small>${done.length} / ${all.length}가지 해 봤어요</small></h3>
+      ${done.length ? sections : `<p class="me-note">아직 끝까지 한 놀이가 없어요. 한 판을 끝까지 하면 여기에 쌓여요.</p>`}
+      ${none.length ? `<details class="gr-grp gr-none"><summary><b>아직 안 해 본 놀이</b><span>${none.length}가지</span></summary><p class="gr-names">${none.map((g) => esc(g.title)).join(" · ")}</p></details>` : ""}`;
+  }
+  // 내 기록 창(맨 위: 단계 배지·레벨·다음 단계까지, 아래: 세 칸). tab: 처음 보일 칸
+  function sheet(tab) {
+    const s = load(), L = levelOf(s.xp), me = window.ACCOUNT && ACCOUNT.me, t = tierOf(L.lv), nx = TIERS[t];
+    if (!ME_TABS.some(([k]) => k === tab)) tab = "sum";
     return `<div class="me-head">
         <div class="me-id">${icon("user-circle")}<div><b>${me ? `${esc(me.className)} ${esc(me.num)}번` : "손님"}</b><small>${me ? `${me.school ? esc(me.school.name) + " · " : ""}학급 코드 ${esc(me.code)}` : "로그인하지 않으면 기록이 이 기기에만 남아요"}</small></div>
           <button class="ghost sm" id="acctBtn">${me ? icon("sign-out") + "나가기" : icon("sign-in") + "로그인"}</button></div>
         <div class="me-level">${badge(t, "m", "me-tier")}
           <div class="me-lvtx"><span class="me-big">Lv ${L.lv}</span><span class="me-title">${esc(titleOf(L.lv))}</span>
+            <p class="tier-next">${nx ? `다음 단계 ‘${esc(nx[1])}’까지 <b>${nx[0] - L.lv}레벨</b>` : "가장 높은 단계 ‘지도 마스터’예요"}</p>
             ${bar(L)}
             <small>경험치 ${s.xp.toLocaleString("ko-KR")} · ${nextText(L)}</small></div></div>
-        <ol class="tier-row" aria-label="단계 일곱 가지">${TIERS.map(([lv, name], k) => `<li class="${k + 1 <= t ? "on" : "off"}${k + 1 === t ? " cur" : ""}"${k + 1 === t ? ' aria-current="true"' : ""}>${badge(k + 1, "s")}<b>${esc(name.replace(" 탐험가", ""))}</b><small>Lv ${lv}${k + 1 > t ? '<span class="sr-only"> (아직 못 감)</span>' : ""}</small></li>`).join("")}</ol>
-        <p class="tier-next">${nx ? `다음 단계 ‘${esc(nx[1])}’까지 ${nx[0] - L.lv}레벨 남았어요.` : "가장 높은 단계 ‘지도 마스터’에 올랐어요!"}</p>
       </div>
-      <div class="me-stats">
-        <div><small>끝까지 한 판</small><strong>${s.plays}</strong></div>
-        <div><small>한 번에 맞힘</small><strong>${s.firsts}</strong></div>
-        <div><small>연속으로 한 날</small><strong>${st.cur}일</strong></div>
-        <div><small>해 본 놀이</small><strong>${kindsTried(s)}가지</strong></div>
-      </div>
-      <button class="board-link card" id="boardOpen" type="button">${icon("trophy")}<span><b>순위표</b><small>우리 반이 함께 모은 경험치, 학급·학교 순위를 봐요</small></span>${icon("caret-right")}</button>
-      <h3 class="me-h">도전과제 <small>${got} / ${A.length}</small></h3>
-      ${groups.map((g) => `<section class="ach-grp"><h4>${g}</h4><ul class="ach-list">${A.filter((a) => a.grp === g).map(card).join("")}</ul></section>`).join("")}
-      <p class="me-note">경험치는 맞힌 만큼, 끝까지 하면 조금 더 받아요. 같은 놀이를 하루에 다섯 번째 하면 반만 받으니 여러 놀이를 골고루 해 봐요.</p>
-      ${testNote()}`;
+      <div class="seg me-tabs" role="tablist" aria-label="내 기록 보기">${ME_TABS.map(([k, name]) => `<button class="chip" type="button" role="tab" id="meTab-${k}" data-t="${k}" aria-controls="mePanel-${k}" aria-selected="${k === tab}" tabindex="${k === tab ? 0 : -1}">${name}</button>`).join("")}</div>
+      <div class="me-panel" id="mePanel-sum" role="tabpanel" aria-labelledby="meTab-sum" tabindex="0"${tab === "sum" ? "" : " hidden"}>${panelSum(s, L, t, me)}</div>
+      <div class="me-panel" id="mePanel-ach" role="tabpanel" aria-labelledby="meTab-ach" tabindex="0"${tab === "ach" ? "" : " hidden"}>${panelAch(s)}</div>
+      <div class="me-panel" id="mePanel-games" role="tabpanel" aria-labelledby="meTab-games" tabindex="0"${tab === "games" ? "" : " hidden"}>${panelGames(s)}</div>`;
   }
+  // 탭 누름·화살표 키(← → Home End)로 칸을 바꿔요. 화살표로 옮기면 초점도 그 탭으로(자동으로 칸이 바뀜). root: 내 기록 창 안쪽(#meBody)
+  function bindSheet(root) {
+    const tabs = [...root.querySelectorAll(".me-tabs [role=tab]")]; if (!tabs.length) return;
+    const pick = (b, focus) => {
+      tabs.forEach((x) => { const on = x === b; x.setAttribute("aria-selected", String(on)); x.tabIndex = on ? 0 : -1; const p = root.querySelector("#" + x.getAttribute("aria-controls")); if (p) p.hidden = !on; });
+      if (focus) b.focus();
+    };
+    tabs.forEach((b) => { b.onclick = () => pick(b, false); });
+    root.querySelector(".me-tabs").onkeydown = (e) => {
+      const i = tabs.indexOf(document.activeElement); if (i < 0) return;
+      const to = e.key === "ArrowRight" || e.key === "ArrowDown" ? (i + 1) % tabs.length : e.key === "ArrowLeft" || e.key === "ArrowUp" ? (i + tabs.length - 1) % tabs.length : e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : -1;
+      if (to < 0) return; e.preventDefault(); pick(tabs[to], true);
+    };
+  }
+  const sheetTab = (root) => { const b = root && root.querySelector(".me-tabs [aria-selected=true]"); return b ? b.dataset.t : "sum"; };
 
-  window.PROG = { game, xpOf, load, levelOf, titleOf, tierOf, badge, showTier, streak, paintResult, chip, sheet, toast, ACH: A, REWARD, TIERS, MAX_LV, blank };
+  window.PROG = { game, xpOf, load, levelOf, titleOf, tierOf, badge, showTier, dayStats, paintResult, chip, sheet, bindSheet, sheetTab, better, toast, ACH: A, REWARD, TIERS, MAX_LV, blank };
 })();

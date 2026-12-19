@@ -14,7 +14,7 @@
   const B = () => ACCOUNT.backend;
   const VIEWS = [["class", "우리 반", "users-three"], ["school", "우리 학교", "buildings"], ["schools", "학교 순위", "trophy"]];
   const METRICS = { xp: ["한 사람 평균 경험치", (r) => num(r.per)], join: ["참여율", (r) => pct(r.join)], acc: ["한 번에 맞힌 비율", (r) => pct(r.acc)], grow: ["성장", (r) => signed(r.grow)] };
-  const S = { view: "class", kind: "week", back: 0, metric: "xp", scope: "sido", sido: "", code: null, label: "" };
+  const S = { view: "class", kind: "week", back: 0, metric: "xp", scope: "sido", sido: "", code: null, label: "", full: false }; // full: 순위 줄을 모두 펴 봤는지(아니면 우리 반과 위·아래 한 줄씩만)
   let req = 0;
 
   // 날짜 글: "12월 14일 ~ 20일", "2026년 12월"
@@ -58,9 +58,9 @@
         <li>주간은 월요일에, 월간은 1일에 새로 시작해요. 순위표에 넣을지는 선생님이 학급마다 정해요.</li></ul></details>
       ${mock && B().demoBoard ? `<div class="bd-demo" id="bdDemoBox" hidden>${icon("flask")}<span id="bdDemoTx"></span><button class="ghost sm" id="bdDemo" type="button"></button></div>` : ""}`;
     const body = $("#boardBody");
-    body.querySelectorAll("[data-v]").forEach((b) => (b.onclick = () => { S.view = b.dataset.v; store.set("boardView", S.view); paint(); }));
-    body.querySelectorAll("[data-k]").forEach((b) => (b.onclick = () => { S.kind = b.dataset.k; paint(); }));
-    body.querySelectorAll("[data-b]").forEach((b) => (b.onclick = () => { S.back = +b.dataset.b; paint(); }));
+    body.querySelectorAll("[data-v]").forEach((b) => (b.onclick = () => { S.view = b.dataset.v; S.full = false; paint(); }));
+    body.querySelectorAll("[data-k]").forEach((b) => (b.onclick = () => { S.kind = b.dataset.k; S.full = false; paint(); }));
+    body.querySelectorAll("[data-b]").forEach((b) => (b.onclick = () => { S.back = +b.dataset.b; S.full = false; paint(); }));
     if ($("#bdDemo")) {
       B().demoBoard().then((on) => { $("#bdDemoBox").hidden = false; $("#bdDemoTx").innerHTML = on ? "지금은 <b>시험용</b>이에요. <b>예시</b>가 붙은 학교·학급은 화면을 미리 보여 주려고 만든 가짜 자료예요." : "지금은 <b>시험용</b>이에요. 이 기기에서 만든 학급만 보여요."; $("#bdDemo").textContent = on ? "예시 숨기기" : "예시 보기"; $("#bdDemo").onclick = async () => { await B().demoBoard(!on); paint(); }; });
     }
@@ -89,9 +89,13 @@
     }
     if (my !== req) return; // 그사이 다른 것을 골랐으면 버림
     const head = `<p class="bd-period"><b>${periodText(r.period)}</b><span>${leftText(r.period)}</span></p>`;
-    main.innerHTML = head + (r.view === "class" ? classView(r) : r.view === "school" ? schoolView(r, metric) : schoolsView(r, metric));
+    // 로그인하지 않은 손님은 학교 순위만 볼 수 있어요. 우리 반 목표가 맨 먼저라는 것을 알려 주는 안내를 맨 위에
+    const guest = !S.code && !me ? `<div class="bd-login">${icon("users-three")}<p><b>로그인하면 우리 반 목표를 맨 먼저 볼 수 있어요.</b></p><button class="go" id="bdLogin" type="button">${icon("sign-in")}로그인</button></div>` : "";
+    main.innerHTML = guest + head + (r.view === "class" ? classView(r) : r.view === "school" ? schoolView(r, metric) : schoolsView(r, metric));
+    if ($("#bdLogin")) $("#bdLogin").onclick = () => { $("#boardBox").close(); ME.openLogin("student"); };
     main.querySelectorAll("[data-m]").forEach((b) => (b.onclick = () => { S.metric = b.dataset.m; paint(); }));
-    main.querySelectorAll("[data-s]").forEach((b) => (b.onclick = () => { S.scope = b.dataset.s; paint(); }));
+    main.querySelectorAll("[data-s]").forEach((b) => (b.onclick = () => { S.scope = b.dataset.s; S.full = false; paint(); }));
+    if ($("#bdAll")) $("#bdAll").onclick = () => { S.full = !S.full; paint(); };
     refocus(fk);
   }
 
@@ -100,10 +104,13 @@
   function classView(r) {
     const low = !!r.low || r.xp == null, p = low ? 0 : Math.min(100, Math.round((r.xp / Math.max(1, r.goal)) * 100)), done = !low && r.xp >= r.goal, T = totals(), u = unit();
     const cmp = !low && r.prev && r.prev.per != null && r.prev.per >= 1 ? (() => { const d = r.per - r.prev.per; return `지난 ${u}(${num(r.prev.per)})보다 한 사람 평균이 ${d >= 0 ? `<b class="up">${num(Math.abs(d))} 늘었어요</b>` : `<b class="down">${num(Math.abs(d))} 줄었어요</b>`}.`; })() : "";
+    // 지난 기간보다 늘어난 경험치(서버가 준 prev.xp 와 견줌). 늘었을 때만 크게 보여 줘요(이번 기간이 아직 짧아 모자란 때는 말하지 않아요). 한쪽이 가려졌으면(null) 안 보여요
+    const gain = !low && r.prev && r.prev.xp != null && r.xp > r.prev.xp ? r.xp - r.prev.xp : 0, gl = r.period.back ? `그 앞 ${u}` : `지난${u === "달" ? "달" : "주"}`;
     const found = [["시도", r.found.korea.g, T.korea.g], ["시군구", r.found.korea.u, T.korea.u], ["대륙", r.found.world.g, T.world.g], ["나라", r.found.world.u, T.world.u]];
     return `<section class="bd-goal${done ? " done" : ""}">
         <p class="eyebrow">${esc(r.cls.label)}${r.cls.school ? " · " + esc(r.cls.school.name) : ""}</p>
         <h3>${r.period.back ? `지난 ${u}` : `이번 ${u}`} 우리 반 목표</h3>
+        ${gain ? `<p class="bd-delta">${icon("trend-up")}<strong>+${num(gain)}</strong><span>${gl}보다 경험치가 늘었어요</span></p>` : ""}
         ${low ? `<p class="bd-goal-s bd-low">${icon("users-three")}<span><b>3명부터 함께하면 우리 반 점수가 보여요</b> <span class="bd-now">(지금 ${r.joined}명)</span></span></p>
         <p class="hint">한두 명의 점수가 드러나지 않게 가려 두었어요. 목표는 ${num(r.goal)} 경험치예요.</p>`
         : `<p class="bd-goal-n"><strong>${num(r.xp)}</strong><span>/ ${num(r.goal)} 경험치</span></p>
@@ -124,8 +131,18 @@
       ${r.cls.board ? "" : `<p class="bd-off">${icon("info")}우리 반은 학급·학교 순위에 넣지 않기로 했어요(선생님이 정해요).</p>`}`;
   }
   const chips = (list, cur) => `<div class="bd-metric" role="group" aria-label="무엇으로 견줄까요">${list.map((m) => `<button class="chip" data-m="${m}" aria-pressed="${cur === m}">${METRICS[m][0]}</button>`).join("")}</div>`;
-  function rowsHtml(rows, metric, nameOf, subOf) {
-    const key = metric === "xp" ? "per" : metric, max = Math.max(1, ...rows.map((r) => (metric === "xp" ? r.per : 0)));
+  // 순위 줄: 처음에는 우리(me)와 바로 위·아래 한 줄씩만(맨 위면 우리와 아래, 맨 아래면 위와 우리). 우리 줄이 없으면(손님 등) 위에서 세 줄. '모두 보기'로 펴요
+  function windowOf(rows) {
+    if (S.full || rows.length <= 3) return rows;
+    const i = rows.findIndex((x) => x.me);
+    return i < 0 ? rows.slice(0, 3) : rows.slice(Math.max(0, i - 1), Math.min(rows.length, i + 2));
+  }
+  function listHtml(rows, metric, nameOf, subOf) {
+    const shown = windowOf(rows), more = rows.length - shown.length;
+    return rowsHtml(shown, metric, nameOf, subOf, rows) + (more > 0 || (S.full && rows.length > 3) ? `<button class="ghost bd-all" id="bdAll" type="button" aria-expanded="${S.full}">${S.full ? "접기" : `모두 보기 (${rows.length}곳 가운데 ${shown.length}곳을 보고 있어요)`}</button>` : "");
+  }
+  function rowsHtml(rows, metric, nameOf, subOf, all = rows) {
+    const key = metric === "xp" ? "per" : metric, max = Math.max(1, ...all.map((r) => (metric === "xp" ? r.per : 0)));
     const w = (r) => (r[key] == null ? 0 : metric === "xp" ? (r.per / max) * 100 : metric === "grow" ? 0 : r[key] * 100);
     return `<ol class="bd-rows">${rows.map((r) => `<li class="bd-row${r.me ? " me" : ""}${r.rank == null ? " out" : ""}">${rankBox(r)}
       <div class="bd-name"><b>${esc(nameOf(r))}${demoTag(r)}${r.me ? ' <span class="bd-me-tag">우리</span>' : ""}</b><small>${subOf(r)}</small>${metric === "grow" ? "" : `<span class="bd-bar" aria-hidden="true"><i style="width:${Math.max(0, Math.min(100, w(r)))}%"></i></span>`}</div>
@@ -136,7 +153,7 @@
     if (r.off) return `<div class="bd-empty">${icon("info")}<p><b>우리 반은 순위표에 넣지 않기로 했어요.</b><br>‘우리 반’에서 함께 모은 경험치를 볼 수 있어요.</p></div>`;
     if (!r.school) return `<div class="bd-empty">${icon("buildings")}<p><b>학급에 학교가 정해져 있지 않아요.</b><br>선생님이 학급에 학교를 정하면 학교 안 학급 순위를 볼 수 있어요.</p></div>`;
     const sub = (x) => (x.low && x.per == null ? `${x.size}명 가운데 ${x.joined}명 · 3명부터 함께하면 점수가 보여요` : x.low ? `${x.size}명 가운데 ${x.joined}명 · 3명부터 함께하면 순위에 들어요` : x[metric === "xp" ? "per" : metric] == null ? `${x.size}명 가운데 ${x.joined}명 · ${metric === "acc" ? "문제를 100개 이상 풀면 나와요" : "앞 기간 기록이 모자라요"}` : `${x.size}명 가운데 ${x.joined}명 함께했어요`);
-    return `<p class="bd-sub">${icon("buildings")}${esc(r.school.name)} · 학급 ${r.rows.length}개</p>${chips(["xp", "join", "acc", "grow"], metric)}${rowsHtml(r.rows, metric, (x) => x.label, sub)}`;
+    return `<p class="bd-sub">${icon("buildings")}${esc(r.school.name)} · 학급 ${r.rows.length}개</p>${chips(["xp", "join", "acc", "grow"], metric)}${listHtml(r.rows, metric, (x) => x.label, sub)}${r.rows.length === 1 ? `<p class="hint">이 학교에서 순위표에 나오는 학급이 지금은 우리 반 하나예요. 다른 반도 함께하면 순위가 생겨요.</p>` : ""}`;
   }
   // 학교 순위
   function schoolsView(r, metric) {
@@ -145,7 +162,7 @@
     const scope = S.sido ? `<div class="seg seg2 bd-scope" role="group" aria-label="어디까지 볼까요"><button class="chip" data-s="sido" aria-pressed="${r.scope === "sido"}">우리 시도(${esc(window.SCHOOL.short(S.sido))})</button><button class="chip" data-s="all" aria-pressed="${r.scope === "all"}">전국</button></div>` : "";
     const mineOut = r.mine && !r.rows.some((x) => x.me);
     return `${scope}${chips(["xp", "join", "grow"], metric)}
-      ${r.rows.length ? rowsHtml(r.rows, metric, (x) => x.name, sub) : `<div class="bd-empty">${icon("trophy")}<p><b>아직 순위에 든 학교가 없어요.</b><br>3명 이상 함께한 학급의 사람 수를 더해 한 학교에서 5명부터 순위에 나와요.</p></div>`}
+      ${r.rows.length ? listHtml(r.rows, metric, (x) => x.name, sub) : `<div class="bd-empty">${icon("trophy")}<p><b>아직 순위에 든 학교가 없어요.</b><br>3명 이상 함께한 학급의 사람 수를 더해 한 학교에서 5명부터 순위에 나와요.</p></div>`}
       ${mineOut ? `<p class="bd-sub">${icon("buildings")}우리 학교</p>${rowsHtml([r.mine], metric, (x) => x.name, (x) => (x.rank == null ? `아직 순위 밖이에요 · 3명 이상 함께한 학급의 사람 수를 더해 5명부터 들어요${x.joined ? ` · 지금 ${x.joined}명` : ""}` : sub(x)))}` : ""}
       ${r.total > r.rows.length ? `<p class="hint">순위에 든 학교 ${r.total}곳 가운데 위에서 ${r.rows.length}곳을 보여 줘요.</p>` : r.total ? `<p class="hint">순위에 든 학교는 ${r.total}곳이에요.</p>` : ""}`;
   }
@@ -154,8 +171,8 @@
   function open(o) {
     o = o || {};
     S.code = o.code || null; S.label = o.label || ""; S.back = 0; S.scope = "sido"; S.sido = "";
-    const saved = store.get("boardView", null);
-    S.view = S.code ? "class" : !ACCOUNT.me ? "schools" : VIEWS.some(([v]) => v === saved) ? saved : "class";
+    S.full = false;
+    S.view = S.code || ACCOUNT.me ? "class" : "schools"; // 열면 우리 반 목표가 맨 먼저(손님은 학교 순위만 볼 수 있어요)
     const box = $("#boardBox");
     paint();
     if (!box.open) box.showModal();
