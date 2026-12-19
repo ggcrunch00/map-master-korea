@@ -90,7 +90,7 @@
 | `js/board.js` | 순위표(학급·학교 단위만, 학생 개인 순위는 없음): 우리 반이 함께 이루는 목표, 학교 안 학급 순위, 시도·전국 학교 순위를 이번 주·이번 달로. 셈법은 `server/CONTRACT.md`의 「순위표」 |
 | `js/report.js` | 제보하기: 오른쪽 위 확성기 단추와 창. 지금 게임·문제·화면을 저절로 붙여 백엔드의 `report` 로 보냄(누가 보냈는지는 싣지 않음). 시험은 `tests/report_test.js` |
 | `js/bgm.js`, `assets/bgm/` | 배경음 2곡(첫 화면·설정용 `hub.mp3`, 놀이·결과용 `play.mp3`)과 소리 설정 창(효과음·배경음 따로, 크기). 곡은 처음 필요할 때만 받음(1.2MB·1.1MB) |
-| `js/backend-supabase.js`, `server/` | 실제 서버(Supabase) 연결 파일과 서버 쪽 자료: 약속 `CONTRACT.md`, 서버 규칙 `sql/01~05`(분석용 질의 `90_analysis.sql`), 배포 순서 `DEPLOY.md`, 보안 점검표 `SECURITY.md`, 개인정보 안내 `PRIVACY.md`·처리방침 틀 `privacy_template.html`, 로컬 시험 `test/` |
+| `js/backend-supabase.js`, `server/` | 실제 서버(Supabase) 연결 파일과 서버 쪽 자료: 약속 `CONTRACT.md`, 서버 규칙 `sql/01~05`(분석용 질의 `90_analysis.sql`), 배포 순서 `DEPLOY.md`, 실서버 첫 확인 차례 `LIVE_CHECK.md`(도구 `live_check.sh`·`sql/91_live_check.sql`), 보안 점검표 `SECURITY.md`, 개인정보 안내 `PRIVACY.md`·처리방침 틀 `privacy_template.html`, 로컬 시험 `test/` |
 | `tools/make_deploy.py` | 배포본(`dist/`) 만들기: 올릴 파일만 모으고, `js/config.js`를 배포 값으로 다시 쓰고, 보안 머리말(`_headers`·`<meta>`)을 붙임. 관리 키처럼 넣으면 안 되는 값은 거절 |
 | `js/explore.js` | 기억해서 찾기, 단서 모아 찾기, 두 곳 사이 찾기, 으뜸 찾기(초성 보고 찾기는 `js/shape.js`의 단서 게임) |
 | `js/spot.js`, `data/spots.js` | 자연 지형 찾기(TM·밀러 도법으로 위경도 → 지도 좌표, 대권 거리 채점)와 지형 91곳 자료(출처 src 2개 이상) |
