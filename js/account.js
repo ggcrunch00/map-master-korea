@@ -20,7 +20,7 @@
   const CFG = () => window.MMK_CONFIG || {};
   // 기기 설정: 계정과 상관없이 기기에 하나. 새 설정 키를 만들면 여기에 넣어요(안 넣으면 '내 기록'으로 여겨 계정마다 따로 담김)
   const DEVICE = new Set(["atlas", "contrast", "zoom", "help", "sound", "tab", "theme", "grp", "dongSido", "prodMode", "shapeAns", "dexOpen", "editAtlas", "packs", "pack", "acct",
-    "bgm", "bgmVol", "tsess", "tSchool", "boardDemo", "boardView", "lastCode", "seen"]);
+    "bgm", "bgmVol", "tsess", "tSchool", "boardDemo", "boardView", "lastCode", "seen", "pairWith"]);
   // mock.* 서버 흉내 자료, q.<계정> 아직 못 올린 판, dirty.<계정> 아직 못 올린 내 기록 표시, gen.<계정> 이 기기가 아는 기록 세대 번호,
   // base.<계정> 이 기기가 마지막으로 받은(올린) 서버 묶음의 판 번호(rev)
   // lastg.<계정> 놀이·설정마다 지난 판의 맞힌 수와 놓친 이름(결과 화면의 '지난번보다', js/progress.js better). 서버로는 올리지 않아요

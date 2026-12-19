@@ -415,6 +415,7 @@ const GAMES = [
   { id: "puzzle", kind: "puz", engine: "puzzle", atlases: KD, lvs: () => [1, 2], title: "지도 퍼즐", desc: "조각을 끌어 제자리에 놓아 지도를 완성해요." },
   { id: "color", kind: "puz", engine: "color", atlases: ["korea", "world"], note: (lg) => window.ENGINES.color.note(lg), title: "이웃은 다른 색", desc: "맞닿은 곳은 다른 색으로 지도를 칠해요." },
   { id: "label", kind: "puz", engine: "label", atlases: KD, lvs: () => [1, 2], note: (lg) => window.ENGINES.label.note(lg), title: "이름표 붙이기", desc: "이름표를 골라 빈 지도의 제자리에 붙여요." },
+  { id: "pair", kind: "puz", engine: "pair", atlases: ["korea", "world"], note: (lg) => window.ENGINES.pair.note(lg), title: "짝 맞추기", desc: "카드를 두 장씩 뒤집어 이름과 땅 모양·국기·수도의 짝을 찾아요." },
   { id: "daily", kind: "day", engine: "name", daily: true, note: dailyNote, share: dailyShare, atlases: ["korea"], title: "오늘의 문제", desc: "날마다 새로 나오는 10문제예요. 모두 같은 문제를 풀고 결과를 나눠요." },
 ];
 // 예전 주소(#product 등)는 문제로 찾기의 주제로
@@ -423,7 +424,7 @@ const gameBy = Object.fromEntries(GAMES.map((g) => [g.id, g]));
 GAMES.filter((g) => g.clue).forEach((g) => Object.assign(g, { menu: shapeMenu, onStart: shapeStart, onAsk: g.clue === "where" ? whereAsk : shapeAsk, onDone: shapeDone }));
 const ENG = () => (window.ENGINES && window.ENGINES[G.mode]) || {};
 // 엔진·자료가 아직 없는 게임은 '준비 중'
-const ready = (g) => !!g.engine && (!g.engine.match(/^(latlon|nbr|bigger|dist|puzzle|climate|dir|order|cont|spot|timeline|flagpick|rush|era|hemi|odd|photo|between|top|twenty|memory|color|label)$/) || !!(window.ENGINES && window.ENGINES[g.engine] && (!window.ENGINES[g.engine].ready || window.ENGINES[g.engine].ready())))
+const ready = (g) => !!g.engine && (!g.engine.match(/^(latlon|nbr|bigger|dist|puzzle|climate|dir|order|cont|spot|timeline|flagpick|rush|era|hemi|odd|photo|between|top|twenty|memory|color|label|pair)$/) || !!(window.ENGINES && window.ENGINES[g.engine] && (!window.ENGINES[g.engine].ready || window.ENGINES[g.engine].ready())))
   && (!g.clue || g.clue === "shape" || clueReady(g.clue));
 
 // 문제로 찾기의 주제: 내용은 게임이 아니라 주제로 고름(안 C)
@@ -461,7 +462,7 @@ const starRow = (n, cls = "") => `<span class="starrow ${cls}" role="img" aria-l
 const GICON = { choro: "palette", season: "cloud-lightning", find: "magnifying-glass", quiz: "chat-circle-text", latlon: "crosshair", spot: "mountains", nbr: "circles-three-plus", fill: "pencil-simple-line", shape: "polygon", where: "paint-bucket",
   flagpick: "flag-banner", flag: "flag", capital: "bank", rush: "timer", hot: "thermometer-hot", route: "path", climate: "cloud-sun", bigger: "scales", dist: "ruler", order: "sort-ascending", dir: "compass",
   cont: "globe-hemisphere-east", hemi: "circle-half", belong: "tree-structure", era: "hourglass-medium", odd: "detective", timeline: "calendar-dots", puzzle: "puzzle-piece", daily: "calendar-star", photo: "camera",
-  cho: "text-t", between: "intersect", top: "ranking", twenty: "list-magnifying-glass", memory: "brain", color: "paint-bucket", label: "tag" };
+  cho: "text-t", between: "intersect", top: "ranking", twenty: "list-magnifying-glass", memory: "brain", color: "paint-bucket", label: "tag", pair: "copy" };
 const TAB_ICON = { play: "map-trifold", course: "books", hist: "scroll" };
 const ATLAS_WORD = { korea: "우리나라", dong: "읍면동", world: "세계" };
 const gicon = (g, cls = "") => `<span class="gicon ${cls}" data-k="${g.kind}" aria-hidden="true">${icon(GICON[g.id] || "map-pin")}</span>`;
@@ -546,7 +547,7 @@ $("#tabs").onkeydown = (e) => {
 
 // ───────── 게임 설정 ─────────
 const G = { game: null, mode: null, atlas: store.get("atlas", "korea"), lv: 1, timed: true, grp: store.get("grp", {}), cat: "전체", n: 10, on: false,
-  ans: store.get("shapeAns", "map"), theme: store.get("theme", "geo"), team: false, from: null };
+  ans: store.get("shapeAns", "map"), theme: store.get("theme", "geo"), team: false, from: null, pairWith: store.get("pairWith", "flag") };
 const bank = () => gameBy[G.game].bank();
 // 분야 칩: 문제 꾸러미의 분야(cat)로 만듦
 function paintCats() {
@@ -578,7 +579,7 @@ function parseHash(h) {
 }
 // 주소·코스에서 온 값 가운데 고를 수 있는 것이 정해진 키. 이 밖의 값(#order?scope=zzz, %, -1 …)은 읽지 않아 기본값이 그대로 남아요(DEVNOTES 1절: 모르는 값은 기본값으로).
 // 글로 이름을 정하는 키(cat·tag·era·grp·theme)는 설정 화면이 모르는 값을 기본값으로 되돌려요. applyPreset 에 새 키를 더하면 여기에도 넣어요(tests/core_test.js 의 '주소 값 훑기'가 키를 applyPreset 에서 읽어 모든 게임에 넣어 봐요).
-const PRESET_OK = { lv: ["1", "2", "3"], n: ["10", "20", "0"], timed: ["0", "1"], ans: ["map", "pick", "type"], pmode: ["show", "hide"], metric: ["area", "pop", "dens"], dirs: ["4", "8"], scope: ["sido", "unit"], ask: ["name", "era"], hide: ["0", "1"], plain: ["0", "1"], hemi: ["1", "2"] };
+const PRESET_OK = { lv: ["1", "2", "3"], n: ["10", "20", "0"], timed: ["0", "1"], ans: ["map", "pick", "type"], pmode: ["show", "hide"], metric: ["area", "pop", "dens"], dirs: ["4", "8"], scope: ["sido", "unit"], ask: ["name", "era"], hide: ["0", "1"], plain: ["0", "1"], hemi: ["1", "2"], with: ["shape", "flag", "capital"] };
 const presetOk = (p, k) => p[k] != null && PRESET_OK[k].includes(String(p[k]));
 const atlasOk = (a) => ["korea", "world", "dong"].includes(a) || (String(a).startsWith("dong") && DONG_SIDO.some(([c]) => "dong" + c === a));
 function applyPreset(p) {
@@ -599,6 +600,7 @@ function applyPreset(p) {
   if (presetOk(p, "ask")) G.photoAsk = String(p.ask); // 사진으로 보는 역사: name(이름)·era(시대)
   if (presetOk(p, "hide")) G.contHide = +p.hide; // 코스는 숫자 0도 넘김(if (p.hide)로는 0이 무시되던 오류) // 어느 대륙일까: 나라 이름 가리기
   if (presetOk(p, "plain")) G.spotPlain = String(p.plain) === "1"; // 코스는 숫자 1, 주소는 글자 "1" // 자연 지형 찾기: 백지도
+  if (presetOk(p, "with")) G.pairWith = String(p.with); // 짝 맞추기: 이름과 짝지을 것(세계 지도)
   if (presetOk(p, "hemi")) G.hemiMode = +p.hemi; // 어느 반구일까: 1 남북만, 2 남북+동서
 }
 async function openGame(id, preset = {}, from = null) {
@@ -666,7 +668,7 @@ function stageRows() {
     [3, `${all} ${M.unitName}`, M.id === "korea" ? "227개 시군구 + 세종·제주시·서귀포시" : `${qu.length}개 ${M.unitName}`],
   ].filter(([lv]) => lvs.includes(lv));
 }
-const BY_LV = ["name", "fill", "hot", "route", "nbr", "puzzle", "bigger", "rush", "between", "twenty", "memory", "label"]; // 범위를 단계로 고르는 게임
+const BY_LV = ["name", "fill", "hot", "route", "nbr", "puzzle", "bigger", "rush", "between", "twenty", "memory", "label", "pair"]; // 범위를 단계로 고르는 게임
 const HOW = {
   quiz: "문제를 읽고 정답인 곳을 지도에서 눌러요. 맞히거나 놓치면 해설이 나와요. 한 문제에 기회는 세 번이에요.",
   name: "이름을 보고 지도에서 그곳을 눌러요. 한 문제에 기회는 세 번이에요.",

@@ -30,6 +30,8 @@ const GAMES = [
   ["#color?atlas=korea&lv=3", "colr"], ["#color?atlas=world&lv=3", "colr"],
   // 12-18 이름표 붙이기(이름표 줄·칠·이름표를 남기는 게임). 자세한 점검은 tests/label_test.js
   ["#label?atlas=korea&lv=1", "lab"], ["#label?atlas=world&lv=2&grp=af", "lab"], ["#label?atlas=dong11&lv=1", "lab"],
+  // 12-19 짝 맞추기(카드 칸·지도 칠을 남기는 게임). 자세한 점검은 tests/pair_test.js
+  ["#pair?atlas=korea&lv=1", "pair"], ["#pair?atlas=world&with=flag&grp=eu", "pair"],
 ];
 const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 (async () => {
@@ -80,6 +82,9 @@ const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) {
       } else if (kind === "colr") { // 풀이기의 답대로 색을 고르고 곳마다 눌러 한 장을 다 칠함
         const plan = await p.evaluate(() => { const { s, k } = cur().colr, sol = window.ENGINES.color.solve(s, k); return s.nodes.map((n) => [n.codes[0], sol.get(n.key)]); });
         for (const [c, i] of plan) { await p.click(`#ansOpts .colr-btn[data-i="${i}"]`); await clickUnit(c); await p.waitForTimeout(40); }
+      } else if (kind === "pair") { // 짝끼리 차례로 엶
+        const by = await p.evaluate(() => { const o = {}; ENG().st.cards.forEach((c, i) => { if (!c.done) (o[c.k] = o[c.k] || []).push(i); }); return Object.values(o); });
+        for (const [i, j] of by) { await p.click(`.pair-card[data-i="${i}"]`); await p.click(`.pair-card[data-i="${j}"]`); await p.waitForTimeout(40); }
       } else if (kind === "lab") { // 남은 이름표를 하나씩 골라 그 곳을 누름
         const ks = await p.evaluate(() => [...document.querySelectorAll("#ansOpts .lab-chip:not(:disabled)")].map((b) => [b.dataset.k, cur().lab.s.by[b.dataset.k].codes[0]]));
         for (const [k, c] of ks) { await p.click(`#ansOpts .lab-chip[data-k="${k}"]`); await clickUnit(c); await p.waitForTimeout(60); }

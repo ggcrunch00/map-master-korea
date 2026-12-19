@@ -569,3 +569,32 @@ h1, h2, h3, .prompt .name { text-wrap: balance; }
   .lab-chip { flex: none; min-height: 42px; padding: var(--sp-2) var(--sp-3); white-space: nowrap; touch-action: pan-x; }
   .prompt.lab-tight .sub, .prompt.lab-tight .ask { display: none; }
 }
+
+/* ── 짝 맞추기(js/pair.js): 카드 12장(4칸 × 3줄). 뒷면은 먹색 바탕에 경위선 무늬, 앞면은 흰 판. 찾은 짝은 초록 테, 보여 준 짝은 붉은 테 ── */
+.u.pair-miss { fill: var(--bad-soft); stroke: var(--bad-soft); }
+.opts4 > .pair-grid { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-2); }
+.pair-card { position: relative; min-width: 0; min-height: 76px; padding: var(--sp-1); border: 0; border-radius: var(--r-md); background: var(--panel); color: var(--ink); display: grid; place-items: center; overflow: hidden;
+  font-family: var(--body); font-weight: 700; font-size: var(--fs-2); line-height: 1.2; box-shadow: inset 0 0 0 1.5px var(--panel-line); cursor: pointer; }
+.pair-card:not(.up) { background: var(--sea); box-shadow: none; }
+.pair-card:not(.up):hover { box-shadow: inset 0 0 0 3px var(--accent); }
+.pair-back { position: absolute; inset: 5px; border-radius: calc(var(--r-md) - 4px); border: 1.5px solid color-mix(in srgb, var(--coast) 55%, transparent);
+  background-image: linear-gradient(color-mix(in srgb, var(--coast) 28%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--coast) 28%, transparent) 1px, transparent 1px);
+  background-size: 14px 14px; background-position: center; }
+.pair-card.up { animation: pair-in 0.22s ease-out; }
+.pair-card.up:not(.done) { box-shadow: inset 0 0 0 3px var(--accent); }
+.pair-card.done { background: var(--ok-bg); box-shadow: inset 0 0 0 2px var(--ok); cursor: default; animation: none; }
+.pair-card.done.shown { background: var(--bad-soft); box-shadow: inset 0 0 0 2px var(--bad); }
+.pair-name.long, .pair-cap.long { font-size: var(--fs-1); }
+.pair-name { overflow-wrap: anywhere; word-break: keep-all; text-align: center; }
+.pair-cap { display: grid; justify-items: center; gap: 2px; overflow-wrap: anywhere; word-break: keep-all; text-align: center; }
+.pair-cap small { font-size: var(--fs-1); font-weight: 700; color: var(--muted); }
+.pair-card img { width: auto; max-width: 100%; height: 52px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 4px; box-shadow: 0 0 0 1px rgb(0 0 0 / .18); }
+.pair-sil { width: 100%; height: 58px; }
+.pair-sil path { fill: var(--ink); stroke: var(--ink); stroke-width: 0.4; vector-effect: non-scaling-stroke; }
+@keyframes pair-in { from { transform: scaleX(0.2); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .pair-card.up { animation: none; } }
+@media (max-width: 760px) {
+  .pair-card { min-height: 58px; font-size: var(--fs-1); }
+  .pair-card img { height: 40px; }
+  .pair-sil { height: 46px; }
+}
