@@ -50,9 +50,9 @@ const W = +(process.argv[2] || 390), VP = W < 500 ? { width: 390, height: 844 } 
   ok((await cards(p)).length === 3, 'Esc 로 닫았다 열어도 카드가 남음');
   await p.click('.cls [data-act="roster"]'); await p.waitForTimeout(500);
   ok(!!(await p.$('#clsView .roster')) && (await cards(p)).length === 3, '‘학급 기록’을 눌러도 카드가 남음');
-  await p.click('.cls [data-act="add"]'); await p.waitForTimeout(300); await p.click('.cls [data-act="edit"]'); await p.waitForTimeout(300);
+  await p.click('.cls [data-act="nums"]'); await p.waitForTimeout(300); await p.click('.cls [data-act="edit"]'); await p.waitForTimeout(300);
   await p.click('#acctBody [data-v="student"]'); await p.waitForTimeout(300); await p.click('#acctBody [data-v="teacher"]'); await p.waitForTimeout(600);
-  ok((await cards(p)).length === 3, '번호 더하기·고치기·학생 탭에 다녀와도 카드가 남음');
+  ok((await cards(p)).length === 3, '번호 고치기·고치기·학생 탭에 다녀와도 카드가 남음');
   // 한 번호의 새 비밀번호도 카드에 반영(옛 비밀번호가 적힌 카드가 남지 않게)
   await p.click('.cls [data-act="roster"]'); await p.waitForTimeout(400); await p.click('.roster .link-btn[data-n="1"]'); await p.waitForTimeout(500);
   const newPin = ((await p.textContent('#pinNew')).match(/새 비밀번호는\s*(\d{4})/) || [])[1]; cs = await cards(p);

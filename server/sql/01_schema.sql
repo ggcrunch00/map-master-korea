@@ -87,7 +87,7 @@ create index if not exists classes_school on mmk.classes (school_id) where schoo
 
 create table if not exists mmk.students (
   code text not null references mmk.classes (code) on delete cascade,
-  num int not null check (num between 1 and 60),
+  num int not null check (num between 1 and 99),
   pin_hash text not null,
   bundle jsonb, bundle_at timestamptz,          -- 학생 화면의 기록 묶음(화면 복원용. 서버는 믿지 않음)
   bundle_rev int not null default 0,            -- 묶음의 판 번호: 올릴 때마다 +1. 화면이 아는 번호(base)와 같을 때만 받아요(앞 기기의 옛 사본이 새 기록을 덮어쓰지 않게)
@@ -98,6 +98,11 @@ create table if not exists mmk.students (
   primary key (code, num));
 alter table mmk.students add column if not exists gen int not null default 0; -- 먼저 올린 서버에 다시 돌릴 때
 alter table mmk.students add column if not exists bundle_rev int not null default 0; -- 먼저 올린 서버에 다시 돌릴 때
+-- 번호 고치기(12-19): 번호는 1~99(여학생 1~, 남학생 31~ 처럼 떨어진 번호). 선생님이 뺀 번호(전출 등)는 기록을 지우고 줄만 남겨 off 로 둬요.
+--   줄을 남기는 까닭: 뺀 번호를 다시 넣을 때 gen·bundle_rev 를 이어 가야, 그 번호를 쓰던 기기의 옛 사본이 새 학생 기록으로 올라가지 않아요
+alter table mmk.students add column if not exists off boolean not null default false;
+alter table mmk.students drop constraint if exists students_num_check;
+alter table mmk.students add constraint students_num_check check (num between 1 and 99);
 -- 판 번호가 생기기 전부터 묶음이 있던 줄은 1 로 올려 둬요. 새 규칙에서는 묶음이 있으면 판 번호가 1 이상이라(올릴 때마다 +1, 지우기는 묶음을 비우고 +1)
 --   여러 번 돌려도 같아요. 0 으로 두면 화면이 아는 번호가 없거나(base 없음) 0 인 올리기가 그대로 받아들여져, 합치지 않고 서버 기록을 덮어쓸 수 있어요
 --   (화면 파일이 먼저 올라가 옛 서버의 받기 답을 '빈 묶음·0'으로 읽은 기기 등. server/DEPLOY.md 의 '올리는 차례')
@@ -151,7 +156,7 @@ create table if not exists mmk.rate (k text not null, win timestamptz not null, 
 --   「개인정보의 안전성 확보조치 기준」 제8조(개인정보취급자의 접속기록 1년 이상 보관). keep_tlog_days 뒤에 mmk.cleanup() 이 지워요.
 --   선생님이 탈퇴해도 이 기록은 남아야 해서(누가 무엇을 지웠는지) 다른 표에 매달지 않고(외래 키 없음) 전자우편을 함께 적어 둬요.
 --   act: open(학급 관리 열기) · roster(학급 기록 보기) · class_create · class_update · students_add · pin_reset · pins_reset ·
---        student_clear(한 번호 기록 지우기) · class_delete · teacher_delete(탈퇴)
+--        student_clear(한 번호 기록 지우기) · nums_set(번호 고치기: 빠진 번호의 기록도 지움) · class_delete · teacher_delete(탈퇴)
 create table if not exists mmk.tlog (
   id bigint generated always as identity primary key,
   at timestamptz not null, uid uuid not null, email text not null default '', ip text not null default '',

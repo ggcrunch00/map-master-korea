@@ -108,7 +108,7 @@ const play = (o) => Object.assign({ id: "server-test-" + String(++seq).padStart(
   eq("로그인 꼴", [a1.uid, a1.code, a1.num, a1.className, a1.school, /^[0-9a-f]{64}$/.test(a1.token), a1.exp - NOW], [c + "-1", c, 1, "5학년 1반", { id: S.id, name: S.name }, true, 12 * 3600e3]);
   eq("세션은 토큰의 해시로만 둠", [await one(`select count(*) from mmk.sessions where encode(th, 'hex') = '${a1.token}'`), await one(`select count(*) from mmk.sessions where th = sha256(convert_to('${a1.token}', 'UTF8'))`)], [0, 1]);
   eq("소문자·빈칸 섞인 학급 코드도 됨", E(await login(" " + c.toLowerCase() + " ", 1, A.pins[1])), "ok");
-  eq("꼴이 틀린 값은 세지 않고 거절", [E(await login("abc", 1, "1234")), E(await login(c, 0, "1234")), E(await login(c, 61, "1234")), E(await login(c, 1, "12a4")), E(await login("'; drop table mmk.students; --", 1, "1234")), await one(`select count(*) from mmk.login_fail where n > 0`)], ["bad", "bad", "bad", "bad", "bad", 0]);
+  eq("꼴이 틀린 값은 세지 않고 거절", [E(await login("abc", 1, "1234")), E(await login(c, 0, "1234")), E(await login(c, 100, "1234")), E(await login(c, 1, "12a4")), E(await login("'; drop table mmk.students; --", 1, "1234")), await one(`select count(*) from mmk.login_fail where n > 0`)], ["bad", "bad", "bad", "bad", "bad", 0]);
   const wrong = (pin) => (pin === "0000" ? "0001" : "0000");
   const seqOf = async (code, num, n, ip) => { const out = []; for (let i = 0; i < n; i++) { const r = await login(code, num, wrong(code === c ? A.pins[num] : ""), ip); out.push(r.err.code + (r.err.left != null ? r.err.left : "") + (r.err.wait != null ? r.err.wait : "")); } return out; };
   eq("5번 틀리면 잠김(남은 횟수 알려 줌)", await seqOf(c, 2, 5), ["bad4", "bad3", "bad2", "bad1", "locked300"]);
@@ -329,6 +329,33 @@ const play = (o) => Object.assign({ id: "server-test-" + String(++seq).padStart(
   eq("탈퇴 전", await cnt(Z.cls.code), [1, 3, 1, 1, 1, 1]);
   eq("선생님 탈퇴: 학급·학생·세션·판·잠금 기록과 로그인 계정까지 지워짐", [(await rpc("mmk_teacher_delete", {}, t3)).ok, await cnt(Z.cls.code), await one("select count(*) from auth.users where email = 'park@school.test'"), await one("select count(*) from mmk.teachers"), (await rpc("mmk_teacher", {}, t3)).ok], [{ account: true }, [0, 0, 0, 0, 0, 0], 0, 2, { signedIn: false }]);
   eq("학급 지우기: 딸린 것이 모두 지워짐", [E(await rpc("mmk_class_delete", { code: V2.cls.code }, t1)), await cnt(V2.cls.code), E(await rpc("mmk_resume", { token: tV2 }))], ["ok", [0, 0, 0, 0, 0, 0], "auth"]);
+  // ── 바-3. 번호 고치기(떨어진 번호·빠진 번호): 여학생 1~4, 남학생 31~32, 5번 전출 ──
+  {
+    const N = (await mk(t1, { name: "번호", size: 5 })).ok, nc = N.cls.code, P = { ...N.pins };
+    eq("만들 때는 1번부터 학생 수만큼(nums)", [N.cls.nums, N.cls.size], [[1, 2, 3, 4, 5], 5]);
+    const t5 = (await login(nc, 5, P[5])).ok.token;
+    await rpc("mmk_push", { token: t5, bundle: { prog: { xp: 50 } }, base: 0 });
+    const r = (await rpc("mmk_nums_set", { code: nc, nums: [32, 1, 2, 3, 4, 31, 31] }, t1)).ok;
+    eq("번호 고치기: 새 번호만 비밀번호, 뺀 번호를 알려 줌, 학생 수는 남은 번호 수", [r.cls.nums, r.cls.size, Object.keys(r.pins).sort(), r.removed], [[1, 2, 3, 4, 31, 32], 6, ["31", "32"], [5]]);
+    Object.assign(P, r.pins);
+    eq("뺀 번호: 들어와 있던 기기도 끝, 옛 비밀번호로도 못 들어옴(없는 번호와 같은 대답)", [E(await rpc("mmk_pull", { token: t5 })), E(await login(nc, 5, P[5])), E(await login(nc, 6, "1357"))], ["auth", "bad", "bad"]);
+    eq("뺀 번호: 기록은 지우고 줄만 남김(세대 번호 +1)", await one(`select jsonb_build_array(off, bundle, gen) from mmk.students where code = '${nc}' and num = 5`), [true, null, 1]);
+    eq("새 번호(31)로 들어옴", E(await login(nc, 31, P[31])), "ok");
+    eq("학급 기록·비밀번호 새로는 남은 번호만", [(await rpc("mmk_roster", { code: nc }, t1)).ok.map((x) => x.num), Object.keys((await rpc("mmk_pins_reset", { code: nc }, t1)).ok.pins).map(Number)], [[1, 2, 3, 4, 31, 32], [1, 2, 3, 4, 31, 32]]);
+    eq("뺀 번호는 비밀번호 새로·기록 지우기 못 함", [E(await rpc("mmk_pin_reset", { code: nc, num: 5 }, t1)), E(await rpc("mmk_student_clear", { code: nc, num: 5 }, t1))], ["invalid", "invalid"]);
+    const back = (await rpc("mmk_nums_set", { code: nc, nums: [1, 2, 3, 4, 5, 31, 32] }, t1)).ok;
+    const l5 = (await login(nc, 5, back.pins[5])).ok;
+    eq("뺐던 번호를 다시 넣으면: 새 비밀번호, 세대 번호는 이어서(옛 기기 사본이 안 올라오게), 묶음은 비어 있음", [Object.keys(back.pins), l5.gen, (await rpc("mmk_pull", { token: l5.token })).ok.bundle, back.removed], [["5"], 1, null, []]);
+    const more = (await rpc("mmk_students_add", { code: nc, n: 2 }, t1)).ok;
+    eq("번호 더하기는 가장 큰 번호 뒤에 이어서", [Object.keys(more.pins), more.cls.nums.slice(-3), more.removed], [["33", "34"], [32, 33, 34], undefined]);
+    const bad = []; for (const v of [[0], [100], [1.5], ["3"], [], null, { a: 1 }]) bad.push(E(await rpc("mmk_nums_set", { code: nc, nums: v }, t1)));
+    eq("번호 고치기: 0·100·소수·글자·빈 목록·null·객체는 invalid", bad, Array(7).fill("invalid"));
+    eq("번호 고치기: 60명 넘으면 limit, 남의 학급은 forbidden, 로그인 없으면 401", [E(await rpc("mmk_nums_set", { code: nc, nums: Array.from({ length: 61 }, (_, i) => i + 1) }, t1)), E(await rpc("mmk_nums_set", { code: nc, nums: [1] }, t2)), (await rpc("mmk_nums_set", { code: nc, nums: [1] })).http], ["limit", "forbidden", 401]);
+    const big = (await rpc("mmk_nums_set", { code: nc, nums: [98, 99] }, t1)).ok;
+    eq("99번 뒤로는 더할 수 없음", [big.cls.nums, E(await rpc("mmk_students_add", { code: nc, n: 1 }, t1))], [[98, 99], "limit"]);
+    eq("번호 고치기는 접속기록에 남음", (await one(`select count(*) from mmk.tlog where act = 'nums_set' and code = '${nc}'`)) >= 3, true);
+    await rpc("mmk_class_delete", { code: nc }, t1);
+  }
   // ── 제보: 손님도 보냄, 누가 보냈는지는 적지 않음, 꼴·횟수 살피기 ──
   {
     const R0 = await one("select count(*) from mmk.reports");

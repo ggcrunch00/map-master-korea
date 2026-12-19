@@ -226,3 +226,13 @@
 @media (prefers-reduced-motion: reduce) { .tier-shine::before, .tier-shine .tier-img { animation: none; } .switch, .switch i, .bd-goalbar i { transition: none; } }
 :root[data-contrast="high"] .tier-row li.off .tier-img { opacity: .6; }
 :root[data-contrast="high"] .bd-row.me { background: var(--panel); border-width: 3px; }
+/* 번호 고치기(js/me.js 의 showNums) */
+.num-prev { display: grid; gap: 6px; font-size: 0.9375rem; line-height: 1.5; }
+.num-prev:empty { display: none; }
+.num-prev p { margin: 0; overflow-wrap: anywhere; }
+.num-prev .ic { width: 16px; height: 16px; vertical-align: -2px; margin-right: 5px; fill: currentColor; }
+.num-add-l { color: var(--ok); }
+.num-del-l { color: var(--ink); }
+.num-bad { color: var(--bad); font-weight: 700; }
+.num-add { align-items: end; border-top: 1.5px dashed var(--panel-line); padding-top: 12px; }
+.num-add .field { flex: 1; }
