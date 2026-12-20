@@ -38,6 +38,10 @@ const GAMES = [
   ["#ox?atlas=korea&lv=3", "ox"], ["#words?atlas=world&lv=2&grp=eu", "words"],
   // 12-20 바뀐 이름표 찾기·짧은 길 여행. 자세한 점검은 tests/swap_test.js·trip_test.js
   ["#swap?atlas=korea&lv=3", "swap"], ["#trip?atlas=korea&lv=1", "trip"],
+  // 12-20 새 놀이 열 개. 자세한 점검은 tests/<이름>_test.js
+  ["#cappin?atlas=world&lv=3", "cappin"], ["#edge?atlas=korea&lv=3", "optkey:st.q.edge.ans.key"], ["#gather?atlas=korea&lv=1", "gather"], ["#snake?atlas=korea&lv=1", "snake"],
+  ["#sort?atlas=korea&lv=3", "sort"], ["#missing?atlas=korea&lv=1", "unit:st.gone.codes[0]"], ["#near?atlas=korea&lv=1", "optkey:st.B.key"], ["#arrive?atlas=korea&lv=3", "unit:st.B.codes[0]"],
+  ["#jumble?atlas=korea&lv=1", "unit:st.n.codes[0]"], ["#cross?atlas=korea&lv=1", "optkey:st.m.right.key"],
 ];
 const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 (async () => {
@@ -88,6 +92,20 @@ const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) {
       } else if (kind === "colr") { // 풀이기의 답대로 색을 고르고 곳마다 눌러 한 장을 다 칠함
         const plan = await p.evaluate(() => { const { s, k } = cur().colr, sol = window.ENGINES.color.solve(s, k); return s.nodes.map((n) => [n.codes[0], sol.get(n.key)]); });
         for (const [c, i] of plan) { await p.click(`#ansOpts .colr-btn[data-i="${i}"]`); await clickUnit(c); await p.waitForTimeout(40); }
+      } else if (kind.startsWith("optkey:")) { // 보기 단추 놀이: 엔진 상태에서 정답 보기의 열쇠를 읽어 그 단추를 누름
+        const k = await p.evaluate(`(() => { const st = ENG().st; return ${kind.slice(7)}; })()`); await p.click(`#ansOpts .opt[data-k="${k}"]`);
+      } else if (kind.startsWith("unit:")) { // 지도에서 한 곳을 누르는 놀이: 엔진 상태에서 정답 곳의 코드를 읽어 누름
+        await clickUnit(await p.evaluate(`(() => { const st = ENG().st; return ${kind.slice(5)}; })()`));
+      } else if (kind === "cappin") { // 수도 자리를 누름
+        const pt = await p.evaluate(() => { const e = ENG().st.e, q = new DOMPoint(e.p[0], e.p[1]).matrixTransform(svg.getScreenCTM()); return [q.x, q.y]; }); await p.mouse.click(pt[0], pt[1]);
+      } else if (kind === "gather") { // 목표를 만든 묶음을 맞닿은 차례로 모으고 끝내기
+        const cs = await p.evaluate(() => { const s = ENG().st, g = s.q.gather, order = [s.start], rest = g.set.slice(1); while (rest.length) { const k = rest.findIndex((x) => order.some((o) => o.nbs.includes(x))); order.push(...rest.splice(k < 0 ? 0 : k, 1)); } return order.slice(1).map((x) => x.codes[0]); });
+        for (const c of cs) { await clickUnit(c); await p.waitForTimeout(60); } await p.click(".ga-done");
+      } else if (kind === "snake") { // 컴퓨터가 찾은 길을 그대로
+        for (const c of await p.evaluate(() => ENG().st.q.snake.best.slice(1).map((x) => x.codes[0]))) { await clickUnit(c); await p.waitForTimeout(60); }
+        if (await p.evaluate(() => !ENG().st.lock)) await p.click(".sn-stop");
+      } else if (kind === "sort") { // 이름 여덟 개를 차례로 제 묶음에
+        for (let k = 0; k < 8; k++) { const key = await p.evaluate(() => { const s = ENG().st; return s.q.sort.items[s.i].g; }); await p.click(`.so-btn[data-k="${key}"]`); if (k < 7) await p.waitForFunction((i) => ENG().st.i > i, k, { timeout: 5000 }); }
       } else if (kind === "swap") { // 바뀐 두 곳을 누름
         for (const c of await p.evaluate(() => [cur().swap.a.codes[0], cur().swap.b.codes[0]])) { await clickUnit(c); await p.waitForTimeout(40); }
       } else if (kind === "trip") { // 가장 짧은 차례대로 누름
@@ -130,7 +148,7 @@ const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) {
         const sc0 = await p.textContent("#score");
         await solve(kind); await p.waitForTimeout(250);
         const fb = kind === "rush" ? ((await p.textContent("#score")) !== sc0 ? "맞아요(점수 오름)" : "점수 그대로") : await p.textContent("#feedback");
-        if (/맞아요|딱 맞았|찾았어요|도착|100점|가까워요|모두 찾았어요|이겼어요|비겼어요|빙고!|가장 짧은 길이에요/.test(fb)) okN++; else { errs.push(`${vw} ${h} 문제 ${i + 1}: 정답을 눌렀는데 '${fb.slice(0, 50)}' (앞 게임 ${prev})`); await p.screenshot({ path: `${OUT}/sw_${vw}_${h.replace(/\W+/g, "_")}_${i}.png` }); }
+        if (/맞아요|딱 맞았|찾았어요|도착|100점|가까워요|모두 찾았어요|이겼어요|비겼어요|빙고!|가장 짧은 길이에요|수도 .+에서 약|모은 인구는 약|목표를 이뤘어요|8곳 중 8곳/.test(fb)) okN++; else { errs.push(`${vw} ${h} 문제 ${i + 1}: 정답을 눌렀는데 '${fb.slice(0, 50)}' (앞 게임 ${prev})`); await p.screenshot({ path: `${OUT}/sw_${vw}_${h.replace(/\W+/g, "_")}_${i}.png` }); }
         // 다음 문제로
         for (let t = 0; t < 30; t++) { const s = await st(); if (s.next) { await p.click("#nextBtn"); break; } if (s.qi !== s0.qi || !s.on) break; await p.waitForTimeout(120); }
         await p.waitForTimeout(150);
@@ -151,7 +169,7 @@ const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) {
       if (kind !== "rush" && (await p.isVisible("#retryWrongBtn"))) {
         await p.click("#retryWrongBtn"); await p.waitForTimeout(500);
         const s = await st(); if (!s.on) errs.push(`${vw} ${h}: 틀린 곳만 다시 하기가 시작되지 않음`);
-        else { await solve(kind); await p.waitForTimeout(250); const fb = await p.textContent("#feedback"); if (!/맞아요|딱 맞았|찾았어요|도착|100점|가까워요|가장 짧은 길이에요/.test(fb)) errs.push(`${vw} ${h} 틀린 곳만: '${fb.slice(0, 50)}'`); }
+        else { await solve(kind); await p.waitForTimeout(250); const fb = await p.textContent("#feedback"); if (!/맞아요|딱 맞았|찾았어요|도착|100점|가까워요|가장 짧은 길이에요|수도 .+에서 약|모은 인구는 약|목표를 이뤘어요|8곳 중/.test(fb)) errs.push(`${vw} ${h} 틀린 곳만: '${fb.slice(0, 50)}'`); }
         await p.click("#quitBtn").catch(() => {}); await p.waitForTimeout(400);
       }
       await p.waitForTimeout(750); if (await p.isVisible("#againBtn")) { await p.click("#againBtn"); await p.waitForTimeout(500); if (!(await st()).on) errs.push(`${vw} ${h}: 다시 하기가 시작되지 않음`); }

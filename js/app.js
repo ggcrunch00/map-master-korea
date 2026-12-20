@@ -422,6 +422,16 @@ const GAMES = [
   { id: "words", kind: "name", engine: "words", atlases: ["korea", "world"], note: (lg) => window.ENGINES.words.note(lg), title: "지명 낱말 찾기", desc: "지도에 칠한 곳들의 이름을 글자판에서 찾아요." },
   { id: "swap", kind: "name", engine: "swap", atlases: ["korea", "world"], title: "바뀐 이름표 찾기", desc: "지도에 붙은 이름표 여섯 개 가운데 서로 바뀐 두 개를 찾아요." },
   { id: "trip", kind: "cmp", engine: "trip", atlases: ["korea"], title: "짧은 길 여행", desc: "출발지에서 네 곳을 모두 들르는 가장 짧은 차례를 찾아요." },
+  { id: "cappin", kind: "pos", engine: "cappin", atlases: ["world"], title: "수도 콕 짚기", desc: "칠한 나라에서 수도가 있는 자리를 지도에 콕 짚어요." },
+  { id: "arrive", kind: "pos", engine: "arrive", atlases: ["korea"], title: "방위와 거리로 찾기", desc: "출발한 곳에서 방위와 거리를 따라가면 닿는 곳을 찾아요." },
+  { id: "jumble", kind: "name", engine: "jumble", atlases: ["korea", "world"], title: "섞인 글자 이름", desc: "글자가 뒤섞인 이름을 바로잡고 그곳을 지도에서 찾아요." },
+  { id: "missing", kind: "name", engine: "missing", atlases: ["korea", "world"], title: "빠진 이름 찾기", desc: "이름 목록에서 빠진 한 곳을 지도에서 찾아요." },
+  { id: "sort", kind: "name", engine: "sort", atlases: ["korea", "world"], title: "갈래 나누기", desc: "섞여 있는 이름들을 두 시도나 두 대륙으로 나눠요." },
+  { id: "cross", kind: "clue", engine: "cross", atlases: ["korea"], title: "곧은 길이 지나는 곳", desc: "두 곳을 곧게 이은 길이 어디를 지나는지 맞혀요." },
+  { id: "near", kind: "cmp", engine: "near", atlases: ["korea", "world"], title: "가장 가까운 곳", desc: "한 곳에서 가장 가까운 곳을 네 곳 가운데에서 골라요." },
+  { id: "edge", kind: "cmp", engine: "edge", atlases: ["korea", "world"], title: "가장 북쪽은 어디", desc: "네 곳 가운데 가장 북쪽·남쪽·동쪽·서쪽에 있는 곳을 골라요." },
+  { id: "gather", kind: "cmp", engine: "gather", atlases: ["korea", "world"], title: "인구 모으기", desc: "맞닿은 곳을 모아 인구의 합을 목표에 가깝게 맞춰요." },
+  { id: "snake", kind: "puz", engine: "snake", atlases: ["korea", "world"], title: "한 번씩만 지나기", desc: "맞닿은 곳으로만 옮겨 가며, 간 곳은 다시 가지 않고 최대한 많이 지나요." },
   { id: "daily", kind: "day", engine: "name", daily: true, note: dailyNote, share: dailyShare, atlases: ["korea"], title: "오늘의 문제", desc: "날마다 새로 나오는 10문제예요. 모두 같은 문제를 풀고 결과를 나눠요." },
 ];
 // 예전 주소(#product 등)는 문제로 찾기의 주제로
@@ -430,7 +440,7 @@ const gameBy = Object.fromEntries(GAMES.map((g) => [g.id, g]));
 GAMES.filter((g) => g.clue).forEach((g) => Object.assign(g, { menu: shapeMenu, onStart: shapeStart, onAsk: g.clue === "where" ? whereAsk : shapeAsk, onDone: shapeDone }));
 const ENG = () => (window.ENGINES && window.ENGINES[G.mode]) || {};
 // 엔진·자료가 아직 없는 게임은 '준비 중'
-const ready = (g) => !!g.engine && (!g.engine.match(/^(latlon|nbr|bigger|dist|puzzle|climate|dir|order|cont|spot|timeline|flagpick|rush|era|hemi|odd|photo|between|top|twenty|memory|color|label|pair|bingo|land|ox|words|swap|trip)$/) || !!(window.ENGINES && window.ENGINES[g.engine] && (!window.ENGINES[g.engine].ready || window.ENGINES[g.engine].ready())))
+const ready = (g) => !!g.engine && (!g.engine.match(/^(latlon|nbr|bigger|dist|puzzle|climate|dir|order|cont|spot|timeline|flagpick|rush|era|hemi|odd|photo|between|top|twenty|memory|color|label|pair|bingo|land|ox|words|swap|trip|cappin|arrive|jumble|missing|sort|cross|near|edge|gather|snake)$/) || !!(window.ENGINES && window.ENGINES[g.engine] && (!window.ENGINES[g.engine].ready || window.ENGINES[g.engine].ready())))
   && (!g.clue || g.clue === "shape" || clueReady(g.clue));
 
 // 문제로 찾기의 주제: 내용은 게임이 아니라 주제로 고름(안 C)
@@ -468,7 +478,8 @@ const starRow = (n, cls = "") => `<span class="starrow ${cls}" role="img" aria-l
 const GICON = { choro: "palette", season: "cloud-lightning", find: "magnifying-glass", quiz: "chat-circle-text", latlon: "crosshair", spot: "mountains", nbr: "circles-three-plus", fill: "pencil-simple-line", shape: "polygon", where: "paint-bucket",
   flagpick: "flag-banner", flag: "flag", capital: "bank", rush: "timer", hot: "thermometer-hot", route: "path", climate: "cloud-sun", bigger: "scales", dist: "ruler", order: "sort-ascending", dir: "compass",
   cont: "globe-hemisphere-east", hemi: "circle-half", belong: "tree-structure", era: "hourglass-medium", odd: "detective", timeline: "calendar-dots", puzzle: "puzzle-piece", daily: "calendar-star", photo: "camera",
-  cho: "text-t", between: "intersect", top: "ranking", twenty: "list-magnifying-glass", memory: "brain", color: "paint-bucket", label: "tag", pair: "copy", bingo: "target", land: "crown", ox: "check-circle", words: "binoculars", swap: "shuffle", trip: "footprints" };
+  cho: "text-t", between: "intersect", top: "ranking", twenty: "list-magnifying-glass", memory: "brain", color: "paint-bucket", label: "tag", pair: "copy", bingo: "target", land: "crown", ox: "check-circle", words: "binoculars", swap: "shuffle", trip: "footprints",
+  cappin: "map-pin", arrive: "compass", jumble: "shuffle", missing: "question", sort: "stack", cross: "path", near: "ruler", edge: "flag-checkered", gather: "users-three", snake: "footprints" };
 const TAB_ICON = { play: "map-trifold", course: "books", hist: "scroll" };
 const ATLAS_WORD = { korea: "우리나라", dong: "읍면동", world: "세계" };
 const gicon = (g, cls = "") => `<span class="gicon ${cls}" data-k="${g.kind}" aria-hidden="true">${icon(GICON[g.id] || "map-pin")}</span>`;
@@ -674,7 +685,7 @@ function stageRows() {
     [3, `${all} ${M.unitName}`, M.id === "korea" ? "227개 시군구 + 세종·제주시·서귀포시" : `${qu.length}개 ${M.unitName}`],
   ].filter(([lv]) => lvs.includes(lv));
 }
-const BY_LV = ["name", "fill", "hot", "route", "nbr", "puzzle", "bigger", "rush", "between", "twenty", "memory", "label", "pair", "bingo", "land", "ox", "words", "swap", "trip"]; // 범위를 단계로 고르는 게임
+const BY_LV = ["name", "fill", "hot", "route", "nbr", "puzzle", "bigger", "rush", "between", "twenty", "memory", "label", "pair", "bingo", "land", "ox", "words", "swap", "trip", "cappin", "arrive", "jumble", "missing", "sort", "cross", "near", "edge", "gather", "snake"]; // 범위를 단계로 고르는 게임
 const HOW = {
   quiz: "문제를 읽고 정답인 곳을 지도에서 눌러요. 맞히거나 놓치면 해설이 나와요. 한 문제에 기회는 세 번이에요.",
   name: "이름을 보고 지도에서 그곳을 눌러요. 한 문제에 기회는 세 번이에요.",
