@@ -245,7 +245,7 @@ curl -sI "$SITE/index.html"    | grep -i -E "^(cache-control|etag|age|cf-cache-s
 | ⑨ 서버 쪽 로그아웃 | | | 세션 수 전→후 |
 | ⑩ 계정 지우기 | | | |
 | ⑪ 함수 목록·캐시 | | | 머리말 |
-| ⑫ 제보 읽는 길 | | | |
+| ⑫ 제보 읽는 길 | 12-21 | 됨 | 시험 화면 확성기 → "고마워요" → Table Editor 의 schema `mmk` > `reports` 에 줄이 보임(kind·msg·ctx). 그 화면의 'Add RLS policy' 는 누르지 않아요(표가 바깥에 열려요) |
 
 "안 됨"이 하나라도 있으면 학생에게 열기 전에 고쳐요. 결과를 작업 세션에 주면 이 표와 DEPLOY.md 9절을 함께 고쳐요.
 
