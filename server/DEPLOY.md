@@ -250,10 +250,13 @@ select cron.schedule('mmk-cron-log', '27 18 * * 0', $$delete from cron.job_run_d
 - [ ] 한 번 손으로 돌려 봄: `select mmk.cleanup();` — 지운 줄 수가 JSON 으로 나옴(`sessions`·`rate`·`login_fail`·`plays`·`classes`·`reps`·`tlog`)
 - [ ] 다음 날 `select jobname, status, start_time from cron.job_run_details j join cron.job using (jobid) order by start_time desc limit 5;` 에 성공 기록
 
-**사. Supabase 의 Security Advisor** 를 열어 봐요. 아래는 뜻한 대로라 그냥 둬도 돼요(실제로 뜨는지는 확인하지 못했어요).
+**사. Supabase 의 Security Advisor** 를 열어 봐요. 아래는 뜻한 대로라 그냥 둬도 돼요(12-21 시험 프로젝트에서 확인: 오류 0, 경고 42 = 아래 넷의 합, 알림 16).
 
 - `mmk` 표에 "RLS 는 켜졌는데 정책이 없음": 일부러 그래요(정책 없음 = 바깥에서는 모두 거절).
 - `mmk` 의 작은 도우미 함수 몇 개에 "search_path 가 정해지지 않음": 바깥에서 부를 수 없는 비공개 스키마의 함수이고, 바깥 문(`public.mmk_*`)이 `search_path` 를 비운 채로만 불러요.
+- "Public Can Execute SECURITY DEFINER Function"(0028) 8개: 학생·손님용 바깥 문 `mmk_board`·`login`·`logout`·`play`·`pull`·`push`·`report`·`resume`. 로그인 없이 불러야 하는 문이라 일부러 열어 뒀고, 함수 안에서 학생 토큰·횟수 한도로 막아요. **선생님 문이 이 목록에 끼어 있으면 안 돼요.**
+- "Signed-In Users Can Execute SECURITY DEFINER Function"(0029) 20개: 바깥 문 전부. 선생님 문은 함수 안에서 `auth.uid()` 로 주인을 확인해요.
+- "Leaked Password Protection Disabled": 비밀번호 로그인을 쓰지 않아서(선생님은 구글) 상관없어요.
 - 그 밖의 경고(특히 `public` 에 내가 모르는 표·함수가 보인다, 표가 바깥에 열려 있다)는 그냥 넘기지 마세요.
 
 ## 8. 운영
@@ -347,8 +350,8 @@ pg_dump "<이음 문자열>" --schema=mmk --no-owner --no-privileges -f mmk_$(da
 
 **12-19 시험 프로젝트 결과**(자세한 것은 [LIVE_CHECK.md 결과 표](LIVE_CHECK.md#결과-적는-표)):
 
-- **됨**: `ko-x-icu` 정렬 규칙, 서버 기록 설정 기본값·시간 제한(anon 3초·authenticated 8초), 공개용 키를 Bearer 에도 싣는 꼴(apikey 만도 됨), 방문자 주소 머리말(함수까지 오고, X-Forwarded-For 첫 칸으로 못 속임, 가짜 CF-Connecting-IP 는 403), 구글 로그인(GitHub Pages 시험 화면), 60명 학급 만들기(약 2초), 접속기록의 주소(진짜 방문자 주소). SQL 01~05·학교 목록이 오류 없이 올라감.
-- **아직**: Security Advisor, 서버 쪽 로그아웃(30분), 계정 지우기, 함수 목록 다시 읽기·화면 캐시, Table Editor 의 reports, '비밀번호 새로' 시간.
+- **됨**: `ko-x-icu` 정렬 규칙, 서버 기록 설정 기본값·시간 제한(anon 3초·authenticated 8초), 공개용 키를 Bearer 에도 싣는 꼴(apikey 만도 됨), 방문자 주소 머리말(함수까지 오고, X-Forwarded-For 첫 칸으로 못 속임, 가짜 CF-Connecting-IP 는 403), 구글 로그인(GitHub Pages 시험 화면), 60명 학급 만들기(약 2초), 접속기록의 주소(진짜 방문자 주소), Security Advisor(뜻한 것뿐, 12-21). SQL 01~05·학교 목록이 오류 없이 올라감.
+- **아직**: 서버 쪽 로그아웃(30분), 계정 지우기, 함수 목록 다시 읽기·화면 캐시, Table Editor 의 reports, '비밀번호 새로' 시간.
 
 ## 참고한 문서(2026-12-15 에 읽음)
 

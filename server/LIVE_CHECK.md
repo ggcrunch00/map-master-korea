@@ -238,7 +238,7 @@ curl -sI "$SITE/index.html"    | grep -i -E "^(cache-control|etag|age|cf-cache-s
 | ② 기록 설정·시간 제한 | 12-19 | 됨 | log_statement=ddl, log_min_duration_statement=-1, anon 3s, authenticated 8s |
 | ③ Bearer 공개용 키 | 12-19 | 됨 | 가) 200 `bad, left 4` / 나) 200 `bad, left 4`(번호가 달라 따로 셈). 화면 고칠 것 없음 |
 | ④ 방문자 주소 | 12-19 | 됨(작업 세션에서) | 보낸 4번이 모두 보낸 쪽 진짜 주소로 적힘(작업 세션은 나가는 주소가 여러 개라 4줄). `203.0.113.9` 없음 → X-Forwarded-For 첫 칸은 못 속임. 가짜 `CF-Connecting-IP` 는 앞단이 403 으로 막음. 선생님 컴퓨터에서 한 번 더 하면 좋음(주소 한 줄로 모이는지) |
-| ⑤ Security Advisor | | | 뜬 줄 |
+| ⑤ Security Advisor | 12-21 | 됨 | 오류 0. 경고 42 = search_path 13(mmk 도우미) + 0028 학생 문 8 + 0029 바깥 문 20 + 비밀번호 유출 검사 1. 알림 16 = mmk 표 RLS 정책 없음. 모두 뜻한 것(DEPLOY 7번 '사'). Health Advisor 오류 0 |
 | ⑥ 구글 로그인 | 12-19 | 됨 | 시험 화면(https://ggcrunch00.github.io/map-master-korea/, test-site 가지)에서 구글 로그인 → 학급 관리 화면, gmail 계정은 '확인 전'으로 잡힘. 학급 만들기(25명)도 됨 |
 | ⑦ 60명 학급 | 12-19 | 됨(만들기) | 만들기 약 2초(선생님이 잼). '비밀번호 새로'는 아직 안 잼 |
 | ⑧ 접속기록 주소 | 12-19 | 됨 | open·class_create·class_delete 가 선생님 집 인터넷 주소(국내 가정용 주소 하나)로 적힘. Supabase·Cloudflare 주소나 `?` 아님 → ④도 선생님 컴퓨터에서 맞음 |
