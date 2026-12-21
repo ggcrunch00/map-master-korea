@@ -12,6 +12,6 @@ window.MMK_CONFIG = {
     "vol": 0.35
   },
   "idleLogoutMin": 20,
-  "teacherIdleMin": 2,
+  "teacherIdleMin": 30,
   "privacyUrl": ""
 };
