@@ -340,3 +340,21 @@ body[data-screen="play"] .util .icon-btn::before, body[data-screen="fill"] .util
 .lightbox figcaption { justify-content: center; }
 .lightbox figcaption b { flex: 1 0 100%; }
 .pphoto figcaption a, .lightbox figcaption a { display: inline-flex; align-items: center; min-height: var(--tap); } /* 사진 출처 글 */
+/* 학생 목록이 좁은 창에서 잘리지 않게(12-19): 학급 관리 창 너비로 정해요. 판·도전과제·마지막은 레벨 칸 아래 한 줄로, 삭제는 그림만 */
+#clsView { container-type: inline-size; }
+.roster .r-sub { display: none; }
+@container (max-width: 640px) {
+  .roster th:nth-child(3), .roster td:nth-child(3), .roster th:nth-child(4), .roster td:nth-child(4), .roster th:nth-child(5), .roster td:nth-child(5) { display: none; }
+  .roster tr.r-add-row td { display: table-cell; }
+  .roster .r-sub { display: block; }
+  .roster td:nth-child(2) { white-space: normal; min-width: 6em; max-width: 9em; }
+  .roster td:nth-child(6), .roster td:nth-child(7) { white-space: normal; word-break: keep-all; }
+  .roster th, .roster td { padding-left: var(--sp-1); padding-right: var(--sp-1); }
+  .del-btn { padding: var(--sp-1); min-width: var(--tap); justify-content: center; }
+  .del-btn .t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+.ask-p { margin: 0 0 8px; color: var(--muted); }
+.ask-input { width: 100%; margin: 4px 0 16px; }
+textarea.ask-input { resize: vertical; font: inherit; }
+.ask-acts .go { font-size: 1.125rem; padding: 10px 22px; margin-bottom: 0; }
+@media (max-width: 760px) { .ask-box { width: 100vw; max-width: 100vw; } .ask-in { padding-bottom: max(18px, env(safe-area-inset-bottom)); } }

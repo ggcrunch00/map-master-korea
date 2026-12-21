@@ -43,7 +43,7 @@
       const want = btn.dataset.for ? (btn.dataset.for === "-" ? null : btn.dataset.for) : shown; delete btn.dataset.for;
       if (!sameAcct(want)) { tabMoved(); openMe(); return; } // 창을 띄운 뒤 다른 탭에서 로그인이 바뀜: 다른 학생을 내보내지 않음
       if (ACCOUNT.me) {
-        if (!confirm("나갈까요? 내 기록은 서버에 저장되고, 이 기기에서는 손님으로 바뀌어요.")) return;
+        if (!(await ASK.yes({ title: "나갈까요?", body: "내 기록은 서버에 저장되고, 이 기기에서는 손님으로 바뀌어요.", yes: "나가기" }))) return;
         if (!sameAcct(want)) { tabMoved(); openMe(); return; } // 묻는 동안 바뀜
         await ACCOUNT.logout(); openMe();
       } else { box.close(); openLogin(); }
@@ -283,13 +283,13 @@
       ${who.email ? '<p class="acct-note t-leave"><button class="link-btn" id="tDel" type="button">선생님 계정 지우기(탈퇴)</button> 내 전자우편 주소와 만든 학급, 학생 기록이 서버에서 모두 지워져요.</p>' : ""}`;
     bindTabs();
     if ($("#tOut")) $("#tOut").onclick = async () => {
-      if (pend.length && !confirm("아직 지우지 않은 비밀번호 카드가 있어요. 나가면 카드가 사라져요.\n나갈까요?")) return;
+      if (pend.length && !(await ASK.yes({ title: "나갈까요?", body: "아직 지우지 않은 비밀번호 카드가 있어요. 나가면 카드가 사라져요.", yes: "나가기" }))) return;
       pend = []; try { await B().teacherSignOut(); } catch {} paintTeacher();
     };
     if ($("#tDel")) $("#tDel").onclick = async () => {
-      if (!confirm(`선생님 계정과 만든 학급 ${list.length}개, 학생 기록을 모두 지울까요?\n되돌릴 수 없어요.`)) return;
-      if ((prompt("정말 지우려면 아래 칸에 지우기 라고 적어 주세요.") || "").trim() !== "지우기") return;
-      try { await B().teacherDelete(); } catch (e) { return alert(say(e)); }
+      if (!(await ASK.yes({ title: "선생님 계정을 지울까요?", warn: "지우면 되돌릴 수 없어요.", items: [`만든 학급 ${list.length}개와 학생 기록이 모두 지워져요.`], yes: "다음", danger: true }))) return;
+      if (((await ASK.text("정말 지우려면 아래 칸에 지우기 라고 적어 주세요.", { yes: "계정 지우기", danger: true })) || "").trim() !== "지우기") return;
+      try { await B().teacherDelete(); } catch (e) { return ASK.tell(say(e)); }
       pend = []; paintTeacher();
     };
     const sch = SCHOOL.mount($("#schMount"), { value: picked === "none" ? null : picked, none: picked === "none", onChange: (s, m) => { picked = s || (m === "none" ? "none" : null); store.set("tSchool", picked); } });
@@ -306,11 +306,11 @@
       const sc = sch.resolve();
       if (!sc.ok) { msg.className = "feedback no"; msg.textContent = sc.msg; return; }
       const schName = (x) => (x ? x.name : ""), dup = names.map((n) => ACCOUNT.labelOf(grade, n)).filter((lb) => list.some((c) => c.label === lb && schName(c.school) === schName(sc.value)));
-      if (dup.length && !confirm(`${dup.join(", ")}: 같은 이름의 학급이 이미 있어요.\n그래도 하나 더 만들까요?`)) return;
+      if (dup.length && !(await ASK.yes({ title: "그래도 하나 더 만들까요?", body: `${dup.join(", ")}: 같은 이름의 학급이 이미 있어요.`, yes: "만들기" }))) return;
       msg.className = "feedback"; msg.textContent = "만드는 중이에요…"; go.disabled = true;
       const made = [];
       try { for (const name of names) made.push(await B().createClass({ school: sc.value, grade, name, size, board: $("#cBoard").checked })); }
-      catch (err) { if (!made.length) { msg.className = "feedback no"; msg.textContent = say(err); go.disabled = false; return; } alert(say(err) + ` (${made.length}개는 만들었어요.)`); }
+      catch (err) { if (!made.length) { msg.className = "feedback no"; msg.textContent = say(err); go.disabled = false; return; } ASK.tell(say(err) + ` (${made.length}개는 만들었어요.)`); }
       keepPins(made); await paintTeacher(); paintPins(true);
     };
     body.querySelectorAll(".cls [data-act]").forEach((b) => (b.onclick = () => act(b.dataset.act, list.find((c) => c.code === b.closest(".cls").dataset.c))));
@@ -322,12 +322,12 @@
       if (a === "roster") return await showRoster(c);
       if (a === "board") { $("#acctBox").close(); return BOARD.open({ code: c.code, label: c.label }); }
       if (a === "pins") {
-        if (!confirm(`${c.label} 학생 ${c.size}명(${fmtNums(numsOf(c))}번)의 비밀번호를 모두 새로 만들까요?\n예전 비밀번호로는 들어올 수 없게 돼요.`)) return;
+        if (!(await ASK.yes({ title: `${c.label} 학생 ${c.size}명의 비밀번호를 모두 새로 만들까요?`, body: `${fmtNums(numsOf(c))}번 모두예요. 예전 비밀번호로는 들어올 수 없게 돼요.`, yes: "새로 만들기" }))) return;
         const r = await B().resetPins(c.code); keepPins([{ cls: c, pins: r.pins }]); return paintPins(true);
       }
       if (a === "edit") return showEdit(c);
-      if (a === "del" && confirm(`${c.label}(${c.code}) 학급과 학생 기록을 모두 지울까요? 되돌릴 수 없어요.`)) { await B().deleteClass(c.code); paintTeacher(); }
-    } catch (e) { alert(say(e)); }
+      if (a === "del" && (await ASK.yes({ title: `${c.label}(${c.code}) 학급을 지울까요?`, warn: "지우면 되돌릴 수 없어요.", items: ["학급과 학생 기록이 모두 지워져요."], yes: "학급 지우기", danger: true }))) { await B().deleteClass(c.code); paintTeacher(); }
+    } catch (e) { ASK.tell(say(e)); }
   }
   // ── 비밀번호 카드 ──
   // 비밀번호는 만들 때·새로 만들 때 서버가 한 번만 알려 줘요(서버에는 해시만 남아 다시 볼 수 없음).
@@ -351,7 +351,7 @@
       ${pinSheets()}
       <div class="row pin-acts"><button class="ghost" id="pinPrint" type="button">${icon("printer")}인쇄하기</button><button class="ghost" id="pinDone" type="button">${icon("check")}다 적었어요 · 카드 지우기</button></div></div>`;
     $("#pinPrint").onclick = printPins;
-    $("#pinDone").onclick = () => { if (confirm(`비밀번호 카드 ${n}장을 화면에서 지울까요?\n지우면 다시 볼 수 없어요.`)) { pend = []; paintPins(); } };
+    $("#pinDone").onclick = async () => { if (await ASK.yes({ title: `비밀번호 카드 ${n}장을 화면에서 지울까요?`, body: "지우면 다시 볼 수 없어요.", yes: "카드 지우기" })) { pend = []; paintPins(); } };
     if (scroll) v.scrollIntoView({ block: "start", behavior: "smooth" });
   }
   // 인쇄: 카드만 담은 판(#printArea)을 body 바로 아래에 만들어 그것만 찍어요(css/shell.css 의 인쇄 규칙).
@@ -369,22 +369,7 @@
   // 번호 고치기: 번호 목록을 적으면 그대로 맞춰요(서버 setNums). 여학생 1~13·남학생 31~43, 전출한 5번 삭제 같은 학급을 위해.
   //   새로 생기는 번호는 새 비밀번호 카드가 나오고, 빠지는 번호는 그 번호의 기록을 지워요(되돌릴 수 없어서 기록이 있는 번호는 따로 알려요)
   // 들고 있던 비밀번호 카드 가운데 빠진 번호의 것은 버려요
-  // 되돌릴 수 없는 일을 묻는 창(브라우저 기본 confirm 대신). 처음에는 '취소'에 초점이 있어 Enter 로는 실행되지 않아요.
-  function askDel({ title, warn, items, yes }) {
-    return new Promise((done) => {
-      const d = document.createElement("dialog");
-      d.className = "sheet-box ask-box"; d.setAttribute("aria-labelledby", "askT");
-      d.innerHTML = `<div class="ask-in"><p class="ask-t" id="askT">${esc(title)}</p><p class="ask-warn">${esc(warn)}</p>
-        <ul class="ask-list">${items.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
-        <div class="ask-acts"><button class="ghost" type="button" id="askNo">취소</button><button class="ghost danger" type="button" id="askYes">${icon("trash")}${esc(yes)}</button></div></div>`;
-      let ok = false;
-      const end = () => { d.remove(); done(ok); };
-      d.addEventListener("close", end, { once: true });
-      d.querySelector("#askNo").onclick = () => d.close();
-      d.querySelector("#askYes").onclick = () => { ok = true; d.close(); };
-      document.body.appendChild(d); d.showModal(); d.querySelector("#askNo").focus();
-    });
-  }
+  const askDel = (o) => ASK.yes({ ...o, danger: true }); // 되돌릴 수 없는 일을 묻는 창(js/ask.js)
   function dropPins(code, removed) {
     pend.forEach((x) => { if (x.cls.code === code) (removed || []).forEach((n) => delete x.pins[n]); });
     pend = pend.filter((x) => Object.keys(x.pins).length);
@@ -440,7 +425,7 @@
         note(`${r.cls.label} 번호를 고쳤어요`, `${r.cls.size}명 · ${fmtNums(numsOf(r.cls))}번`, "check");
       } catch (err) { msg.className = "feedback no"; msg.textContent = say(err); $("#numGo").disabled = false; }
     };
-    $("#numBack").onclick = () => showRoster(c).catch((e) => alert(say(e)));
+    $("#numBack").onclick = () => showRoster(c).catch((e) => ASK.tell(say(e)));
     v.scrollIntoView({ block: "start", behavior: "smooth" });
   }
   function showEdit(c) {
@@ -469,10 +454,12 @@
     const cnt = (x) => { const n = Math.floor(+x); return Number.isFinite(n) && n > 0 ? Math.min(n, 1e9) : 0; };
     const row = (r) => {
       const p = r.prog && typeof r.prog === "object" ? r.prog : null, num = cnt(r.num), lock = r.locked ? `<span class="tag-lock">${icon("lock-simple")}잠김</span>` : "";
-      const btn = `<button class="link-btn" data-n="${num}">새 비밀번호</button>`, wipe = `<button class="link-btn" data-wipe="${num}">지우기</button>`, out = `<button class="del-btn" data-out="${num}" data-rec="${r.last || p ? 1 : 0}" aria-label="${num}번 학생 삭제">${icon("trash")}삭제</button>`;
-      if (!p) return `<tr class="none"><td>${num}</td><td colspan="4">아직 안 들어옴 ${lock}</td><td>${btn}</td><td>${r.last ? wipe : ""}</td><td>${out}</td></tr>`;
+      const btn = `<button class="link-btn" data-n="${num}">새 비밀번호</button>`, wipe = `<button class="link-btn" data-wipe="${num}" aria-label="${num}번 기록 초기화">초기화</button>`, out = `<button class="del-btn" data-out="${num}" data-rec="${r.last || p ? 1 : 0}" aria-label="${num}번 학생 삭제">${icon("trash")}<span class="t">삭제</span></button>`;
+      // 좁은 창(학급 관리 창이 640px 아래)에서는 판·도전과제·마지막 칸을 숨기고 레벨 칸 아래 작은 줄(r-sub)로 보여 줘요(css/social.css)
+      if (!p) return `<tr class="none"><td>${num}</td><td>아직 안 들어옴 ${lock}</td><td></td><td></td><td></td><td>${btn}</td><td>${r.last ? wipe : ""}</td><td>${out}</td></tr>`;
       const L = PROG.levelOf(cnt(p.xp)), ach = p.ach && typeof p.ach === "object" ? Math.min(Object.keys(p.ach).length, N) : 0;
-      return `<tr><td>${num}</td><td>Lv ${cnt(L.lv)} <small>${esc(PROG.titleOf(L.lv).replace(" 탐험가", ""))}</small> ${lock}</td><td>${cnt(p.plays)}</td><td>${ach} / ${N}</td><td>${/^\d{4}-\d{2}-\d{2}$/.test(r.last || "") ? r.last.slice(5).replace("-", ".") : "-"}</td><td>${btn}</td><td>${wipe}</td><td>${out}</td></tr>`;
+      const last = /^\d{4}-\d{2}-\d{2}$/.test(r.last || "") ? r.last.slice(5).replace("-", ".") : "-";
+      return `<tr><td>${num}</td><td>Lv ${cnt(L.lv)} <small>${esc(PROG.titleOf(L.lv).replace(" 탐험가", ""))}</small> ${lock}<small class="r-sub">${cnt(p.plays)}판 · 도전 ${ach}/${N} · ${last}</small></td><td>${cnt(p.plays)}</td><td>${ach} / ${N}</td><td>${last}</td><td>${btn}</td><td>${wipe}</td><td>${out}</td></tr>`;
     };
     const v = $("#clsView");
     v.innerHTML = `<div class="cls-view"><p class="acct-h">${esc(c.label)} 학생 목록 <small>${cur.length}명 · ${esc(fmtNums(cur))}번</small></p>
@@ -488,7 +475,7 @@
       <p class="feedback" id="rMsg" aria-live="polite"></p>
       <p class="hint"><button class="link-btn" type="button" id="rBulk">여러 번호 한꺼번에 고치기</button> 학년 초에 1~13, 31~43 처럼 번호를 통째로 맞출 때 써요.</p>
       <p class="hint">학생이 나가기를 누르거나 판이 끝날 때 기록이 올라와요. ‘잠김’은 비밀번호를 여러 번 틀려 잠깐 막힌 번호예요(새 비밀번호를 만들면 풀려요).</p>
-      <p class="hint">‘지우기’는 그 번호의 기록(경험치·도전과제·올린 판)을 서버에서 모두 지워요. 보호자가 지워 달라고 하거나, 전학 간 번호를 새 학생에게 줄 때 써요.</p>
+      <p class="hint">‘초기화’는 번호는 그대로 두고 그 번호의 기록(경험치·도전과제·올린 판)만 서버에서 모두 지워요. 보호자가 지워 달라고 하거나, 그 번호를 새 학생에게 줄 때 써요.</p>
       <p class="hint">‘삭제’는 전학 간 학생처럼 그 번호를 학급에서 없애요. 기록도 함께 지워지고 그 번호로는 들어올 수 없어요. 잘못 삭제했으면 같은 번호를 다시 추가하면 돼요(기록은 돌아오지 않아요).</p></div>`;
     // 목록을 바꾼 뒤: 학급 줄(학생 수)과 이 목록을 새로 그리고 알림을 보여 줘요
     const redo = async (r, html) => {
@@ -499,7 +486,7 @@
     };
     v.querySelectorAll("[data-out]").forEach((b) => (b.onclick = async () => {
       const n = +b.dataset.out, rec = b.dataset.rec === "1";
-      if (cur.length <= 1) return alert("학생이 한 명뿐이라 삭제할 수 없어요. 학급을 없애려면 학급의 ‘지우기’를 눌러요.");
+      if (cur.length <= 1) return ASK.tell("학생이 한 명뿐이라 삭제할 수 없어요.\n학급을 없애려면 학급의 ‘지우기’를 눌러요.");
       const ok = await askDel({ title: `${n}번 학생을 삭제할까요?`, warn: "삭제하면 되돌릴 수 없어요.", yes: "삭제",
         items: [rec ? `${n}번의 기록(경험치·도전과제·올린 판)이 모두 지워져요.` : `${n}번은 아직 들어온 적이 없어요.`, `${n}번 비밀번호로는 더 들어올 수 없어요.`, "같은 번호를 다시 추가하면 새 비밀번호가 나와요(기록은 돌아오지 않아요)."] });
       if (!ok) return;
@@ -507,7 +494,7 @@
         if (ACCOUNT.me && ACCOUNT.me.uid === `${c.code}-${n}`) await ACCOUNT.logout(); // 이 기기에서 그 번호로 들어와 있으면 먼저 내보내요
         const r = await B().setNums(c.code, cur.filter((x) => x !== n));
         await redo(r, `${icon("check")}${esc(c.label)} <b>${n}번</b>을 삭제했어요. 이제 ${r.cls.size}명이에요.`);
-      } catch (e) { alert(say(e)); }
+      } catch (e) { ASK.tell(say(e)); }
     }));
     $("#rAdd").onsubmit = async (e) => {
       e.preventDefault();
@@ -526,22 +513,22 @@
     const openAdd = $("#rAddOpen");
     if (openAdd) openAdd.onclick = () => { openAdd.closest("tr").hidden = true; $("#rAdd").hidden = false; const i = $("#rAddIn"); i.focus(); i.select(); };
     $("#rAddNo").onclick = () => { $("#rAdd").hidden = true; $("#rMsg").textContent = ""; if (openAdd) { openAdd.closest("tr").hidden = false; openAdd.focus(); } };
-    $("#rBulk").onclick = () => showNums(c).catch((e) => alert(say(e)));
+    $("#rBulk").onclick = () => showNums(c).catch((e) => ASK.tell(say(e)));
     v.querySelectorAll("[data-n]").forEach((b) => (b.onclick = async () => {
       const n = +b.dataset.n;
-      if (!confirm(`${n}번 비밀번호를 새로 만들까요? 예전 비밀번호로는 들어올 수 없게 돼요.`)) return;
+      if (!(await ASK.yes({ title: `${n}번 비밀번호를 새로 만들까요?`, body: "예전 비밀번호로는 들어올 수 없게 돼요.", yes: "새로 만들기" }))) return;
       try { const r = await B().resetPin(c.code, n); keepPins([{ cls: c, pins: { [n]: r.pin } }]); paintPins(); await showRoster(c); const box = $("#pinNew"); box.hidden = false; box.innerHTML = `${icon("key")}${esc(c.label)} <b>${n}번</b>의 새 비밀번호는 <b class="pin-num">${esc(r.pin)}</b>이에요. 아래 비밀번호 카드에도 넣어 뒀어요.`; }
-      catch (e) { alert(say(e)); }
+      catch (e) { ASK.tell(say(e)); }
     }));
     v.querySelectorAll("[data-wipe]").forEach((b) => (b.onclick = async () => {
       const n = +b.dataset.wipe;
-      if (!confirm(`${n}번의 기록(경험치·도전과제·올린 판)을 모두 지울까요? 되돌릴 수 없어요.\n비밀번호도 새로 만들어져요.`)) return;
+      if (!(await ASK.yes({ title: `${n}번의 기록을 초기화할까요?`, warn: "초기화하면 되돌릴 수 없어요.", items: ["경험치·도전과제·올린 판이 모두 지워져요.", "번호는 그대로 남고 비밀번호는 새로 만들어져요."], yes: "초기화", danger: true }))) return;
       try {
         // 이 기기에서 그 번호로 들어와 있으면 먼저 내보내요(남은 사본이 다시 올라가지 않게)
         if (ACCOUNT.me && ACCOUNT.me.uid === `${c.code}-${n}`) await ACCOUNT.logout();
         const r = await B().clearStudent(c.code, n); keepPins([{ cls: c, pins: { [n]: r.pin } }]); paintPins(); await showRoster(c);
-        const box = $("#pinNew"); box.hidden = false; box.innerHTML = `${icon("check")}${esc(c.label)} <b>${n}번</b>의 기록을 지웠어요. 새 비밀번호는 <b class="pin-num">${esc(r.pin)}</b>이에요. 아래 비밀번호 카드에도 넣어 뒀어요.`;
-      } catch (e) { alert(say(e)); }
+        const box = $("#pinNew"); box.hidden = false; box.innerHTML = `${icon("check")}${esc(c.label)} <b>${n}번</b>의 기록을 초기화했어요. 새 비밀번호는 <b class="pin-num">${esc(r.pin)}</b>이에요. 아래 비밀번호 카드에도 넣어 뒀어요.`;
+      } catch (e) { ASK.tell(say(e)); }
     }));
     v.scrollIntoView({ block: "start", behavior: "smooth" });
   }

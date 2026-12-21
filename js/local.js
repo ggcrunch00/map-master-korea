@@ -80,8 +80,8 @@ function localMenu(box) {
   $("#pkNew").onclick = () => EDIT.open({ id: "p" + Date.now().toString(36), t: "", atlas: store.get("editAtlas", "korea"), q: [] });
   $("#pkEdit").onclick = () => EDIT.open(cur.id === "sample" ? { ...JSON.parse(JSON.stringify(cur)), id: "p" + Date.now().toString(36), t: cur.t.replace("예시: ", "") + " (내 것)" } : JSON.parse(JSON.stringify(cur)));
   $("#pkLink").onclick = () => showLink(cur);
-  $("#pkDel").onclick = () => {
-    if (!confirm(`'${cur.t}' 꾸러미를 이 기기에서 지울까요?`)) return;
+  $("#pkDel").onclick = async () => {
+    if (!(await ASK.yes({ title: `'${cur.t}' 꾸러미를 이 기기에서 지울까요?`, yes: "지우기", danger: true }))) return;
     const all = packsGet(); delete all[cur.id]; store.set("packs", all); store.set("pack", "sample"); G.atlas = "korea"; useAtlas("korea").then(paintMenu);
   };
   $("#pkLinkIn").onfocus = (e) => e.target.select();
@@ -135,7 +135,7 @@ var EDIT = {
   // 지도 바꾸기: 정답 이름이 지도마다 달라서 이미 넣은 문제가 있으면 확인
   async setAtlas(a) {
     if (a === this.pack.atlas) return;
-    if (this.pack.q.length && !confirm("지도를 바꾸면 지금까지 넣은 문제의 정답이 맞지 않을 수 있어요. 바꿀까요?")) { $("#eAtlas").value = this.pack.atlas; return; }
+    if (this.pack.q.length && !(await ASK.yes({ title: "지도를 바꿀까요?", body: "지금까지 넣은 문제의 정답이 맞지 않을 수 있어요.", yes: "바꾸기" }))) { $("#eAtlas").value = this.pack.atlas; return; }
     this.pack.atlas = a; store.set("editAtlas", a); await useAtlas(a); svg.classList.add("play");
     home = { x: 0, y: 0, width: M.w, height: M.h }; fitHome(); this.form.a = []; this.dirty = true; this.picks();
   },
@@ -155,13 +155,13 @@ document.addEventListener("DOMContentLoaded", () => {
   $("#eSaveQ").onclick = () => EDIT.saveQ();
   $("#eNewQ").onclick = () => { EDIT.reset(); EDIT.msg(""); };
   $("#eDone").onclick = () => EDIT.done();
-  $("#eBack").onclick = () => { if (EDIT.dirty && !confirm("저장하지 않은 것은 사라져요. 나갈까요?")) return; openGame("quiz", { theme: "local" }); };
+  $("#eBack").onclick = async () => { if (EDIT.dirty && !(await ASK.yes({ title: "나갈까요?", body: "저장하지 않은 것은 사라져요.", yes: "나가기" }))) return; openGame("quiz", { theme: "local" }); };
   $("#eAtlas").onchange = (e) => EDIT.setAtlas(e.target.value);
   $("#eAns").onclick = (e) => { const b = e.target.closest("button"); if (b) { EDIT.form.a.splice(+b.dataset.i, 1); EDIT.picks(); } };
-  $("#eList").onclick = (e) => {
+  $("#eList").onclick = async (e) => {
     const b = e.target.closest("button"); if (!b) return;
     if (b.dataset.e != null) { EDIT.idx = +b.dataset.e; EDIT.form = JSON.parse(JSON.stringify(EDIT.pack.q[EDIT.idx])); EDIT.form.ex = EDIT.form.ex || ""; EDIT.fill(); $("#eQ").focus(); }
-    else if (confirm("이 문제를 지울까요?")) { EDIT.pack.q.splice(+b.dataset.d, 1); EDIT.dirty = true; if (EDIT.idx === +b.dataset.d) EDIT.reset(); EDIT.list(); }
+    else if (await ASK.yes({ title: "이 문제를 지울까요?", yes: "지우기", danger: true })) { EDIT.pack.q.splice(+b.dataset.d, 1); EDIT.dirty = true; if (EDIT.idx === +b.dataset.d) EDIT.reset(); EDIT.list(); }
   };
   ["eQ", "eEx", "eTitle"].forEach((id) => $("#" + id).addEventListener("input", () => (EDIT.dirty = true)));
 });

@@ -598,3 +598,188 @@ h1, h2, h3, .prompt .name { text-wrap: balance; }
   .pair-card img { height: 40px; }
   .pair-sil { height: 46px; }
 }
+
+/* ── 지도 빙고(js/bingo.js): 이름 칸 4×4(또는 3×3). 맞힌 칸은 초록 ○, 놓친 칸은 붉은 ✕, 완성한 줄은 짙은 초록 ── */
+.u.bingo-miss { fill: var(--bad-soft); stroke: var(--bad-soft); }
+.opts4 > .bingo-grid { grid-column: 1 / -1; display: grid; gap: var(--sp-1); grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.opts4 > .bingo-grid.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.bingo-cell { position: relative; min-width: 0; min-height: 56px; padding: var(--sp-1); border: 0; border-radius: var(--r-md); background: var(--panel); color: var(--ink); display: grid; place-items: center;
+  font-family: var(--body); font-weight: 700; font-size: var(--fs-2); line-height: 1.2; text-align: center; cursor: pointer; }
+.bingo-cell span { overflow-wrap: anywhere; word-break: keep-all; }
+.bingo-cell.long { font-size: var(--fs-1); }
+.bingo-cell:hover:not(.hit):not(.miss) { box-shadow: inset 0 0 0 2px var(--accent); }
+.bingo-cell.hit { background: var(--ok-bg); box-shadow: inset 0 0 0 2px var(--ok); cursor: default; }
+.bingo-cell.hit::before { content: "○"; position: absolute; top: 2px; left: 5px; font-size: var(--fs-1); color: var(--ok); }
+.bingo-cell.line { background: var(--ok); color: var(--panel); }
+.bingo-cell.line::before { color: var(--panel); }
+.bingo-cell.miss { background: var(--bad-soft); color: var(--ink); box-shadow: inset 0 0 0 2px var(--bad); cursor: default; }
+.bingo-cell.miss::before { content: "✕"; position: absolute; top: 2px; left: 5px; font-size: var(--fs-1); color: var(--bad); }
+.bingo-cell.shake { animation: shake .3s; }
+@media (prefers-reduced-motion: reduce) { .bingo-cell.shake { animation: none; } }
+@media (max-width: 760px) { .bingo-cell { min-height: 46px; font-size: var(--fs-1); } }
+
+/* ── 땅따먹기 대결(js/land.js): 1팀 파랑·2팀 노랑(이름표에 ①·②를 함께), 고를 수 있는 빈 땅은 옅은 초록 ── */
+:root { --land-t1: #8fb4e3; --land-t1-ink: #1d4f91; --land-t2: #f0cf6a; --land-t2-ink: #7a5600; --land-can: #dcebd0; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --land-t1: #3f6ea8; --land-t1-ink: #b9d4f5; --land-t2: #a8841f; --land-t2-ink: #f6dc8a; --land-can: #3d5547; } }
+:root[data-theme="dark"] { --land-t1: #3f6ea8; --land-t1-ink: #b9d4f5; --land-t2: #a8841f; --land-t2-ink: #f6dc8a; --land-can: #3d5547; }
+.u.land-can { fill: var(--land-can); }
+.u.land-t1 { fill: var(--land-t1); stroke: var(--land-t1); }
+.u.land-t2 { fill: var(--land-t2); stroke: var(--land-t2); }
+.tag.land1 text { fill: var(--land-t1-ink); }
+.tag.land2 text { fill: var(--land-t2-ink); }
+.legend .k-land1 { background: var(--land-t1); box-shadow: inset 0 0 0 1.5px var(--land-t1-ink); }
+.legend .k-land2 { background: var(--land-t2); box-shadow: inset 0 0 0 1.5px var(--land-t2-ink); }
+.legend .k-landcan { background: var(--land-can); box-shadow: inset 0 0 0 1.5px var(--uline); }
+.land-turn { display: inline-block; padding: 2px var(--sp-3); border-radius: var(--r-pill); font-weight: 700; color: #14202a; }
+.land-turn.t1 { background: #8fb4e3; }
+.land-turn.t2 { background: #f0cf6a; }
+
+/* ── OX 지리 퀴즈(js/ox.js): 큰 ○·✕ 단추 둘. 고른 뒤 맞는 쪽은 초록 테, 잘못 고른 쪽은 붉은 테 ── */
+.legend .k-bside { background: #7ea6d8; }
+.ox-btn { min-height: 84px; border: 0; border-radius: var(--r-lg); background: var(--panel); color: var(--ink); display: grid; place-items: center; align-content: center; gap: 2px; font-family: var(--body); font-weight: 700; font-size: var(--fs-2); cursor: pointer; }
+.ox-btn b { display: grid; place-items: center; width: 36px; height: 36px; }
+.ox-btn .ox-ring { box-sizing: border-box; border: 5px solid var(--ok); border-radius: 50%; }
+.ox-btn.x b { color: var(--bad); }
+.ox-btn.x b svg { width: 40px; height: 40px; }
+.ox-btn:hover:not(:disabled) { box-shadow: inset 0 0 0 3px var(--ink); }
+.ox-btn:disabled { cursor: default; opacity: 0.55; }
+.ox-btn.right { opacity: 1; background: var(--ok-bg); box-shadow: inset 0 0 0 3px var(--ok); }
+.ox-btn.wrong { opacity: 1; background: var(--bad-soft); box-shadow: inset 0 0 0 3px var(--bad); }
+@media (max-width: 760px) { .ox-btn { min-height: 64px; } .ox-btn b { width: 28px; height: 28px; } .ox-btn .ox-ring { border-width: 4px; } .ox-btn.x b svg { width: 32px; height: 32px; } }
+
+/* ── 지명 낱말 찾기(js/words.js): 글자판 6×6. 고른 첫 글자는 먹색, 찾은 이름은 초록, 보여 준 이름은 붉은 테 ── */
+.u.ws-miss { fill: var(--bad-soft); stroke: var(--bad-soft); }
+.opts4 > .ws-grid { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.ws-cell { min-width: 0; min-height: 44px; padding: 0; border: 0; border-radius: 8px; background: var(--panel); color: var(--ink); font-family: var(--body); font-weight: 700; font-size: var(--fs-3); line-height: 1; cursor: pointer; touch-action: none; }
+.ws-cell:hover { box-shadow: inset 0 0 0 2px var(--accent); }
+.ws-cell.sel { background: var(--ink); color: var(--panel); box-shadow: inset 0 0 0 2px var(--panel), 0 0 0 2px var(--accent); }
+.ws-cell.found { background: var(--ok); color: var(--panel); }
+.ws-cell.shown { background: var(--bad-soft); box-shadow: inset 0 0 0 2px var(--bad); }
+.ws-cell.bad { animation: shake .3s; background: var(--bad-soft); }
+@media (prefers-reduced-motion: reduce) { .ws-cell.bad { animation: none; } }
+/* 휴대폰: 글자판 여섯 줄(약 280px)과 아래 단추가 한 화면에 들어오게 판을 높이고, 큰 제목·묶음 글을 감춤. 지도는 위쪽에 남고, 손잡이로 판을 접어 크게 볼 수 있음 */
+@media (max-width: 760px) {
+  body[data-screen="play"] #app.ws-big.play-mode .panel { max-height: min(80dvh, calc(88dvh / var(--ui-zoom))); gap: var(--sp-2); }
+  #app.ws-big .prompt .name, #app.ws-big .prompt .sub, #app.ws-big #tries i { display: none; }
+  #app.ws-big .prompt { padding-block: var(--sp-2); }
+  #app.ws-big #feedback { min-height: 0; }
+}
+@media (max-width: 760px) and (max-height: 700px) { #app.ws-big .prompt .ask { display: none; } } /* 낮은 휴대폰: 안내 글도 감춰 지도를 조금 더 넓게(하는 법은 설정 화면에) */
+
+
+/* ── 바뀐 이름표 찾기(js/swap.js) ── */
+.u.sw-in { fill: var(--land-can, #dfe9d3); }
+.u.sw-ok { fill: var(--ok-soft); stroke: var(--ok-soft); }
+.u.sw-no { fill: var(--mid); stroke: var(--mid); }
+.u.sw-miss { fill: var(--bad-soft); stroke: var(--bad-soft); }
+.tag.sw-fix text { fill: var(--ok); }
+.legend .k-swin { background: var(--land-can, #dfe9d3); box-shadow: inset 0 0 0 1.5px var(--line, #9aa); }
+
+/* ── 짧은 길 여행(js/trip.js) ── */
+.u.trip-stop { fill: #7ea6d8; stroke: #7ea6d8; }
+.trip-line { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; pointer-events: none; }
+.trip-line.best { stroke: var(--ok); stroke-width: 5; stroke-dasharray: 2 9; }
+.trip-pin { pointer-events: none; }
+.tag.trip-start text { fill: var(--accent-text, var(--accent)); }
+.tag.trip-no text { fill: var(--ok); }
+.legend .k-tripstop { background: #7ea6d8; }
+
+/* ── 수도 콕 짚기(js/cappin.js) ── */
+/* [cappin] 여기부터 */
+/* [cappin] 여기까지 */
+
+/* ── 방위와 거리로 찾기(js/arrive.js) ── */
+/* [arrive] 여기부터 */
+.u.arrive-ok { fill: var(--ok-soft); stroke: var(--ok-soft); }
+.u.arrive-bad { fill: var(--bad-soft); stroke: var(--bad-soft); }
+.arrive-line { fill: none; stroke: var(--ok); stroke-width: 4; stroke-linecap: round; vector-effect: non-scaling-stroke; pointer-events: none; }
+.arrive-bar { fill: var(--ink); stroke: var(--panel); stroke-width: 1.5; vector-effect: non-scaling-stroke; pointer-events: none; }
+.tag.arrive-start text { fill: var(--accent-text, var(--accent)); }
+.tag.arrive-dist text { fill: var(--ok); }
+.legend .k-arriveok { background: var(--ok-soft); box-shadow: inset 0 0 0 1.5px var(--ok); }
+/* [arrive] 여기까지 */
+
+/* ── 섞인 글자 이름(js/jumble.js) ── */
+/* [jumble] 여기부터 */
+.u.jm-ok { fill: var(--ok); stroke: var(--ok); }
+.tag.jm-tag text { fill: var(--ok); }
+/* [jumble] 여기까지 */
+
+/* ── 빠진 이름 찾기(js/missing.js) ── */
+/* [missing] 여기부터 */
+.u.ms-in { fill: var(--land-can, #dfe9d3); }
+.u.ms-no { fill: var(--bad-soft); stroke: var(--bad-soft); }
+.opts4 > .ms-list { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; }
+.ms-chip { background: var(--panel); color: var(--ink); border-radius: var(--r-pill); padding: 2px 8px; font-size: var(--fs-1); font-weight: 600; line-height: 1.35; box-shadow: inset 0 0 0 1px var(--panel-line); word-break: keep-all; }
+.ms-chip.ms-cut { text-decoration: line-through; color: var(--muted); opacity: 0.6; }
+@media (max-width: 760px) { .ms-list { gap: 3px; } .ms-chip { padding: 1px 6px; font-size: 12px; } }
+/* [missing] 여기까지 */
+
+/* ── 갈래 나누기(js/sort.js) ── */
+/* [sort] 여기부터 */
+:root { --so-a: #c5dcf3; --so-ah: #4f95da; --so-b: #f7d9b0; --so-bh: #e58a22; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]):not([data-contrast="high"]) { --so-a: #35536f; --so-ah: #5ba0e6; --so-b: #6f5330; --so-bh: #f0a03c; } }
+:root[data-theme="dark"] { --so-a: #35536f; --so-ah: #5ba0e6; --so-b: #6f5330; --so-bh: #f0a03c; }
+:root[data-contrast="high"] { --so-a: #b5d3f2; --so-ah: #1f6fc2; --so-b: #f5cd98; --so-bh: #c96a00; }
+.u.so-a { fill: var(--so-a); stroke: var(--so-a); }
+.u.so-b { fill: var(--so-b); stroke: var(--so-b); }
+.u.so-hit-a { fill: var(--so-ah); stroke: var(--so-ah); }
+.u.so-hit-b { fill: var(--so-bh); stroke: var(--so-bh); }
+.u.so-no { fill: var(--bad-soft); stroke: var(--bad); }
+.tag.so-g text { font-weight: 800; }
+.so-btn { display: flex; align-items: center; justify-content: center; gap: var(--sp-2); }
+.so-btn .so-dot { flex: none; width: 14px; height: 14px; border-radius: 50%; box-shadow: 0 0 0 2px var(--panel), 0 0 0 3px var(--ink); }
+.so-btn-a .so-dot { background: var(--so-ah); }
+.so-btn-b .so-dot { background: var(--so-bh); }
+.so-btn.wrong .so-dot, .so-btn.right .so-dot { display: none; }
+.legend .k-soa { background: var(--so-ah); }
+.legend .k-sob { background: var(--so-bh); }
+/* [sort] 여기까지 */
+
+/* ── 곧은 길이 지나는 곳(js/cross.js) ── */
+/* [cross] 여기부터 */
+.u.cr-pass { fill: var(--ok-soft); stroke: var(--ok-soft); }
+.cr-line { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; vector-effect: non-scaling-stroke; pointer-events: none; }
+.tag.cr-right text { fill: var(--ok); }
+.legend .k-crpass { background: var(--ok-soft); box-shadow: inset 0 0 0 1.5px var(--ok); }
+/* [cross] 여기까지 */
+
+/* ── 가장 가까운 곳(js/near.js) ── */
+/* [near] 여기부터 */
+.u.near-ok { fill: var(--ok-soft); stroke: var(--ok-soft); }
+.u.near-opt { fill: #b4cbe8; stroke: #b4cbe8; }
+.near-line { fill: none; stroke: #2f5f96; stroke-width: 2; stroke-linecap: round; vector-effect: non-scaling-stroke; pointer-events: none; opacity: 0.8; }
+.near-line.best { stroke: var(--ok); stroke-width: 5; opacity: 1; }
+.tag.near-start text { fill: var(--accent-text, var(--accent)); }
+.legend .k-nearok { background: var(--ok-soft); box-shadow: inset 0 0 0 1.5px var(--ok); }
+.legend .k-nearopt { background: #b4cbe8; }
+/* [near] 여기까지 */
+
+/* ── 가장 북쪽은 어디(js/edge.js) ── */
+/* [edge] 여기부터 */
+.u.ed-o { fill: var(--land-can, #dfe9d3); stroke: var(--ink); stroke-opacity: .45; }
+.ed-line { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; opacity: .75; }
+.tag.ed-ans text { fill: var(--accent-text, var(--accent)); }
+.legend .ed-k { background: var(--land-can, #dfe9d3); box-shadow: inset 0 0 0 1.5px var(--line, #9aa); }
+/* [edge] 여기까지 */
+
+/* ── 인구 모으기(js/gather.js) ── */
+/* [gather] 여기부터 */
+.u.ga-miss { fill: var(--bad-soft); stroke: var(--bad); }
+.tag.ga-start text { fill: var(--accent-text, var(--accent)); }
+.tag.ga-got text { fill: var(--ok); }
+.tag.ga-miss text { fill: var(--bad); }
+.ga-done { width: 100%; }
+.legend .k-gacan { background: var(--land-can, #dfe9d3); box-shadow: inset 0 0 0 1.5px var(--line, #9aa); }
+/* [gather] 여기까지 */
+
+/* ── 한 번씩만 지나기(js/snake.js) ── */
+/* [snake] 여기부터 */
+.sn-line { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; pointer-events: none; }
+.sn-line.best { stroke: var(--ok); stroke-width: 5; stroke-dasharray: 2 9; }
+.sn-pin { pointer-events: none; }
+.tag.sn-now text { fill: var(--accent-text, var(--accent)); }
+.tag.sn-no text { fill: var(--ok); }
+.opt.sn-back, .opt.sn-stop { width: 100%; }
+.legend .k-sncan { background: var(--land-can, #dfe9d3); box-shadow: inset 0 0 0 1.5px var(--line, #9aa); }
+/* [snake] 여기까지 */
