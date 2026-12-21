@@ -242,7 +242,7 @@ curl -sI "$SITE/index.html"    | grep -i -E "^(cache-control|etag|age|cf-cache-s
 | ⑥ 구글 로그인 | 12-19 | 됨 | 시험 화면(https://ggcrunch00.github.io/map-master-korea/, test-site 가지)에서 구글 로그인 → 학급 관리 화면, gmail 계정은 '확인 전'으로 잡힘. 학급 만들기(25명)도 됨 |
 | ⑦ 60명 학급 | 12-19 | 됨(만들기) | 만들기 약 2초(선생님이 잼). '비밀번호 새로'는 아직 안 잼 |
 | ⑧ 접속기록 주소 | 12-19 | 됨 | open·class_create·class_delete 가 선생님 집 인터넷 주소(국내 가정용 주소 하나)로 적힘. Supabase·Cloudflare 주소나 `?` 아님 → ④도 선생님 컴퓨터에서 맞음 |
-| ⑨ 서버 쪽 로그아웃 | | | 세션 수 전→후 |
+| ⑨ 서버 쪽 로그아웃 | 12-21 | 됨 | 시험 화면을 선생님 2분(`--teacher-idle-min 2`)으로 올려 확인. "로그인이 저절로 풀렸어요" 뜬 뒤 auth.sessions 4→3 |
 | ⑩ 계정 지우기 | | | |
 | ⑪ 함수 목록·캐시 | | | 머리말 |
 | ⑫ 제보 읽는 길 | 12-21 | 됨 | 시험 화면 확성기 → "고마워요" → Table Editor 의 schema `mmk` > `reports` 에 줄이 보임(kind·msg·ctx). 그 화면의 'Add RLS policy' 는 누르지 않아요(표가 바깥에 열려요) |
