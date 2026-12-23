@@ -209,7 +209,8 @@ create or replace function mmk.jcodes(p jsonb, p_k text) returns text[] language
 -- 서버가 받는 게임 이름(js/app.js 의 GAMES 의 id 와 같아야 해요. server/test/server_test.js 가 견줘요).
 --   새 게임을 넣으면 여기에도 더하고 02 를 다시 올려요. 모르는 이름으로 판을 지어 올려 '첫 도전' 경험치를 거듭 받지 못하게
 create or replace function mmk.games() returns text[] language sql immutable as $$
-  select array['find', 'quiz', 'latlon', 'spot', 'memory', 'nbr', 'fill', 'shape', 'where', 'cho', 'flagpick', 'flag', 'capital', 'rush', 'hot', 'route', 'climate', 'twenty', 'between', 'season', 'bigger', 'dist', 'order', 'top', 'choro', 'dir', 'cont', 'hemi', 'belong', 'era', 'odd', 'photo', 'timeline', 'puzzle', 'color', 'label', 'daily']::text[] $$;
+  select array['find', 'quiz', 'latlon', 'spot', 'memory', 'nbr', 'fill', 'shape', 'where', 'cho', 'flagpick', 'flag', 'capital', 'rush', 'hot', 'route', 'climate', 'twenty', 'between', 'season', 'bigger', 'dist', 'order', 'top', 'choro', 'dir', 'cont', 'hemi', 'belong', 'era', 'odd', 'photo', 'timeline', 'puzzle', 'color', 'label', 'daily',
+    'pair', 'bingo', 'land', 'ox', 'words', 'swap', 'trip', 'cappin', 'arrive', 'jumble', 'missing', 'sort', 'cross', 'near', 'edge', 'gather', 'snake']::text[] $$;
 create or replace function mmk.play(p_token text, p jsonb) returns jsonb language plpgsql volatile set search_path = '' as $$
 declare
   v_code text; v_num int; v_now timestamptz := mmk.now(); v_at timestamptz; v_day date; v_ms numeric;
