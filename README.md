@@ -87,6 +87,7 @@
 | 파일 | 하는 일 |
 |---|---|
 | `index.html` | 화면 뼈대(마크업)만. 코드는 모두 `js/`에 두고 문서 안에 직접 적지 않아요(배포 때 보안 머리말 CSP를 걸려고. `tests/csp_test.js`가 확인) |
+| `guide.html` | 이용 안내(학생이 지킬 것, 선생님께, 자료와 출처, 문의). 글과 표만 있고 스크립트가 없어요. 첫 화면 맨 아래 링크로 이어져요. 처리방침 주소가 있으면 그 옆에 '개인정보 처리방침' 링크가 굵게 붙어요 |
 | `js/app.js` | 본체: 지도 그리기·공통 엔진(이름 찾기, 빈 지도, 문제 읽고 찾기), 게임 목록(GAMES·THEMES), 첫 화면, 설정, 별 기록 |
 | `js/config.js` | 배포할 때 바꾸는 값을 한 곳에: 서버 종류(`backend`), 시험 운영 기간(`testUntil`), 배경음 처음 값(`bgm`), 저절로 나가기 시간, 개인정보 처리방침 주소. 비밀 값은 넣지 않아요 |
 | `js/boot.js`, `js/noframe.js` | 문서 언어 표시 / 남의 페이지 틀(iframe) 안에서 열리지 않게(배포본에만 들어감) |
@@ -115,7 +116,7 @@
 | `js/board.js` | 순위표(학급·학교 단위만, 학생 개인 순위는 없음): 우리 반이 함께 이루는 목표(열면 맨 먼저, 지난 기간보다 늘어난 만큼 크게), 학교 안 학급 순위·시도·전국 학교 순위(처음에는 우리와 바로 위·아래 한 줄씩만, 「모두 보기」로 폄)를 이번 주·이번 달로. 셈법은 `server/CONTRACT.md`의 「순위표」 |
 | `js/report.js` | 제보하기: 오른쪽 위 확성기 단추와 창. 지금 게임·문제·화면을 저절로 붙여 백엔드의 `report` 로 보냄(누가 보냈는지는 싣지 않음). 시험은 `tests/report_test.js` |
 | `js/bgm.js`, `assets/bgm/` | 배경음 2곡(첫 화면·설정용 `hub.mp3`, 놀이·결과용 `play.mp3`)과 소리 설정 창(효과음·배경음 따로, 크기). 곡은 처음 필요할 때만 받음(1.2MB·1.1MB) |
-| `js/backend-supabase.js`, `server/` | 실제 서버(Supabase) 연결 파일과 서버 쪽 자료: 약속 `CONTRACT.md`, 서버 규칙 `sql/01~05`(분석용 질의 `90_analysis.sql`), 배포 순서 `DEPLOY.md`, 실서버 첫 확인 차례 `LIVE_CHECK.md`(도구 `live_check.sh`·`sql/91_live_check.sql`), 보안 점검표 `SECURITY.md`, 개인정보 안내 `PRIVACY.md`·처리방침 틀 `privacy_template.html`, 로컬 시험 `test/` |
+| `js/backend-supabase.js`, `server/` | 실제 서버(Supabase) 연결 파일과 서버 쪽 자료: 약속 `CONTRACT.md`, 서버 규칙 `sql/01~05`(분석용 질의 `90_analysis.sql`), 배포 순서 `DEPLOY.md`, 실서버 첫 확인 차례 `LIVE_CHECK.md`(도구 `live_check.sh`·`sql/91_live_check.sql`), 보안 점검표 `SECURITY.md`, 개인정보 안내 `PRIVACY.md`·처리방침 틀 `privacy_template.html`(우리 학교만)·`privacy_multi_template.html`(여러 학교), 로컬 시험 `test/` |
 | `tools/make_deploy.py` | 배포본(`dist/`) 만들기: 올릴 파일만 모으고, `js/config.js`를 배포 값으로 다시 쓰고, 보안 머리말(`_headers`·`<meta>`)을 붙임. 관리 키처럼 넣으면 안 되는 값은 거절 |
 | `js/explore.js` | 기억해서 찾기, 단서 모아 찾기, 두 곳 사이 찾기, 으뜸 찾기(초성 보고 찾기는 `js/shape.js`의 단서 게임) |
 | `js/spot.js`, `data/spots.js` | 자연 지형 찾기(TM·밀러 도법으로 위경도 → 지도 좌표, 대권 거리 채점)와 지형 91곳 자료(출처 src 2개 이상) |

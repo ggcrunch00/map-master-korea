@@ -175,6 +175,9 @@ body { background: var(--sea); }
 .credits { font-size: var(--fs-2); color: var(--muted); border-top: 1px solid color-mix(in srgb, var(--ink) 20%, transparent); padding-top: var(--sp-2); line-height: var(--lh-text); }
 .credits summary { cursor: pointer; font-weight: 700; padding: var(--sp-2) 0; min-height: 36px; }
 .credits p { margin: var(--sp-2) 0; line-height: 1.6; word-break: keep-all; }
+.legal { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); margin: 0; padding: var(--sp-1) 0 var(--sp-4); font-size: var(--fs-2); }
+.legal a { color: var(--muted); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; display: inline-flex; align-items: center; min-height: var(--tap, 44px); }
+.legal a.pv-strong { color: var(--ink); }
 
 /* ── 게임 화면: 지도는 화면 전체, 진행판은 그 위에 뜬 판 ── */
 .panel { border-right: 0; }

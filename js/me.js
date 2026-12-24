@@ -16,6 +16,9 @@
     return /^https:\/\/[^\s"'<>\\]+$/.test(u) || (/^[\w][\w./-]*\.html$/.test(u) && !u.includes("..") && !u.includes("//")) ? u : "";
   };
   const privacyLink = (pre = "") => (privacyUrl() ? `${pre}<a class="pv-link" href="${esc(privacyUrl())}" target="_blank" rel="noopener noreferrer">개인정보 처리방침${icon("caret-right")}</a>` : "");
+  // 첫 화면 맨 아래 '이용 안내' 옆에 처리방침 링크를 붙여요(처리방침 주소가 있을 때만)
+  { const f = $("#legalLinks"), u = privacyUrl();
+    if (f && u) { const a = document.createElement("a"); a.href = u; a.target = "_blank"; a.rel = "noopener noreferrer"; a.className = "pv-strong"; a.textContent = "개인정보 처리방침"; f.prepend(a); } }
   // 위에서 잠깐 내려오는 알림(도전과제 알림과 같은 모양)
   function note(title, sub, ic = "info") {
     const k = title + "\n" + (sub || ""); // 같은 알림이 떠 있으면 또 띄우지 않음(다른 탭에서 바뀐 것을 단추와 follow 가 함께 알릴 때)

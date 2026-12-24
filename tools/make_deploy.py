@@ -7,7 +7,7 @@
       --privacy-file 내가_채운_처리방침.html                                          # 실제 서버에 이을 때
 
 하는 일
-  1. index.html·css·js·data·assets·flags·img 만 dist/ 로 복사(시험·도구·서버 규칙·문서는 올리지 않음)
+  1. index.html·guide.html(이용 안내)·css·js·data·assets·flags·img 만 dist/ 로 복사(시험·도구·서버 규칙·문서는 올리지 않음)
   2. dist/js/config.js 를 배포 값으로 다시 씀. 공개용 키가 아니면(관리 키·service_role) 멈춤
      개인정보 처리방침 글(--privacy-file: 채운 글을 dist/privacy.html 로, --privacy-url: 이미 올려 둔 글의 주소)을 로그인 창에 이음
   3. dist/index.html 을 온전한 문서(<!doctype html><html lang="ko">)로 만들고 보안 머리말(CSP)을 <meta> 로 넣음
@@ -160,7 +160,7 @@ def headers_file(policy, frame_ok):
            "# Cloudflare Pages·Netlify 가 읽어요. GitHub Pages 는 이 파일을 쓰지 않아요.",
            "/*"] + ["  " + h for h in common] + [""]
     # 고친 것이 바로 보이게: 글 파일은 늘 새것인지 묻고(바뀌지 않았으면 다시 받지 않음), 그림·소리는 한 주 동안 둠
-    for path in ["/", "/index.html", "/privacy.html", "/js/*", "/css/*", "/data/*"]:
+    for path in ["/", "/index.html", "/privacy.html", "/guide.html", "/js/*", "/css/*", "/data/*"]:
         out += [path, "  Cache-Control: no-cache", ""]
     for path in ["/assets/*", "/img/*", "/flags/*"]:
         out += [path, "  Cache-Control: public, max-age=604800", ""]
@@ -242,6 +242,13 @@ def main():
     t_idle = min(720, dflt["teacherIdle"] if a.teacher_idle_min is None else max(0, a.teacher_idle_min))
     if privacy_html:
         open(os.path.join(out, "privacy.html"), "w", encoding="utf8").write(privacy_html)
+    # 이용 안내(guide.html): 글과 표만 있는 문서라 처리방침과 같은 좁은 보안 머리말을 붙여요
+    g = open(os.path.join(ROOT, "guide.html"), encoding="utf8").read()
+    g_head = '<meta charset="utf-8">'
+    if g_head not in g or "<script" in g.lower():
+        die("guide.html 은 <meta charset=\"utf-8\"> 가 있고 스크립트가 없어야 해요.")
+    g = g.replace(g_head, g_head + f'\n<meta http-equiv="Content-Security-Policy" content="{PRIVACY_CSP}">\n<meta name="referrer" content="no-referrer">', 1)
+    open(os.path.join(out, "guide.html"), "w", encoding="utf8").write(g)
     cfg = {
         "backend": a.backend,
         "supabase": {"url": origin, "anonKey": a.supabase_key if a.backend == "supabase" else ""},
